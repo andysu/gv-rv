@@ -54,14 +54,15 @@ gv-rv/
 │   ├── Models/
 │   │   └── ArchiveSegment.cs # Модель фрагмента запису (камера, початок, кінець, шлях)
 │   └── Services/
-│       ├── ArchiveIndexer.cs # Швидке сканування папок і парсинг 2-3 хв файлів
-│       └── TimelineService.cs# Пошук потрібного файлу та зміщення за міткою часу
+│       ├── ArchiveIndexer.cs           # Швидке сканування папок і парсинг 2-3 хв файлів
+│       ├── ArchiveSessionController.cs # Керування сіткою, швидкістю, датами й навігацією
+│       └── TimelineService.cs          # Пошук потрібного файлу та зміщення за міткою часу
 ├── gv-rv/                    # WPF-клієнт (net8.0-windows, PlatformTarget = x86)
 │   ├── gv-rv.csproj
 │   ├── App.xaml / App.xaml.cs# Точка входу та глобальна обробка винятків
 │   └── Views/
-│       ├── MainWindow.xaml   # Головне вікно: панель камер/дат, сітка відео, таймлайн
-│       └── MainWindow.xaml.cs# Логіка відтворення, перемотки, швидкості та автопереходу
+│       ├── CameraTileControl.xaml(.cs) # Плитка камери з MediaElement та автопереходом
+│       └── MainWindow.xaml(.cs)        # Головне вікно: камери/дати, сітка 1/4/8, таймлайн
 ├── gv-rv.Tests/              # Юніт-тести (net8.0, xUnit)
 │   └── gv-rv.Tests.csproj
 ├── TODO.md                   # План та історія робіт
