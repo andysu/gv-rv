@@ -32,6 +32,7 @@ public partial class MainWindow : Window
         {
             var tile = new CameraTileControl();
             tile.SegmentEnded += Tile_SegmentEnded;
+            tile.SegmentFailed += Tile_SegmentFailed;
             _tiles.Add(tile);
             VideoGrid.Children.Add(tile);
         }
@@ -142,6 +143,7 @@ public partial class MainWindow : Window
                     pos?.Offset ?? TimeSpan.Zero,
                     _controller.SpeedRatio,
                     _isPlaying);
+                _tiles[i].PreloadNext(pos?.Segment is not null ? _controller.GetNextSegment(pos.Segment) : null);
             }
             else
             {
@@ -237,19 +239,39 @@ public partial class MainWindow : Window
 
     private void Tile_SegmentEnded(object? sender, ArchiveSegment endedSegment)
     {
-        if (sender is not CameraTileControl tile)
+        AdvanceTileToNext(sender as CameraTileControl, endedSegment, "Кінець архіву");
+    }
+
+    private void Tile_SegmentFailed(object? sender, ArchiveSegment failedSegment)
+    {
+        AdvanceTileToNext(sender as CameraTileControl, failedSegment, "Пошкоджений файл, немає наступного запису");
+    }
+
+    private void AdvanceTileToNext(CameraTileControl? tile, ArchiveSegment currentSegment, string endMessage)
+    {
+        if (tile is null)
         {
             return;
         }
 
-        var next = _controller.GetNextSegment(endedSegment);
-        if (next is not null)
+        const int maxConsecutiveSkips = 20;
+        var candidate = _controller.GetNextSegment(currentSegment);
+        var skipped = 0;
+
+        while (candidate is not null && !AviHeaderValidator.IsValidAviFile(candidate.FilePath) && skipped < maxConsecutiveSkips)
         {
-            tile.LoadSegment(tile.CameraId, next, TimeSpan.Zero, _controller.SpeedRatio, _isPlaying);
+            candidate = _controller.GetNextSegment(candidate);
+            skipped++;
+        }
+
+        if (candidate is not null && AviHeaderValidator.IsValidAviFile(candidate.FilePath))
+        {
+            tile.LoadSegment(tile.CameraId, candidate, TimeSpan.Zero, _controller.SpeedRatio, _isPlaying);
+            tile.PreloadNext(_controller.GetNextSegment(candidate));
         }
         else
         {
-            tile.Clear(tile.CameraId, "Кінець архіву");
+            tile.Clear(tile.CameraId, endMessage);
         }
     }
 
@@ -367,5 +389,63 @@ public partial class MainWindow : Window
         var target = _controller.SelectedDate.Value.ToDateTime(TimeOnly.MinValue)
             .AddSeconds(TimelineSlider.Value);
         SeekToTime(target);
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case Key.Space:
+                PlayPauseButton_Click(this, new RoutedEventArgs());
+                e.Handled = true;
+                break;
+
+            case Key.Left:
+            case Key.Right:
+                if (_controller.SelectedDate.HasValue)
+                {
+                    var stepSeconds = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 60 : 10;
+                    var delta = e.Key == Key.Left ? -stepSeconds : stepSeconds;
+                    var newSeconds = Math.Clamp(TimelineSlider.Value + delta, 0, 86399);
+                    var target = _controller.SelectedDate.Value.ToDateTime(TimeOnly.MinValue).AddSeconds(newSeconds);
+                    SeekToTime(target);
+                }
+                e.Handled = true;
+                break;
+
+            case Key.D1:
+            case Key.NumPad1:
+                SwitchLayout(GridLayoutMode.Single);
+                e.Handled = true;
+                break;
+
+            case Key.D4:
+            case Key.NumPad4:
+                SwitchLayout(GridLayoutMode.Quad);
+                e.Handled = true;
+                break;
+
+            case Key.D8:
+            case Key.NumPad8:
+                SwitchLayout(GridLayoutMode.Octa);
+                e.Handled = true;
+                break;
+
+            case Key.Up:
+                if (SpeedComboBox.SelectedIndex < SpeedComboBox.Items.Count - 1)
+                {
+                    SpeedComboBox.SelectedIndex++;
+                }
+                e.Handled = true;
+                break;
+
+            case Key.Down:
+                if (SpeedComboBox.SelectedIndex > 0)
+                {
+                    SpeedComboBox.SelectedIndex--;
+                }
+                e.Handled = true;
+                break;
+        }
     }
 }

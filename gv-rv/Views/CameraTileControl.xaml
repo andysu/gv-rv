@@ -13,6 +13,12 @@
                           MediaEnded="Player_MediaEnded"
                           MediaFailed="Player_MediaFailed" />
 
+            <MediaElement x:Name="PreloadPlayer"
+                          LoadedBehavior="Manual"
+                          UnloadedBehavior="Manual"
+                          Visibility="Collapsed"
+                          IsMuted="True" />
+
             <Border Background="#99000000"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Top"

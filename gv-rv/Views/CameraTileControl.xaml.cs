@@ -1,11 +1,12 @@
 using System.Windows;
 using System.Windows.Controls;
 using GvRv.Core.Models;
+using GvRv.Core.Services;
 
 namespace GvRv.Views;
 
 /// <summary>
-/// Single camera playback tile wrapping a WPF MediaElement with seek-on-open and auto-next support.
+/// Single camera playback tile wrapping a WPF MediaElement with seek-on-open, preloading, and auto-next support.
 /// </summary>
 public partial class CameraTileControl : UserControl
 {
@@ -26,6 +27,8 @@ public partial class CameraTileControl : UserControl
 
     public event EventHandler<ArchiveSegment>? SegmentEnded;
 
+    public event EventHandler<ArchiveSegment>? SegmentFailed;
+
     public void LoadSegment(int cameraId, ArchiveSegment? segment, TimeSpan offset, double speedRatio, bool autoPlay)
     {
         CameraId = cameraId;
@@ -35,6 +38,18 @@ public partial class CameraTileControl : UserControl
         if (segment is null)
         {
             Clear(cameraId, "Немає запису");
+            return;
+        }
+
+        if (!AviHeaderValidator.IsValidAviFile(segment.FilePath))
+        {
+            CurrentSegment = segment;
+            Player.Stop();
+            Player.Source = null;
+            HeaderText.Text = $"Cam {cameraId:D2} | {segment.StartTime:HH:mm:ss}";
+            StatusText.Text = "Пошкоджений або недоступний AVI";
+            StatusText.Visibility = Visibility.Visible;
+            SegmentFailed?.Invoke(this, segment);
             return;
         }
 
@@ -58,6 +73,20 @@ public partial class CameraTileControl : UserControl
         }
     }
 
+    public void PreloadNext(ArchiveSegment? nextSegment)
+    {
+        PreloadPlayer.Stop();
+        PreloadPlayer.Source = null;
+
+        if (nextSegment is null || !AviHeaderValidator.IsValidAviFile(nextSegment.FilePath))
+        {
+            return;
+        }
+
+        PreloadPlayer.Source = new Uri(nextSegment.FilePath, UriKind.Absolute);
+        PreloadPlayer.Pause();
+    }
+
     public void Clear(int cameraId, string statusMessage = "")
     {
         CameraId = cameraId;
@@ -66,6 +95,8 @@ public partial class CameraTileControl : UserControl
 
         Player.Stop();
         Player.Source = null;
+        PreloadPlayer.Stop();
+        PreloadPlayer.Source = null;
         HeaderText.Text = $"Cam {cameraId:D2}";
 
         if (string.IsNullOrWhiteSpace(statusMessage))
@@ -140,5 +171,10 @@ public partial class CameraTileControl : UserControl
     {
         StatusText.Text = $"Помилка декодування\n({e.ErrorException.Message})";
         StatusText.Visibility = Visibility.Visible;
+
+        if (CurrentSegment is not null)
+        {
+            SegmentFailed?.Invoke(this, CurrentSegment);
+        }
     }
 }
