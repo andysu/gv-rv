@@ -48,17 +48,24 @@
 
 ```text
 gv-rv/
-├── gv-rv.csproj              # Конфігурація .NET 8 WPF (PlatformTarget = x86)
-├── App.xaml / App.xaml.cs    # Точка входу та глобальна обробка винятків
-├── Models/
-│   └── ArchiveSegment.cs     # Модель фрагмента запису (камера, початок, кінець, шлях)
-├── Services/
-│   ├── ArchiveIndexer.cs     # Швидке сканування папок і парсинг 2-3 хв файлів
-│   └── TimelineService.cs    # Пошук потрібного файлу та зміщення за міткою часу
-├── Views/
-│   ├── MainWindow.xaml       # Головне вікно: панель камер/дат, сітка відео, таймлайн
-│   └── MainWindow.xaml.cs    # Логіка відтворення, перемотки, швидкості та автопереходу
-└── readme.md                 # Документація проєкту
+├── gv-rv.sln                 # Рішення .NET 8 (конфігурації Debug|x86, Release|x86)
+├── gv-rv.Core/               # Кросплатформне ядро (net8.0): моделі та сервіси
+│   ├── gv-rv.Core.csproj
+│   ├── Models/
+│   │   └── ArchiveSegment.cs # Модель фрагмента запису (камера, початок, кінець, шлях)
+│   └── Services/
+│       ├── ArchiveIndexer.cs # Швидке сканування папок і парсинг 2-3 хв файлів
+│       └── TimelineService.cs# Пошук потрібного файлу та зміщення за міткою часу
+├── gv-rv/                    # WPF-клієнт (net8.0-windows, PlatformTarget = x86)
+│   ├── gv-rv.csproj
+│   ├── App.xaml / App.xaml.cs# Точка входу та глобальна обробка винятків
+│   └── Views/
+│       ├── MainWindow.xaml   # Головне вікно: панель камер/дат, сітка відео, таймлайн
+│       └── MainWindow.xaml.cs# Логіка відтворення, перемотки, швидкості та автопереходу
+├── gv-rv.Tests/              # Юніт-тести (net8.0, xUnit)
+│   └── gv-rv.Tests.csproj
+├── TODO.md                   # План та історія робіт
+└── README.md                 # Документація проєкту
 ```
 
 ---
