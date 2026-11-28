@@ -8,7 +8,8 @@
         MinHeight="640"
         Background="#0D1117"
         Foreground="#E6EDF3"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen"
+        PreviewKeyDown="Window_PreviewKeyDown">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
