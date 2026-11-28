@@ -49,6 +49,13 @@
 ```text
 gv-rv/
 ├── gv-rv.sln                 # Рішення .NET 8 (конфігурації Debug|x86, Release|x86)
+├── build.ps1                 # Скрипт збірки: тести, publish EN/UK, збірка інсталятора
+├── installer/
+│   └── gv-rv.iss             # Конфігурація Inno Setup 6 (встановлення + автоперевірка .NET і кодеків)
+├── prereqs/                  # Кеш попередніх вимог для пакування в інсталятор
+│   ├── codecs/               # Сюди кладеться локальна тека GeoCodecReg (GeoCodec 8.9.1)
+│   ├── dotnet/               # Кеш інсталятора .NET 8 Desktop Runtime (x86)
+│   └── vcredist/             # Кеш інсталятора VC++ 2008 Redistributable (x86)
 ├── gv-rv.Core/               # Кросплатформне ядро (net8.0): моделі та сервіси
 │   ├── gv-rv.Core.csproj
 │   ├── Models/
@@ -59,9 +66,14 @@ gv-rv/
 │       ├── AviHeaderValidator.cs       # Перевірка RIFF/AVI заголовка перед відтворенням
 │       ├── GeoVisionFileNameParser.cs  # Розбір номера камери та часу з шляхів GeoVision
 │       └── TimelineService.cs          # Пошук потрібного файлу та зміщення за міткою часу
-├── gv-rv/                    # WPF-клієнт (net8.0-windows, PlatformTarget = x86)
+├── gv-rv/                    # WPF-клієнт (net8.0-windows, win-x86, EN/UK UI)
 │   ├── gv-rv.csproj
 │   ├── App.xaml / App.xaml.cs# Точка входу та глобальна обробка винятків
+│   ├── Localization/
+│   │   └── Loc.cs            # Живе перемикання мов інтерфейсу (EN / UK)
+│   ├── Resources/
+│   │   ├── Strings.resx      # Локалізація англійською (за замовчуванням)
+│   │   └── Strings.uk.resx   # Локалізація українською
 │   └── Views/
 │       ├── CameraTileControl.xaml(.cs) # Плитка камери з MediaElement та автопереходом
 │       └── MainWindow.xaml(.cs)        # Головне вікно: камери/дати, сітка 1/4/8, таймлайн
@@ -97,10 +109,27 @@ gv-rv/
 
 ## 5. Збірка, тестування та гарячі клавіші
 
-### Команди збірки та тестів (Windows, .NET 8 SDK)
+### Команди збірки та тестів (Windows, .NET 8 SDK + Inno Setup 6)
+Версія проєкту зберігається у [Directory.Build.props](file:///C:/Users/andy/gv-rv/Directory.Build.props) (`Major.Minor.Patch`).
+```powershell
+# Збірка поточної версії (dist\gv-rv-setup-v<Версія>-win-x86.exe)
+.\build.ps1
+
+# Збірка з автоматичним підняттям версії (Patch / Minor / Major) або явною версією:
+.\build.ps1 -Bump Patch
+.\build.ps1 -Version 1.1.0
+
+# Або із явним шляхом до локальної теки GeoCodecReg:
+.\build.ps1 -CodecSource "D:\Installers\GeoCodecReg"
+```
+Під час запуску `gv-rv-setup-v<Версія>-win-x86.exe`:
+- на новому ПК програма встановлюється в окрему теку (`Program Files (x86)\gv-rv` за замовчуванням), а `.NET 8 Desktop Runtime (x86)`, `VC++ 2008 Redistributable (x86)` і кодеки GeoVision (тиха реєстрація через `.inf`) доставляються автоматично, якщо відсутні;
+- якщо `gv-rv` уже встановлено — інсталятор показує вибір: **Оновити / перевстановити** до версії з пакета (у наявну теку) або **Видалити** (у тихому режимі підтримується прапорець `/UNINSTALL`).
+
+Для ручного запуску тестів або збірки рішення:
 ```powershell
 dotnet test gv-rv.Tests/gv-rv.Tests.csproj
-dotnet build gv-rv.sln -c Release -p:Platform=x86
+dotnet publish gv-rv/gv-rv.csproj -c Release -o dist\gv-rv-win-x86
 ```
 
 ### Гарячі клавіші

@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppTitle" xml:space="preserve">
+    <value>gv-rv — Переглядач архіву GeoVision</value>
+  </data>
+  <data name="ArchiveNotSelected" xml:space="preserve">
+    <value>Архів не вибрано</value>
+  </data>
+  <data name="ArchiveStatsFormat" xml:space="preserve">
+    <value>Сегментів: {0} | Камер: {1} | Пропущено: {2} ({3:F0} мс)</value>
+  </data>
+  <data name="CameraHeaderPlaceholder" xml:space="preserve">
+    <value>Камера —</value>
+  </data>
+  <data name="CameraItemFormat" xml:space="preserve">
+    <value>Камера {0:D2}</value>
+  </data>
+  <data name="CamerasHeader" xml:space="preserve">
+    <value>Камери</value>
+  </data>
+  <data name="CameraTileHeaderFormat" xml:space="preserve">
+    <value>Кам {0:D2}</value>
+  </data>
+  <data name="CorruptedNoNext" xml:space="preserve">
+    <value>Пошкоджений файл, немає наступного запису</value>
+  </data>
+  <data name="CriticalErrorFormat" xml:space="preserve">
+    <value>Критична помилка: {0}</value>
+  </data>
+  <data name="DecodeErrorFormat" xml:space="preserve">
+    <value>Помилка декодування
+({0})</value>
+  </data>
+  <data name="EndOfArchive" xml:space="preserve">
+    <value>Кінець архіву</value>
+  </data>
+  <data name="GridLabel" xml:space="preserve">
+    <value>Сітка:</value>
+  </data>
+  <data name="IndexingArchive" xml:space="preserve">
+    <value>Індексація архіву...</value>
+  </data>
+  <data name="IndexingCancelled" xml:space="preserve">
+    <value>Індексацію скасовано</value>
+  </data>
+  <data name="IndexingError" xml:space="preserve">
+    <value>Помилка індексації</value>
+  </data>
+  <data name="InvalidAvi" xml:space="preserve">
+    <value>Пошкоджений або недоступний AVI</value>
+  </data>
+  <data name="LanguageLabel" xml:space="preserve">
+    <value>Мова:</value>
+  </data>
+  <data name="NoRecording" xml:space="preserve">
+    <value>Немає запису</value>
+  </data>
+  <data name="OpenArchive" xml:space="preserve">
+    <value>Обрати архів...</value>
+  </data>
+  <data name="Pause" xml:space="preserve">
+    <value>Пауза</value>
+  </data>
+  <data name="Play" xml:space="preserve">
+    <value>Пуск</value>
+  </data>
+  <data name="RecordingDates" xml:space="preserve">
+    <value>Дати запису</value>
+  </data>
+  <data name="SelectArchiveFolderTitle" xml:space="preserve">
+    <value>Оберіть кореневу теку архіву GeoVision</value>
+  </data>
+  <data name="SpeedLabel" xml:space="preserve">
+    <value>Швидкість:</value>
+  </data>
+  <data name="UnhandledUiErrorFormat" xml:space="preserve">
+    <value>Непередбачена помилка інтерфейсу: {0}</value>
+  </data>
+</root>

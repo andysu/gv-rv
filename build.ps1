@@ -1,0 +1,288 @@
+[CmdletBinding()]
+param(
+    [string]$OutputDir = '',
+    [string]$Configuration = 'Release',
+    [string]$Version = '',
+    [ValidateSet('None', 'Patch', 'Minor', 'Major')]
+    [string]$Bump = 'None',
+    [string]$CodecSource = '',
+    [switch]$SkipTests,
+    [switch]$RefreshPrereqs,
+    [switch]$RequireCodec,
+    [switch]$KeepStaging
+)
+
+$ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($OutputDir)) {
+    $OutputDir = Join-Path $PSScriptRoot 'dist'
+}
+
+function Resolve-DotNet {
+    $cmd = Get-Command dotnet -ErrorAction SilentlyContinue
+    if ($cmd) {
+        return $cmd.Source
+    }
+
+    $standardPath = 'C:\Program Files\dotnet\dotnet.exe'
+    if (Test-Path $standardPath) {
+        return $standardPath
+    }
+
+    throw 'dotnet CLI not found. Install .NET 8 SDK first.'
+}
+
+function Resolve-InnoSetupCompiler {
+    $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+    if ($cmd) {
+        return $cmd.Source
+    }
+
+    $candidates = @(
+        (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
+        'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+        'C:\Program Files\Inno Setup 6\ISCC.exe'
+    )
+
+    foreach ($candidate in $candidates) {
+        if (Test-Path $candidate) {
+            return $candidate
+        }
+    }
+
+    throw 'Inno Setup 6 (ISCC.exe) not found. Install it via: winget install JRSoftware.InnoSetup --scope user'
+}
+
+function Resolve-BuildVersion {
+    param(
+        [string]$PropsPath,
+        [string]$RequestedVersion,
+        [string]$BumpMode
+    )
+
+    if (-not (Test-Path $PropsPath)) {
+        throw "Directory.Build.props not found at: $PropsPath"
+    }
+
+    [xml]$xml = Get-Content -Path $PropsPath -Encoding UTF8
+    $versionNode = $xml.Project.PropertyGroup.SelectSingleNode('Version')
+    if (-not $versionNode) {
+        throw "Missing <Version> element in $PropsPath"
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($RequestedVersion)) {
+        if ($RequestedVersion -notmatch '^\d+\.\d+\.\d+$') {
+            throw "Version '$RequestedVersion' must follow Major.Minor.Patch format (e.g. 1.0.1)."
+        }
+        $versionNode.InnerText = $RequestedVersion
+        $xml.Save($PropsPath)
+        return $RequestedVersion
+    }
+
+    $current = $versionNode.InnerText.Trim()
+    if ($current -notmatch '^(\d+)\.(\d+)\.(\d+)$') {
+        throw "Current version '$current' in $PropsPath must follow Major.Minor.Patch format."
+    }
+
+    $major = [int]$matches[1]
+    $minor = [int]$matches[2]
+    $patch = [int]$matches[3]
+
+    switch ($BumpMode) {
+        'Major' { $major++; $minor = 0; $patch = 0 }
+        'Minor' { $minor++; $patch = 0 }
+        'Patch' { $patch++ }
+    }
+
+    $resolved = "$major.$minor.$patch"
+    if ($BumpMode -ne 'None') {
+        $versionNode.InnerText = $resolved
+        $xml.Save($PropsPath)
+        Write-Host "==> Bumped version ($BumpMode): $current -> $resolved" -ForegroundColor Cyan
+    }
+
+    return $resolved
+}
+
+function Ensure-CachedDownload {
+    param(
+        [string]$TargetPath,
+        [string]$Url,
+        [long]$MinBytes,
+        [string]$ExpectedSha256 = '',
+        [switch]$ForceRefresh
+    )
+
+    $parent = Split-Path $TargetPath -Parent
+    New-Item -Path $parent -ItemType Directory -Force | Out-Null
+
+    if ($ForceRefresh -or -not (Test-Path $TargetPath) -or ((Get-Item $TargetPath).Length -lt $MinBytes)) {
+        Write-Host "==> Downloading $(Split-Path $TargetPath -Leaf) from $Url ..." -ForegroundColor Cyan
+        $tempFile = "$TargetPath.tmp"
+        if (Test-Path $tempFile) {
+            Remove-Item $tempFile -Force
+        }
+
+        $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
+        if ($curl) {
+            & $curl.Source -fSL --retry 3 -o $tempFile $Url
+            if ($LASTEXITCODE -ne 0) {
+                throw "Failed to download $Url via curl (exit code $LASTEXITCODE)."
+            }
+        }
+        else {
+            Invoke-WebRequest -Uri $Url -OutFile $tempFile -UseBasicParsing
+        }
+
+        if (-not (Test-Path $tempFile) -or ((Get-Item $tempFile).Length -lt $MinBytes)) {
+            throw "Downloaded file looks incomplete: $TargetPath"
+        }
+
+        if (-not [string]::IsNullOrWhiteSpace($ExpectedSha256)) {
+            $actualHash = (Get-FileHash -Path $tempFile -Algorithm SHA256).Hash
+            if ($actualHash -ne $ExpectedSha256) {
+                Remove-Item $tempFile -Force
+                throw "SHA256 mismatch for $(Split-Path $TargetPath -Leaf): expected $ExpectedSha256, got $actualHash"
+            }
+        }
+
+        Move-Item -Path $tempFile -Destination $TargetPath -Force
+    }
+    else {
+        Write-Host "==> Using cached $(Split-Path $TargetPath -Leaf): $TargetPath" -ForegroundColor DarkCyan
+    }
+}
+
+$dotnet = Resolve-DotNet
+$iscc = Resolve-InnoSetupCompiler
+$repoRoot = $PSScriptRoot
+$propsPath = Join-Path $repoRoot 'Directory.Build.props'
+$appProjectPath = Join-Path $repoRoot 'gv-rv\gv-rv.csproj'
+$testsProjectPath = Join-Path $repoRoot 'gv-rv.Tests\gv-rv.Tests.csproj'
+$issPath = Join-Path $repoRoot 'installer\gv-rv.iss'
+$stagingAppDir = Join-Path $OutputDir '_staging\app'
+$stagingCodecDir = Join-Path $OutputDir '_staging\codecs'
+
+$resolvedVersion = Resolve-BuildVersion -PropsPath $propsPath -RequestedVersion $Version -BumpMode $Bump
+
+Write-Host "==> Using dotnet : $dotnet" -ForegroundColor Cyan
+Write-Host "==> Using ISCC   : $iscc" -ForegroundColor Cyan
+Write-Host "==> App version  : $resolvedVersion" -ForegroundColor Cyan
+
+if (-not $SkipTests) {
+    Write-Host '==> Running unit tests...' -ForegroundColor Cyan
+    & $dotnet test $testsProjectPath -c $Configuration -p:Version=$resolvedVersion
+    if ($LASTEXITCODE -ne 0) {
+        throw "Unit tests failed with exit code $LASTEXITCODE."
+    }
+}
+
+Write-Host "==> Preparing output & staging directories in: $OutputDir" -ForegroundColor Cyan
+New-Item -Path $OutputDir -ItemType Directory -Force | Out-Null
+$stagingRoot = Join-Path $OutputDir '_staging'
+if (Test-Path $stagingRoot) {
+    Remove-Item -Path $stagingRoot -Recurse -Force
+}
+New-Item -Path $stagingAppDir -ItemType Directory -Force | Out-Null
+
+Write-Host "==> Publishing gv-rv v$resolvedVersion (win-x86, framework-dependent, multi-file, en/uk)..." -ForegroundColor Cyan
+& $dotnet publish $appProjectPath -c $Configuration -p:Version=$resolvedVersion -o $stagingAppDir
+if ($LASTEXITCODE -ne 0) {
+    throw "dotnet publish failed with exit code $LASTEXITCODE."
+}
+
+# Verify only allowed localization folders (en / uk) exist
+$allowedFolders = @('en', 'uk', 'runtimes')
+$unexpectedCultures = Get-ChildItem -Path $stagingAppDir -Directory |
+    Where-Object { $allowedFolders -notcontains $_.Name }
+if ($unexpectedCultures) {
+    $names = ($unexpectedCultures | ForEach-Object { $_.Name }) -join ', '
+    throw "Unexpected satellite/output folders found in publish output: $names"
+}
+
+# 1. Ensure .NET 8 Desktop Runtime (x86) and VC++ 2008 SP1 (x86) installers are cached
+$dotnetCachedFile = Join-Path $repoRoot 'prereqs\dotnet\windowsdesktop-runtime-8-win-x86.exe'
+Ensure-CachedDownload `
+    -TargetPath $dotnetCachedFile `
+    -Url 'https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x86.exe' `
+    -MinBytes 10MB `
+    -ForceRefresh:$RefreshPrereqs
+
+$vc2008CachedFile = Join-Path $repoRoot 'prereqs\vcredist\vcredist_2008_x86.exe'
+Ensure-CachedDownload `
+    -TargetPath $vc2008CachedFile `
+    -Url 'https://download.microsoft.com/download/5/D/8/5D8C65CB-C849-4025-8E95-C3966CAFD8AE/vcredist_x86.exe' `
+    -MinBytes 2MB `
+    -ExpectedSha256 '8742BCBF24EF328A72D2A27B693CC7071E38D3BB4B9B44DEC42AA3D2C8D61D92' `
+    -ForceRefresh:$RefreshPrereqs
+
+# 2. Resolve GeoCodecReg directory
+$resolvedCodecDir = ''
+if (-not [string]::IsNullOrWhiteSpace($CodecSource)) {
+    if (-not (Test-Path $CodecSource)) {
+        throw "CodecSource path does not exist: $CodecSource"
+    }
+    $resolvedCodecDir = (Resolve-Path $CodecSource).Path
+}
+else {
+    $defaultCodecDir = Join-Path $repoRoot 'prereqs\codecs\GeoCodecReg'
+    if (Test-Path (Join-Path $defaultCodecDir 'GEOX.inf')) {
+        $resolvedCodecDir = $defaultCodecDir
+    }
+    else {
+        $codecsRoot = Join-Path $repoRoot 'prereqs\codecs'
+        if (Test-Path $codecsRoot) {
+            $nonReadme = Get-ChildItem -Path $codecsRoot -Force | Where-Object { $_.Name -ne 'README.txt' -and $_.Name -ne '.gitkeep' }
+            if ($nonReadme) {
+                New-Item -Path $stagingCodecDir -ItemType Directory -Force | Out-Null
+                foreach ($item in $nonReadme) {
+                    Copy-Item -Path $item.FullName -Destination $stagingCodecDir -Recurse -Force
+                }
+                $resolvedCodecDir = $stagingCodecDir
+            }
+        }
+    }
+}
+
+if ([string]::IsNullOrWhiteSpace($resolvedCodecDir)) {
+    $msg = "GeoCodec 8.9.1 files were not found in 'prereqs\codecs\GeoCodecReg' (and -CodecSource was not provided)."
+    if ($RequireCodec) {
+        throw $msg
+    }
+    Write-Warning "$msg Building installer WITHOUT bundled codecs."
+}
+
+# 3. Compile Inno Setup installer package
+$installerBaseName = "gv-rv-setup-v$resolvedVersion-win-x86"
+$isccArgs = @(
+    "/DAppVersion=$resolvedVersion",
+    "/DPublishDir=$stagingAppDir",
+    "/DDotNetInstaller=$dotnetCachedFile",
+    "/DVCRedist2008Installer=$vc2008CachedFile",
+    "/DOutputDir=$OutputDir",
+    "/DOutputBaseFilename=$installerBaseName"
+)
+if (-not [string]::IsNullOrWhiteSpace($resolvedCodecDir)) {
+    $isccArgs += "/DCodecDir=$resolvedCodecDir"
+}
+$isccArgs += $issPath
+
+Write-Host '==> Building Inno Setup installer package...' -ForegroundColor Cyan
+& $iscc @isccArgs
+if ($LASTEXITCODE -ne 0) {
+    throw "ISCC failed with exit code $LASTEXITCODE."
+}
+
+if (-not $KeepStaging -and (Test-Path $stagingRoot)) {
+    Remove-Item -Path $stagingRoot -Recurse -Force
+}
+
+$setupExePath = Join-Path $OutputDir "$installerBaseName.exe"
+$setupSizeMb = [math]::Round((Get-Item $setupExePath).Length / 1MB, 2)
+
+Write-Host ''
+Write-Host '==> Installer package built successfully!' -ForegroundColor Green
+Write-Host "    Version   : $resolvedVersion"
+Write-Host "    Installer : $setupExePath ($setupSizeMb MB)"
+Write-Host '    DotNet    : windowsdesktop-runtime-8-win-x86.exe (auto if missing)'
+Write-Host '    VC++ 2008 : vcredist_2008_x86.exe (auto if missing)'
+Write-Host "    Codecs    : $(if ($resolvedCodecDir) { "$resolvedCodecDir (silent INF install if missing)" } else { 'none' })"
