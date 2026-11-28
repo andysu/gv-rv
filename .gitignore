@@ -1,6 +1,8 @@
-# .NET / Visual Studio
+# .NET / Visual Studio / Installer
 bin/
 obj/
+dist/
+installer/Output/
 .vs/
 *.user
 *.suo
@@ -10,6 +12,13 @@ TestResults/
 *.trx
 *.coverage
 *.coveragexml
+*.tmp
+
+# Downloaded / proprietary prerequisite binaries
+prereqs/dotnet/*
+prereqs/vcredist/*
+prereqs/codecs/*
+!prereqs/codecs/README.txt
 
 # macOS / Editor
 .DS_Store

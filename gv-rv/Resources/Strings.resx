@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppTitle" xml:space="preserve">
+    <value>gv-rv — GeoVision Archive Viewer</value>
+  </data>
+  <data name="ArchiveNotSelected" xml:space="preserve">
+    <value>No archive selected</value>
+  </data>
+  <data name="ArchiveStatsFormat" xml:space="preserve">
+    <value>Segments: {0} | Cameras: {1} | Skipped: {2} ({3:F0} ms)</value>
+  </data>
+  <data name="CameraHeaderPlaceholder" xml:space="preserve">
+    <value>Camera —</value>
+  </data>
+  <data name="CameraItemFormat" xml:space="preserve">
+    <value>Camera {0:D2}</value>
+  </data>
+  <data name="CamerasHeader" xml:space="preserve">
+    <value>Cameras</value>
+  </data>
+  <data name="CameraTileHeaderFormat" xml:space="preserve">
+    <value>Cam {0:D2}</value>
+  </data>
+  <data name="CorruptedNoNext" xml:space="preserve">
+    <value>Corrupted file, no next recording</value>
+  </data>
+  <data name="CriticalErrorFormat" xml:space="preserve">
+    <value>Critical error: {0}</value>
+  </data>
+  <data name="DecodeErrorFormat" xml:space="preserve">
+    <value>Decoding error
+({0})</value>
+  </data>
+  <data name="EndOfArchive" xml:space="preserve">
+    <value>End of archive</value>
+  </data>
+  <data name="GridLabel" xml:space="preserve">
+    <value>Grid:</value>
+  </data>
+  <data name="IndexingArchive" xml:space="preserve">
+    <value>Indexing archive...</value>
+  </data>
+  <data name="IndexingCancelled" xml:space="preserve">
+    <value>Indexing cancelled</value>
+  </data>
+  <data name="IndexingError" xml:space="preserve">
+    <value>Indexing error</value>
+  </data>
+  <data name="InvalidAvi" xml:space="preserve">
+    <value>Corrupted or inaccessible AVI</value>
+  </data>
+  <data name="LanguageLabel" xml:space="preserve">
+    <value>Lang:</value>
+  </data>
+  <data name="NoRecording" xml:space="preserve">
+    <value>No recording</value>
+  </data>
+  <data name="OpenArchive" xml:space="preserve">
+    <value>Open Archive...</value>
+  </data>
+  <data name="Pause" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="Play" xml:space="preserve">
+    <value>Play</value>
+  </data>
+  <data name="RecordingDates" xml:space="preserve">
+    <value>Recording Dates</value>
+  </data>
+  <data name="SelectArchiveFolderTitle" xml:space="preserve">
+    <value>Select GeoVision archive root folder</value>
+  </data>
+  <data name="SpeedLabel" xml:space="preserve">
+    <value>Speed:</value>
+  </data>
+  <data name="UnhandledUiErrorFormat" xml:space="preserve">
+    <value>Unexpected UI error: {0}</value>
+  </data>
+</root>

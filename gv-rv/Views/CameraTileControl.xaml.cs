@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using GvRv.Core.Models;
 using GvRv.Core.Services;
+using GvRv.Localization;
 
 namespace GvRv.Views;
 
@@ -13,10 +14,13 @@ public partial class CameraTileControl : UserControl
     private TimeSpan _pendingSeekOffset = TimeSpan.Zero;
     private double _speedRatio = 1.0;
     private bool _autoPlay = true;
+    private string _statusKey = string.Empty;
+    private string? _statusDetail;
 
     public CameraTileControl()
     {
         InitializeComponent();
+        Loc.Instance.LanguageChanged += (_, _) => RefreshLocalizedText();
     }
 
     public int CameraId { get; private set; }
@@ -37,7 +41,7 @@ public partial class CameraTileControl : UserControl
 
         if (segment is null)
         {
-            Clear(cameraId, "Немає запису");
+            Clear(cameraId, "NoRecording");
             return;
         }
 
@@ -46,17 +50,18 @@ public partial class CameraTileControl : UserControl
             CurrentSegment = segment;
             Player.Stop();
             Player.Source = null;
-            HeaderText.Text = $"Cam {cameraId:D2} | {segment.StartTime:HH:mm:ss}";
-            StatusText.Text = "Пошкоджений або недоступний AVI";
-            StatusText.Visibility = Visibility.Visible;
+            _statusKey = "InvalidAvi";
+            _statusDetail = null;
+            RefreshLocalizedText();
             SegmentFailed?.Invoke(this, segment);
             return;
         }
 
         CurrentSegment = segment;
         _pendingSeekOffset = offset > TimeSpan.Zero ? offset : TimeSpan.Zero;
-        HeaderText.Text = $"Cam {cameraId:D2} | {segment.StartTime:HH:mm:ss}";
-        StatusText.Visibility = Visibility.Collapsed;
+        _statusKey = string.Empty;
+        _statusDetail = null;
+        RefreshLocalizedText();
 
         Player.Stop();
         Player.Source = new Uri(segment.FilePath, UriKind.Absolute);
@@ -87,27 +92,19 @@ public partial class CameraTileControl : UserControl
         PreloadPlayer.Pause();
     }
 
-    public void Clear(int cameraId, string statusMessage = "")
+    public void Clear(int cameraId, string statusResourceKey = "")
     {
         CameraId = cameraId;
         CurrentSegment = null;
         _pendingSeekOffset = TimeSpan.Zero;
+        _statusKey = statusResourceKey;
+        _statusDetail = null;
 
         Player.Stop();
         Player.Source = null;
         PreloadPlayer.Stop();
         PreloadPlayer.Source = null;
-        HeaderText.Text = $"Cam {cameraId:D2}";
-
-        if (string.IsNullOrWhiteSpace(statusMessage))
-        {
-            StatusText.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            StatusText.Text = statusMessage;
-            StatusText.Visibility = Visibility.Visible;
-        }
+        RefreshLocalizedText();
     }
 
     public void Play()
@@ -169,12 +166,40 @@ public partial class CameraTileControl : UserControl
 
     private void Player_MediaFailed(object? sender, ExceptionRoutedEventArgs e)
     {
-        StatusText.Text = $"Помилка декодування\n({e.ErrorException.Message})";
-        StatusText.Visibility = Visibility.Visible;
+        _statusKey = "DecodeErrorFormat";
+        _statusDetail = e.ErrorException.Message;
+        RefreshLocalizedText();
 
         if (CurrentSegment is not null)
         {
             SegmentFailed?.Invoke(this, CurrentSegment);
+        }
+    }
+
+    private void RefreshLocalizedText()
+    {
+        if (CameraId > 0)
+        {
+            var camLabel = Loc.Instance.Format("CameraTileHeaderFormat", CameraId);
+            HeaderText.Text = CurrentSegment is not null
+                ? $"{camLabel} | {CurrentSegment.StartTime:HH:mm:ss}"
+                : camLabel;
+        }
+        else
+        {
+            HeaderText.Text = Loc.Instance["CameraHeaderPlaceholder"];
+        }
+
+        if (string.IsNullOrWhiteSpace(_statusKey))
+        {
+            StatusText.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            StatusText.Text = _statusDetail is not null
+                ? Loc.Instance.Format(_statusKey, _statusDetail)
+                : Loc.Instance[_statusKey];
+            StatusText.Visibility = Visibility.Visible;
         }
     }
 }

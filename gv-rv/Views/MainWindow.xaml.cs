@@ -6,6 +6,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using GvRv.Core.Models;
 using GvRv.Core.Services;
+using GvRv.Localization;
 using Microsoft.Win32;
 
 namespace GvRv.Views;
@@ -21,12 +22,21 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _playbackTimer;
 
     private CancellationTokenSource? _indexCts;
+    private ArchiveIndexResult? _lastIndexResult;
+    private string _archiveStatusKey = "ArchiveNotSelected";
     private bool _isPlaying = true;
     private bool _isUpdatingSlider;
+    private bool _isRefreshingCameras;
+    private bool _isInitializingLanguage;
 
     public MainWindow()
     {
         InitializeComponent();
+
+        _isInitializingLanguage = true;
+        LanguageComboBox.SelectedIndex = Loc.Instance.CurrentLanguageCode == "uk" ? 1 : 0;
+        _isInitializingLanguage = false;
+        Loc.Instance.LanguageChanged += (_, _) => RefreshLocalizedUi();
 
         for (var i = 0; i < 8; i++)
         {
@@ -41,13 +51,14 @@ public partial class MainWindow : Window
         _playbackTimer.Tick += PlaybackTimer_Tick;
 
         ApplyLayoutGrid();
+        RefreshLocalizedUi();
     }
 
     private async void OpenArchiveButton_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog
         {
-            Title = "Оберіть кореневу теку архіву GeoVision"
+            Title = Loc.Instance["SelectArchiveFolderTitle"]
         };
 
         if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FolderName))
@@ -59,26 +70,32 @@ public partial class MainWindow : Window
         _indexCts = new CancellationTokenSource();
 
         OpenArchiveButton.IsEnabled = false;
-        ArchiveStatusText.Text = "Індексація архіву...";
+        _lastIndexResult = null;
+        _archiveStatusKey = "IndexingArchive";
+        UpdateArchiveStatusText();
 
         try
         {
             var result = await _indexer.IndexAsync(dialog.FolderName, _indexCts.Token);
             _controller.LoadIndex(result);
-
-            ArchiveStatusText.Text =
-                $"Сегментів: {result.Segments.Count} | Камер: {_controller.AvailableCameras.Count} | Пропущено: {result.SkippedFiles.Count} ({result.Elapsed.TotalMilliseconds:F0} мс)";
+            _lastIndexResult = result;
+            _archiveStatusKey = "ArchiveStatsFormat";
+            UpdateArchiveStatusText();
 
             PopulateFilters();
             SeekToDayStart();
         }
         catch (OperationCanceledException)
         {
-            ArchiveStatusText.Text = "Індексацію скасовано";
+            _lastIndexResult = null;
+            _archiveStatusKey = "IndexingCancelled";
+            UpdateArchiveStatusText();
         }
         catch (Exception ex)
         {
-            ArchiveStatusText.Text = "Помилка індексації";
+            _lastIndexResult = null;
+            _archiveStatusKey = "IndexingError";
+            UpdateArchiveStatusText();
             MessageBox.Show(this, ex.Message, "gv-rv", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
@@ -98,16 +115,25 @@ public partial class MainWindow : Window
             DatesListBox.SelectedIndex = DatesListBox.Items.Count - 1;
         }
 
+        RefreshCameraList(selectFirst: true);
+        RedrawDailyTimeline();
+    }
+
+    private void RefreshCameraList(bool selectFirst)
+    {
+        var previousIndex = CamerasListBox.SelectedIndex;
+        _isRefreshingCameras = true;
         CamerasListBox.ItemsSource = _controller.AvailableCameras
-            .Select(static c => $"Камера {c:D2}")
+            .Select(static c => Loc.Instance.Format("CameraItemFormat", c))
             .ToList();
 
         if (CamerasListBox.Items.Count > 0)
         {
-            CamerasListBox.SelectedIndex = 0;
+            CamerasListBox.SelectedIndex = selectFirst || previousIndex < 0 || previousIndex >= CamerasListBox.Items.Count
+                ? 0
+                : previousIndex;
         }
-
-        RedrawDailyTimeline();
+        _isRefreshingCameras = false;
     }
 
     private void SeekToDayStart()
@@ -239,15 +265,15 @@ public partial class MainWindow : Window
 
     private void Tile_SegmentEnded(object? sender, ArchiveSegment endedSegment)
     {
-        AdvanceTileToNext(sender as CameraTileControl, endedSegment, "Кінець архіву");
+        AdvanceTileToNext(sender as CameraTileControl, endedSegment, "EndOfArchive");
     }
 
     private void Tile_SegmentFailed(object? sender, ArchiveSegment failedSegment)
     {
-        AdvanceTileToNext(sender as CameraTileControl, failedSegment, "Пошкоджений файл, немає наступного запису");
+        AdvanceTileToNext(sender as CameraTileControl, failedSegment, "CorruptedNoNext");
     }
 
-    private void AdvanceTileToNext(CameraTileControl? tile, ArchiveSegment currentSegment, string endMessage)
+    private void AdvanceTileToNext(CameraTileControl? tile, ArchiveSegment currentSegment, string endMessageKey)
     {
         if (tile is null)
         {
@@ -271,7 +297,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            tile.Clear(tile.CameraId, endMessage);
+            tile.Clear(tile.CameraId, endMessageKey);
         }
     }
 
@@ -290,7 +316,7 @@ public partial class MainWindow : Window
     private void PlayPauseButton_Click(object sender, RoutedEventArgs e)
     {
         _isPlaying = !_isPlaying;
-        PlayPauseButton.Content = _isPlaying ? "Пауза" : "Пуск";
+        UpdatePlayPauseButtonText();
 
         foreach (var tile in _tiles)
         {
@@ -361,12 +387,59 @@ public partial class MainWindow : Window
 
     private void CamerasListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (_isRefreshingCameras)
+        {
+            return;
+        }
+
         if (CamerasListBox.SelectedIndex >= 0 && CamerasListBox.SelectedIndex < _controller.AvailableCameras.Count)
         {
             _controller.SelectPrimaryCamera(_controller.AvailableCameras[CamerasListBox.SelectedIndex]);
             RedrawDailyTimeline();
             SeekToDayStart();
         }
+    }
+
+    private void LanguageComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializingLanguage)
+        {
+            return;
+        }
+
+        if (LanguageComboBox.SelectedItem is ComboBoxItem item && item.Tag is string lang)
+        {
+            Loc.Instance.SetLanguage(lang);
+        }
+    }
+
+    private void RefreshLocalizedUi()
+    {
+        UpdateArchiveStatusText();
+        UpdatePlayPauseButtonText();
+        RefreshCameraList(selectFirst: false);
+    }
+
+    private void UpdateArchiveStatusText()
+    {
+        if (_archiveStatusKey == "ArchiveStatsFormat" && _lastIndexResult is not null)
+        {
+            ArchiveStatusText.Text = Loc.Instance.Format(
+                "ArchiveStatsFormat",
+                _lastIndexResult.Segments.Count,
+                _controller.AvailableCameras.Count,
+                _lastIndexResult.SkippedFiles.Count,
+                _lastIndexResult.Elapsed.TotalMilliseconds);
+        }
+        else
+        {
+            ArchiveStatusText.Text = Loc.Instance[_archiveStatusKey];
+        }
+    }
+
+    private void UpdatePlayPauseButtonText()
+    {
+        PlayPauseButton.Content = Loc.Instance[_isPlaying ? "Pause" : "Play"];
     }
 
     private void TimelineSegmentsCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => RedrawDailyTimeline();

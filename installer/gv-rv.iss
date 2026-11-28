@@ -1,0 +1,299 @@
+#ifndef AppVersion
+  #define AppVersion "1.0.0"
+#endif
+#ifndef PublishDir
+  #error "PublishDir must be defined via /DPublishDir=..."
+#endif
+#ifndef DotNetInstaller
+  #error "DotNetInstaller must be defined via /DDotNetInstaller=..."
+#endif
+#ifndef VCRedist2008Installer
+  #error "VCRedist2008Installer must be defined via /DVCRedist2008Installer=..."
+#endif
+#ifndef OutputDir
+  #define OutputDir "..\dist"
+#endif
+#ifndef OutputBaseFilename
+  #define OutputBaseFilename "gv-rv-setup-v" + AppVersion + "-win-x86"
+#endif
+
+[Setup]
+AppId={{B7D2D6E4-8F29-4B1C-9E3A-1D5F42A8E901}
+AppName=gv-rv
+AppVersion={#AppVersion}
+AppVerName=gv-rv {#AppVersion}
+AppPublisher=gv-rv
+VersionInfoVersion={#AppVersion}.0
+VersionInfoProductVersion={#AppVersion}
+DefaultDirName={autopf32}\gv-rv
+DefaultGroupName=gv-rv
+DisableProgramGroupPage=yes
+UsePreviousAppDir=yes
+CloseApplications=yes
+CloseApplicationsFilter=*.exe
+RestartApplications=no
+PrivilegesRequired=admin
+ArchitecturesAllowed=x86compatible
+OutputDir={#OutputDir}
+OutputBaseFilename={#OutputBaseFilename}
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+UninstallDisplayIcon={app}\gv-rv.exe
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "ukrainian"; MessagesFile: "compiler:Languages\Ukrainian.isl"
+
+[CustomMessages]
+english.InstallingDotNet=Installing Microsoft .NET 8 Desktop Runtime (x86)...
+ukrainian.InstallingDotNet=Встановлення Microsoft .NET 8 Desktop Runtime (x86)...
+english.InstallingVCRedist=Installing Microsoft Visual C++ 2008 Redistributable (x86)...
+ukrainian.InstallingVCRedist=Встановлення Microsoft Visual C++ 2008 Redistributable (x86)...
+english.InstallingCodecs=Registering GeoVision video/audio codecs...
+ukrainian.InstallingCodecs=Реєстрація відео- та аудіокодеків GeoVision...
+english.MaintenanceTitle=Existing Installation Detected
+ukrainian.MaintenanceTitle=Виявлено встановлену версію
+english.MaintenanceSubtitle=gv-rv is already installed on this computer. Choose how to proceed.
+ukrainian.MaintenanceSubtitle=Програма gv-rv уже встановлена на цьому комп'ютері. Оберіть дію.
+english.MaintenanceDescription=Installed version: %1%nFolder: %2%nNew package version: {#AppVersion}
+ukrainian.MaintenanceDescription=Встановлена версія: %1%nТека: %2%nВерсія в пакеті: {#AppVersion}
+english.OptionUpgrade=Upgrade / Reinstall gv-rv to version {#AppVersion}
+ukrainian.OptionUpgrade=Оновити / перевстановити gv-rv до версії {#AppVersion}
+english.OptionUninstall=Uninstall gv-rv from this computer
+ukrainian.OptionUninstall=Видалити gv-rv із цього комп'ютера
+english.ConfirmUninstall=Are you sure you want to uninstall gv-rv (%1)?
+ukrainian.ConfirmUninstall=Ви дійсно бажаєте видалити gv-rv (%1)?
+english.UninstallSuccess=gv-rv has been uninstalled successfully.
+ukrainian.UninstallSuccess=Програму gv-rv успішно видалено.
+english.UninstallFailed=Failed to uninstall existing gv-rv (exit code: %1).
+ukrainian.UninstallFailed=Не вдалося видалити встановлену версію gv-rv (код виходу: %1).
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+
+[Files]
+Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#DotNetInstaller}"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsDotNet8X86
+Source: "{#VCRedist2008Installer}"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsVCRedist2008X86
+#ifdef CodecDir
+Source: "{#CodecDir}\*"; DestDir: "{tmp}\GeoCodecReg"; Flags: ignoreversion recursesubdirs createallsubdirs deleteafterinstall; Check: NeedsGeoCodec
+Source: "{#CodecDir}\GeoImageEnhance.dll"; DestDir: "{sys}"; Flags: onlyifdoesntexist uninsneveruninstall; Check: NeedsGeoCodec
+Source: "{#CodecDir}\GeoImageEnhance.xml"; DestDir: "{sys}"; Flags: onlyifdoesntexist uninsneveruninstall; Check: NeedsGeoCodec
+Source: "{#CodecDir}\HWCodecLoader.dll"; DestDir: "{sys}"; Flags: onlyifdoesntexist uninsneveruninstall; Check: NeedsGeoCodec
+Source: "{#CodecDir}\HWCodecLoader_HEVC.dll"; DestDir: "{sys}"; Flags: onlyifdoesntexist uninsneveruninstall; Check: NeedsGeoCodec
+Source: "{#CodecDir}\IntelHWCodec.dll"; DestDir: "{sys}"; Flags: onlyifdoesntexist uninsneveruninstall; Check: NeedsGeoCodec
+Source: "{#CodecDir}\IntelHWCodecHEVC.dll"; DestDir: "{sys}"; Flags: onlyifdoesntexist uninsneveruninstall; Check: NeedsGeoCodec
+Source: "{#CodecDir}\D3DX9_43.dll"; DestDir: "{sys}"; Flags: onlyifdoesntexist uninsneveruninstall; Check: NeedsGeoCodec
+Source: "{#CodecDir}\D3dx9d_43.dll"; DestDir: "{sys}"; Flags: onlyifdoesntexist uninsneveruninstall; Check: NeedsGeoCodec
+#endif
+
+[Icons]
+Name: "{group}\gv-rv"; Filename: "{app}\gv-rv.exe"
+Name: "{group}\{cm:UninstallProgram,gv-rv}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\gv-rv"; Filename: "{app}\gv-rv.exe"; Tasks: desktopicon
+
+[Run]
+Filename: "{tmp}\windowsdesktop-runtime-8-win-x86.exe"; Parameters: "/install /passive /norestart"; StatusMsg: "{cm:InstallingDotNet}"; Check: NeedsDotNet8X86
+Filename: "{tmp}\vcredist_2008_x86.exe"; Parameters: "/q"; StatusMsg: "{cm:InstallingVCRedist}"; Check: NeedsVCRedist2008X86
+#ifdef CodecDir
+Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\GEOX.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
+Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\GMP4.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
+Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\G264.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
+Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\GAVC.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
+Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\GHEC.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
+Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\GJPG.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
+Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\GM20.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
+Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\MJPG.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
+Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\MXPG.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
+Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\HEVC.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
+Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\X264.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
+Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\X265.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
+Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\XVID.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
+Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\GeoADPCM.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
+Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\GeoAudioEx.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
+#endif
+Filename: "{app}\gv-rv.exe"; Description: "{cm:LaunchProgram,gv-rv}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+const
+  UninstallRegKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{B7D2D6E4-8F29-4B1C-9E3A-1D5F42A8E901}_is1';
+
+var
+  GeoCodecNeededCached: Boolean;
+  GeoCodecChecked: Boolean;
+  IsAlreadyInstalled: Boolean;
+  InstalledVersion: String;
+  InstalledDir: String;
+  UninstallExePath: String;
+  MaintenancePage: TInputOptionWizardPage;
+  UninstallDone: Boolean;
+
+function StripQuotes(const S: String): String;
+begin
+  Result := Trim(S);
+  if (Length(Result) >= 2) and (Result[1] = '"') and (Result[Length(Result)] = '"') then
+    Result := Copy(Result, 2, Length(Result) - 2);
+end;
+
+procedure DetectExistingInstall();
+var
+  RawUninstall: String;
+begin
+  IsAlreadyInstalled := False;
+  InstalledVersion := '';
+  InstalledDir := '';
+  UninstallExePath := '';
+
+  if RegQueryStringValue(HKLM32, UninstallRegKey, 'UninstallString', RawUninstall) then
+  begin
+    UninstallExePath := StripQuotes(RawUninstall);
+    if (UninstallExePath <> '') and FileExists(UninstallExePath) then
+    begin
+      IsAlreadyInstalled := True;
+      RegQueryStringValue(HKLM32, UninstallRegKey, 'DisplayVersion', InstalledVersion);
+      RegQueryStringValue(HKLM32, UninstallRegKey, 'InstallLocation', InstalledDir);
+      if InstalledVersion = '' then InstalledVersion := '?';
+      if InstalledDir = '' then InstalledDir := ExtractFileDir(UninstallExePath);
+    end;
+  end;
+end;
+
+function InitializeSetup(): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := True;
+  UninstallDone := False;
+  DetectExistingInstall();
+
+  if IsAlreadyInstalled and (ExpandConstant('{param:uninstall|0}') = '1') then
+  begin
+    Exec(UninstallExePath, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_SHOW, ewWaitUntilTerminated, ResultCode);
+    Result := False;
+  end;
+end;
+
+procedure InitializeWizard();
+begin
+  if IsAlreadyInstalled then
+  begin
+    MaintenancePage := CreateInputOptionPage(
+      wpWelcome,
+      CustomMessage('MaintenanceTitle'),
+      CustomMessage('MaintenanceSubtitle'),
+      FmtMessage(CustomMessage('MaintenanceDescription'), [InstalledVersion, InstalledDir]),
+      True,
+      False
+    );
+    MaintenancePage.Add(CustomMessage('OptionUpgrade'));
+    MaintenancePage.Add(CustomMessage('OptionUninstall'));
+    MaintenancePage.SelectedValueIndex := 0;
+  end;
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := False;
+  if IsAlreadyInstalled and (MaintenancePage <> nil) then
+  begin
+    if (PageID = wpSelectDir) and (MaintenancePage.SelectedValueIndex = 0) then
+      Result := True;
+  end;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := True;
+  if IsAlreadyInstalled and (MaintenancePage <> nil) and (CurPageID = MaintenancePage.ID) then
+  begin
+    if MaintenancePage.SelectedValueIndex = 1 then
+    begin
+      if MsgBox(FmtMessage(CustomMessage('ConfirmUninstall'), [InstalledVersion]), mbConfirmation, MB_YESNO) = IDYES then
+      begin
+        if Exec(UninstallExePath, '/SILENT /NORESTART', '', SW_SHOW, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
+        begin
+          MsgBox(CustomMessage('UninstallSuccess'), mbInformation, MB_OK);
+          UninstallDone := True;
+          WizardForm.Close;
+        end
+        else
+        begin
+          MsgBox(FmtMessage(CustomMessage('UninstallFailed'), [IntToStr(ResultCode)]), mbError, MB_OK);
+        end;
+      end;
+      Result := False;
+    end;
+  end;
+end;
+
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  if UninstallDone then
+  begin
+    Cancel := True;
+    Confirm := False;
+  end;
+end;
+
+function NeedsDotNet8X86(): Boolean;
+var
+  BaseDir: String;
+  FindRec: TFindRec;
+begin
+  Result := True;
+  BaseDir := ExpandConstant('{commonpf32}\dotnet\shared\Microsoft.WindowsDesktop.App');
+  if FindFirst(BaseDir + '\8.*', FindRec) then
+  begin
+    try
+      repeat
+        if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+        begin
+          Result := False;
+          Break;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
+function NeedsVCRedist2008X86(): Boolean;
+var
+  WinSxSDir: String;
+  FindRec: TFindRec;
+begin
+  Result := True;
+  WinSxSDir := ExpandConstant('{win}\WinSxS');
+  if FindFirst(WinSxSDir + '\x86_microsoft.vc90.crt_*', FindRec) then
+  begin
+    try
+      repeat
+        if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+        begin
+          Result := False;
+          Break;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
+function NeedsGeoCodec(): Boolean;
+begin
+  if not GeoCodecChecked then
+  begin
+    GeoCodecNeededCached := not (
+      RegValueExists(HKLM32, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\drivers32', 'vidc.GEOX') and
+      RegValueExists(HKLM32, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\drivers32', 'vidc.GMP4') and
+      RegValueExists(HKLM32, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\drivers32', 'vidc.G264')
+    );
+    GeoCodecChecked := True;
+  end;
+  Result := GeoCodecNeededCached;
+end;

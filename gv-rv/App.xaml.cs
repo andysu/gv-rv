@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Threading;
+using GvRv.Localization;
 
 namespace GvRv;
 
@@ -18,7 +19,7 @@ public partial class App : Application
     private static void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         MessageBox.Show(
-            $"Непередбачена помилка інтерфейсу: {e.Exception.Message}",
+            Loc.Instance.Format("UnhandledUiErrorFormat", e.Exception.Message),
             "gv-rv",
             MessageBoxButton.OK,
             MessageBoxImage.Error);
@@ -30,7 +31,7 @@ public partial class App : Application
         if (e.ExceptionObject is Exception ex)
         {
             MessageBox.Show(
-                $"Критична помилка: {ex.Message}",
+                Loc.Instance.Format("CriticalErrorFormat", ex.Message),
                 "gv-rv",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
