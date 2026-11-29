@@ -16,6 +16,7 @@ public partial class CameraTileControl : UserControl
     private string? _preloadedPath;
     private bool _preloadedReady;
     private TimeSpan _pendingSeekOffset = TimeSpan.Zero;
+    private long _lastOverlaySecondStamp = -1;
     private double _speedRatio = 1.0;
     private bool _autoPlay = true;
     private string _statusKey = string.Empty;
@@ -70,6 +71,7 @@ public partial class CameraTileControl : UserControl
         }
 
         CurrentSegment = segment;
+        _lastOverlaySecondStamp = -1;
         _statusKey = string.Empty;
         _statusDetail = null;
         RefreshLocalizedText();
@@ -104,6 +106,7 @@ public partial class CameraTileControl : UserControl
 
             ClearPreloadState();
             ApplyPlayState();
+            RefreshPlaybackOverlay(forceTimestampOffset: targetOffset);
             return;
         }
 
@@ -115,6 +118,7 @@ public partial class CameraTileControl : UserControl
         _activePlayer.SpeedRatio = _speedRatio;
 
         ApplyPlayState();
+        RefreshPlaybackOverlay(forceTimestampOffset: _pendingSeekOffset);
     }
 
     public void PreloadNext(ArchiveSegment? nextSegment, string? resolvedFilePath = null, bool enableDecoderPreload = true)
@@ -154,6 +158,7 @@ public partial class CameraTileControl : UserControl
         CameraId = cameraId;
         CurrentSegment = null;
         _pendingSeekOffset = TimeSpan.Zero;
+        _lastOverlaySecondStamp = -1;
         _statusKey = statusResourceKey;
         _statusDetail = null;
 
@@ -205,11 +210,39 @@ public partial class CameraTileControl : UserControl
             ? TimeSpan.Zero
             : (max > TimeSpan.Zero && position > max ? max : position);
         _activePlayer.Position = clamped;
+        RefreshPlaybackOverlay(forceTimestampOffset: clamped);
+    }
+
+    public void RefreshPlaybackOverlay(TimeSpan? forceTimestampOffset = null)
+    {
+        if (CurrentSegment is null)
+        {
+            _lastOverlaySecondStamp = -1;
+            TimestampBadge.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var pos = forceTimestampOffset ?? _activePlayer.Position;
+        if (pos < TimeSpan.Zero)
+        {
+            pos = TimeSpan.Zero;
+        }
+
+        var wallTime = CurrentSegment.StartTime + pos;
+        var secondStamp = wallTime.Ticks / TimeSpan.TicksPerSecond;
+        if (secondStamp != _lastOverlaySecondStamp)
+        {
+            _lastOverlaySecondStamp = secondStamp;
+            TimestampText.Text = wallTime.ToString("yyyy-MM-dd HH:mm:ss");
+        }
+
+        TimestampBadge.Visibility = Visibility.Visible;
     }
 
     public void FailCurrentSegment(ArchiveSegment segment, string statusResourceKey, string? detail = null)
     {
         CurrentSegment = segment;
+        _lastOverlaySecondStamp = -1;
         _activePlayer.Stop();
         _activePlayer.Source = null;
         ResetStandbyPlayer();
@@ -281,6 +314,7 @@ public partial class CameraTileControl : UserControl
         }
 
         _activePlayer.SpeedRatio = _speedRatio;
+        RefreshPlaybackOverlay();
     }
 
     private void Player_MediaEnded(object sender, RoutedEventArgs e)
@@ -316,16 +350,18 @@ public partial class CameraTileControl : UserControl
 
     private void RefreshLocalizedText()
     {
-        if (CameraId > 0)
+        HeaderText.Text = CameraId > 0
+            ? Loc.Instance.Format("CameraTileHeaderFormat", CameraId)
+            : Loc.Instance["CameraHeaderPlaceholder"];
+
+        if (CurrentSegment is null || !string.IsNullOrWhiteSpace(_statusKey))
         {
-            var camLabel = Loc.Instance.Format("CameraTileHeaderFormat", CameraId);
-            HeaderText.Text = CurrentSegment is not null
-                ? $"{camLabel} | {CurrentSegment.StartTime:HH:mm:ss}"
-                : camLabel;
+            _lastOverlaySecondStamp = -1;
+            TimestampBadge.Visibility = Visibility.Collapsed;
         }
         else
         {
-            HeaderText.Text = Loc.Instance["CameraHeaderPlaceholder"];
+            RefreshPlaybackOverlay();
         }
 
         if (string.IsNullOrWhiteSpace(_statusKey))

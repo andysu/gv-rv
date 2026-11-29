@@ -921,6 +921,14 @@ public partial class MainWindow : Window
             return;
         }
 
+        foreach (var tile in _tiles)
+        {
+            if (tile.Visibility == Visibility.Visible && tile.CurrentSegment is not null)
+            {
+                tile.RefreshPlaybackOverlay();
+            }
+        }
+
         var primaryTile = GetPrimaryTile();
         if (primaryTile?.CurrentSegment is null)
         {
