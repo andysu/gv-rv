@@ -130,4 +130,16 @@
   <data name="SaveClipErrorFormat" xml:space="preserve">
     <value>Помилка збереження фрагмента: {0}</value>
   </data>
+  <data name="TimelineLegendHasVideo" xml:space="preserve">
+    <value>Запис</value>
+  </data>
+  <data name="TimelineLegendNoVideo" xml:space="preserve">
+    <value>Немає запису</value>
+  </data>
+  <data name="TimelineResetZoom" xml:space="preserve">
+    <value>24 год</value>
+  </data>
+  <data name="TimelineResetZoomToolTip" xml:space="preserve">
+    <value>Скинути масштаб таймлайну на весь день (або подвійний клік)</value>
+  </data>
 </root>

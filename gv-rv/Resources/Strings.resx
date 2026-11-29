@@ -130,4 +130,16 @@
   <data name="SaveClipErrorFormat" xml:space="preserve">
     <value>Failed to save clip: {0}</value>
   </data>
+  <data name="TimelineLegendHasVideo" xml:space="preserve">
+    <value>Recording</value>
+  </data>
+  <data name="TimelineLegendNoVideo" xml:space="preserve">
+    <value>No recording</value>
+  </data>
+  <data name="TimelineResetZoom" xml:space="preserve">
+    <value>24h</value>
+  </data>
+  <data name="TimelineResetZoomToolTip" xml:space="preserve">
+    <value>Reset timeline zoom to full day (or double-click timeline)</value>
+  </data>
 </root>
