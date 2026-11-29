@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -27,7 +28,7 @@ public partial class MainWindow : Window
     private readonly ArchiveSessionController _controller = new();
     private readonly List<CameraTileControl> _tiles = new(8);
     private readonly Dictionary<CameraTileControl, CancellationTokenSource> _tileLoadCts = new();
-    private readonly ConcurrentDictionary<string, bool> _aviHealthCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, AviRepairService.AviInspectionResult> _aviInspectionCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ObservableCollection<DateTreeNode> _treeNodes = new();
     private readonly DispatcherTimer _playbackTimer;
 
@@ -47,6 +48,7 @@ public partial class MainWindow : Window
     private bool _isDraggingSlider;
     private bool _isRefreshingCameras;
     private bool _isInitializingLanguage;
+    private bool _isInitializingVideoAdjustments;
 
     public MainWindow()
     {
@@ -68,15 +70,23 @@ public partial class MainWindow : Window
             var tile = new CameraTileControl();
             tile.SegmentEnded += Tile_SegmentEnded;
             tile.SegmentFailed += Tile_SegmentFailed;
+            tile.SetVideoAdjustments(_settings.VideoBrightness, _settings.VideoContrast, _settings.VideoSmoothness);
             _tiles.Add(tile);
             VideoGrid.Children.Add(tile);
         }
+
+        _isInitializingVideoAdjustments = true;
+        BrightnessSlider.Value = _settings.VideoBrightness;
+        ContrastSlider.Value = _settings.VideoContrast;
+        SmoothnessSlider.Value = _settings.VideoSmoothness;
+        _isInitializingVideoAdjustments = false;
 
         _playbackTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _playbackTimer.Tick += PlaybackTimer_Tick;
 
         ApplyLayoutGrid();
         UpdateSpeedButtons();
+        UpdateSaveClipButtonState();
         RefreshLocalizedUi();
         Loaded += MainWindow_Loaded;
     }
@@ -128,7 +138,7 @@ public partial class MainWindow : Window
             var source = new LocalDirectoryArchiveSource(folderPath, _indexer, _aviRepairService);
             var result = await source.LoadIndexAsync(_indexCts.Token);
             _archiveSource = source;
-            _aviHealthCache.Clear();
+            _aviInspectionCache.Clear();
             _controller.LoadIndex(result);
             _lastIndexResult = result;
             _archiveStatusKey = "ArchiveStatsFormat";
@@ -237,9 +247,10 @@ public partial class MainWindow : Window
             }
 
             var key = $"{node.Segment.FilePath}|{node.Segment.FileSizeBytes}";
-            if (_aviHealthCache.TryGetValue(key, out var isHealthy))
+            if (_aviInspectionCache.TryGetValue(key, out var inspected))
             {
-                node.IsDamaged = !isHealthy;
+                node.IsDamaged = !inspected.IsHealthy;
+                node.ActualDuration = inspected.Duration;
             }
             else
             {
@@ -257,7 +268,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var damagedNodes = new ConcurrentQueue<SegmentTreeNode>();
+            var completed = new ConcurrentQueue<(SegmentTreeNode Node, AviRepairService.AviInspectionResult Result)>();
             await Task.Run(() =>
             {
                 Parallel.ForEach(
@@ -265,25 +276,23 @@ public partial class MainWindow : Window
                     new ParallelOptions
                     {
                         CancellationToken = cancellationToken,
-                        MaxDegreeOfParallelism = 4
+                        MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount * 2, 4, 16)
                     },
                     node =>
                     {
                         var seg = node.Segment;
                         var key = $"{seg.FilePath}|{seg.FileSizeBytes}";
-                        var isHealthy = _aviHealthCache.GetOrAdd(key, _ => AviRepairService.IsHealthyAvi(seg.FilePath));
-                        if (!isHealthy)
-                        {
-                            damagedNodes.Enqueue(node);
-                        }
+                        var result = _aviInspectionCache.GetOrAdd(key, _ => AviRepairService.InspectAvi(seg.FilePath));
+                        completed.Enqueue((node, result));
                     });
             }, cancellationToken);
 
-            if (!cancellationToken.IsCancellationRequested && !damagedNodes.IsEmpty)
+            if (!cancellationToken.IsCancellationRequested && !completed.IsEmpty)
             {
-                while (damagedNodes.TryDequeue(out var node))
+                while (completed.TryDequeue(out var item))
                 {
-                    node.IsDamaged = true;
+                    item.Node.IsDamaged = !item.Result.IsHealthy;
+                    item.Node.ActualDuration = item.Result.Duration;
                 }
             }
         }
@@ -324,6 +333,7 @@ public partial class MainWindow : Window
         }
 
         ResetPlaybackIndicators();
+        UpdateSaveClipButtonState();
     }
 
     private void ResetPlaybackIndicators()
@@ -480,6 +490,7 @@ public partial class MainWindow : Window
 
         var enableDecoderPreload = _controller.LayoutMode == GridLayoutMode.Single;
         tile.LoadSegment(cameraId, segment, offset, _controller.SpeedRatio, autoPlay && _isPlaying, playablePath);
+        UpdateSaveClipButtonState();
 
         var nextSegment = _controller.GetNextSegmentInDay(segment, activeDate);
         if (nextSegment is null)
@@ -834,6 +845,7 @@ public partial class MainWindow : Window
 
         var enableDecoderPreload = _controller.LayoutMode == GridLayoutMode.Single;
         tile.LoadSegment(tile.CameraId, matched, TimeSpan.Zero, _controller.SpeedRatio, _isPlaying, playablePath);
+        UpdateSaveClipButtonState();
 
         if (tile.CameraId == _controller.PrimaryCameraId)
         {
@@ -882,6 +894,7 @@ public partial class MainWindow : Window
             _playbackTimer.Stop();
             UpdatePlayPauseButtonText();
         }
+        UpdateSaveClipButtonState();
     }
 
     private void HighlightSegmentInTree(ArchiveSegment segment)
@@ -1018,7 +1031,11 @@ public partial class MainWindow : Window
     private void SpeedButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button btn &&
-            double.TryParse(btn.Content?.ToString()?.TrimEnd('x'), out var speed))
+            double.TryParse(
+                btn.CommandParameter?.ToString() ?? btn.Content?.ToString()?.TrimEnd('x'),
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out var speed))
         {
             ApplySpeedRatio(speed);
         }
@@ -1037,6 +1054,7 @@ public partial class MainWindow : Window
 
     private void UpdateSpeedButtons()
     {
+        SpeedHalfButton.Tag = Math.Abs(_controller.SpeedRatio - 0.5) < 0.01 ? "Active" : null;
         Speed1Button.Tag = Math.Abs(_controller.SpeedRatio - 1.0) < 0.01 ? "Active" : null;
         Speed2Button.Tag = Math.Abs(_controller.SpeedRatio - 2.0) < 0.01 ? "Active" : null;
         Speed4Button.Tag = Math.Abs(_controller.SpeedRatio - 4.0) < 0.01 ? "Active" : null;
@@ -1122,12 +1140,132 @@ public partial class MainWindow : Window
         SaveSettings(isDarkTheme: ThemeManager.Instance.IsDark);
     }
 
-    private void SaveSettings(string? language = null, bool? isDarkTheme = null, string? archiveDirectory = null)
+    private void VideoAdjustToggleButton_Click(object sender, RoutedEventArgs e)
+    {
+        var show = VideoAdjustBar.Visibility != Visibility.Visible;
+        VideoAdjustBar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        VideoAdjustToggleButton.Tag = show ? "Active" : null;
+    }
+
+    private void VideoAdjustmentSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isInitializingVideoAdjustments || _tiles.Count == 0)
+        {
+            return;
+        }
+
+        ApplyVideoAdjustmentsToTiles();
+    }
+
+    private void VideoAdjustmentSlider_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        SaveSettings(
+            videoBrightness: BrightnessSlider.Value,
+            videoContrast: ContrastSlider.Value,
+            videoSmoothness: SmoothnessSlider.Value);
+    }
+
+    private void VideoAdjustResetButton_Click(object sender, RoutedEventArgs e)
+    {
+        _isInitializingVideoAdjustments = true;
+        BrightnessSlider.Value = 0.0;
+        ContrastSlider.Value = 1.0;
+        SmoothnessSlider.Value = 0.0;
+        _isInitializingVideoAdjustments = false;
+
+        ApplyVideoAdjustmentsToTiles();
+        SaveSettings(videoBrightness: 0.0, videoContrast: 1.0, videoSmoothness: 0.0);
+    }
+
+    private void ApplyVideoAdjustmentsToTiles()
+    {
+        var brightness = BrightnessSlider.Value;
+        var contrast = ContrastSlider.Value;
+        var smoothness = SmoothnessSlider.Value;
+
+        foreach (var tile in _tiles)
+        {
+            tile.SetVideoAdjustments(brightness, contrast, smoothness);
+        }
+    }
+
+    private void UpdateSaveClipButtonState()
+    {
+        SaveClipButton.IsEnabled = GetPrimaryTile()?.CurrentSegment is not null;
+    }
+
+    private async void SaveClipButton_Click(object sender, RoutedEventArgs e)
+    {
+        var segment = GetPrimaryTile()?.CurrentSegment;
+        if (segment is null)
+        {
+            MessageBox.Show(this, Loc.Instance["SaveClipNoActive"], "gv-rv", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var suggestedName = $"Cam{segment.CameraId:D2}_{segment.StartTime:yyyy-MM-dd_HH-mm-ss}.avi";
+        var dialog = new SaveFileDialog
+        {
+            Title = Loc.Instance["SaveClipTitle"],
+            Filter = "AVI Video (*.avi)|*.avi|All Files (*.*)|*.*",
+            DefaultExt = ".avi",
+            FileName = suggestedName
+        };
+
+        if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FileName))
+        {
+            return;
+        }
+
+        SaveClipButton.IsEnabled = false;
+        try
+        {
+            var sourcePath = _archiveSource is not null
+                ? await _archiveSource.MaterializeSegmentAsync(segment)
+                : segment.FilePath;
+
+            await Task.Run(() => CopyFileAtomic(sourcePath, dialog.FileName));
+            ArchiveStatusText.Text = Loc.Instance.Format("SaveClipSavedFormat", System.IO.Path.GetFileName(dialog.FileName));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                this,
+                Loc.Instance.Format("SaveClipErrorFormat", ex.Message),
+                "gv-rv",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        finally
+        {
+            UpdateSaveClipButtonState();
+        }
+    }
+
+    private static void CopyFileAtomic(string sourcePath, string destinationPath)
+    {
+        const int bufferSize = 65536;
+        using var src = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bufferSize, FileOptions.SequentialScan);
+        using var dst = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize);
+        src.CopyTo(dst, bufferSize);
+        dst.Flush();
+    }
+
+    private void SaveSettings(
+        string? language = null,
+        bool? isDarkTheme = null,
+        string? archiveDirectory = null,
+        double? videoBrightness = null,
+        double? videoContrast = null,
+        double? videoSmoothness = null)
     {
         _settings = new AppSettings(
             Language: language ?? Loc.Instance.CurrentLanguageCode,
             IsDarkTheme: isDarkTheme ?? ThemeManager.Instance.IsDark,
-            ArchiveDirectory: archiveDirectory ?? _settings.ArchiveDirectory);
+            ArchiveDirectory: archiveDirectory ?? _settings.ArchiveDirectory,
+            VideoBrightness: videoBrightness ?? _settings.VideoBrightness,
+            VideoContrast: videoContrast ?? _settings.VideoContrast,
+            VideoSmoothness: videoSmoothness ?? _settings.VideoSmoothness);
         AppSettingsStore.Default.TrySave(_settings);
     }
 

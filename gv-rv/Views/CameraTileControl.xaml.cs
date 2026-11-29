@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using GvRv.Core.Models;
+using GvRv.Effects;
 using GvRv.Localization;
 
 namespace GvRv.Views;
@@ -21,6 +22,10 @@ public partial class CameraTileControl : UserControl
     private bool _autoPlay = true;
     private string _statusKey = string.Empty;
     private string? _statusDetail;
+    private VideoAdjustmentEffect? _videoEffect;
+    private double _brightness;
+    private double _contrast = 1.0;
+    private double _smoothness;
 
     public CameraTileControl()
     {
@@ -84,6 +89,8 @@ public partial class CameraTileControl : UserControl
             _activePlayer.IsMuted = true;
 
             (_activePlayer, _standbyPlayer) = (_standbyPlayer, _activePlayer);
+            _standbyPlayer.Effect = null;
+            ApplyVideoEffectToActivePlayer();
             _activePlayer.IsMuted = false;
             _activePlayer.Visibility = Visibility.Visible;
             _activePlayer.SpeedRatio = _speedRatio;
@@ -112,6 +119,7 @@ public partial class CameraTileControl : UserControl
 
         _pendingSeekOffset = offset > TimeSpan.Zero ? offset : TimeSpan.Zero;
         _activePlayer.Stop();
+        ApplyVideoEffectToActivePlayer();
         _activePlayer.IsMuted = false;
         _activePlayer.Visibility = Visibility.Visible;
         _activePlayer.Source = new Uri(playablePath, UriKind.Absolute);
@@ -239,6 +247,43 @@ public partial class CameraTileControl : UserControl
         TimestampBadge.Visibility = Visibility.Visible;
     }
 
+    public void SetVideoAdjustments(double brightness, double contrast, double smoothness)
+    {
+        _brightness = brightness;
+        _contrast = contrast;
+        _smoothness = smoothness;
+        ApplyVideoEffectToActivePlayer();
+    }
+
+    private void ApplyVideoEffectToActivePlayer()
+    {
+        var isDefault = Math.Abs(_brightness) < 0.005 &&
+                        Math.Abs(_contrast - 1.0) < 0.005 &&
+                        _smoothness < 0.005;
+
+        if (isDefault)
+        {
+            _activePlayer.Effect = null;
+            _standbyPlayer.Effect = null;
+            _videoEffect = null;
+            return;
+        }
+
+        _videoEffect ??= new VideoAdjustmentEffect();
+        _videoEffect.Brightness = _brightness;
+        _videoEffect.Contrast = _contrast;
+        _videoEffect.Smoothness = _smoothness;
+        var w = _activePlayer.NaturalVideoWidth > 0 ? _activePlayer.NaturalVideoWidth : 704.0;
+        var h = _activePlayer.NaturalVideoHeight > 0 ? _activePlayer.NaturalVideoHeight : 576.0;
+        _videoEffect.TexelStep = new Point(1.0 / w, 1.0 / h);
+
+        _standbyPlayer.Effect = null;
+        if (!ReferenceEquals(_activePlayer.Effect, _videoEffect))
+        {
+            _activePlayer.Effect = _videoEffect;
+        }
+    }
+
     public void FailCurrentSegment(ArchiveSegment segment, string statusResourceKey, string? detail = null)
     {
         CurrentSegment = segment;
@@ -314,6 +359,7 @@ public partial class CameraTileControl : UserControl
         }
 
         _activePlayer.SpeedRatio = _speedRatio;
+        ApplyVideoEffectToActivePlayer();
         RefreshPlaybackOverlay();
     }
 

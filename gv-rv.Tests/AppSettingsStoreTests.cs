@@ -44,7 +44,13 @@ public sealed class AppSettingsStoreTests : IDisposable
         var path = Path.Combine(_tempDir, "sub", "gv-rv.settings.json");
         var store = new AppSettingsStore(path);
 
-        var input = new AppSettings("uk", IsDarkTheme: true, ArchiveDirectory: @"  \\Mac\Home\Downloads\Record  ");
+        var input = new AppSettings(
+            "uk",
+            IsDarkTheme: true,
+            ArchiveDirectory: @"  \\Mac\Home\Downloads\Record  ",
+            VideoBrightness: 0.15,
+            VideoContrast: 1.35,
+            VideoSmoothness: 0.6);
         Assert.True(store.TrySave(input));
         Assert.True(File.Exists(path));
 
@@ -52,6 +58,9 @@ public sealed class AppSettingsStoreTests : IDisposable
         Assert.Equal("uk", loaded.Language);
         Assert.True(loaded.IsDarkTheme);
         Assert.Equal(@"\\Mac\Home\Downloads\Record", loaded.ArchiveDirectory);
+        Assert.Equal(0.15, loaded.VideoBrightness, 3);
+        Assert.Equal(1.35, loaded.VideoContrast, 3);
+        Assert.Equal(0.6, loaded.VideoSmoothness, 3);
     }
 
     [Fact]

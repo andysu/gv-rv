@@ -32,16 +32,18 @@ public sealed class AviRepairService
         _maxCacheBytes = maxCacheBytes;
     }
 
+    public readonly record struct AviInspectionResult(bool IsHealthy, TimeSpan? Duration);
+
     public string CacheDirectory => _cacheDirectory;
 
     /// <summary>
-    /// Checks quickly whether the AVI container has matching RIFF/movi sizes and an intact idx1 chunk.
+    /// Inspects an AVI container's integrity and header-reported duration without reading frame payloads.
     /// </summary>
-    public static bool IsHealthyAvi(string filePath)
+    public static AviInspectionResult InspectAvi(string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath))
         {
-            return false;
+            return default;
         }
 
         try
@@ -49,22 +51,28 @@ public sealed class AviRepairService
             var info = new FileInfo(filePath);
             if (!info.Exists || info.Length < 12)
             {
-                return false;
+                return default;
             }
 
             using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             var scan = ScanHeader(stream, info.Length);
-            return scan.IsAviWithMovi && !scan.NeedsRepair;
+            var healthy = scan.IsAviWithMovi && !scan.NeedsRepair;
+            return new AviInspectionResult(healthy, healthy ? scan.HeaderDuration : null);
         }
         catch (IOException)
         {
-            return false;
+            return default;
         }
         catch (UnauthorizedAccessException)
         {
-            return false;
+            return default;
         }
     }
+
+    /// <summary>
+    /// Checks quickly whether the AVI container has matching RIFF/movi sizes and an intact idx1 chunk.
+    /// </summary>
+    public static bool IsHealthyAvi(string filePath) => InspectAvi(filePath).IsHealthy;
 
     /// <summary>
     /// Returns either the original file path (if healthy or unrecoverable) or a repaired cached copy path.
@@ -211,6 +219,12 @@ public sealed class AviRepairService
         var avihFramesOffset = -1;
         var moviOffset = -1;
         uint moviDeclaredSize = 0;
+        uint avihMicroSecPerFrame = 0;
+        uint avihTotalFrames = 0;
+        uint vidsScale = 0;
+        uint vidsRate = 0;
+        uint vidsLength = 0;
+        var foundVidsStream = false;
 
         var pos = 12;
         while (pos + 8 <= bytesRead)
@@ -236,11 +250,20 @@ public sealed class AviRepairService
 
             if (MatchesFourCc(buf, pos, "avih") && pos + 8 + 20 <= bytesRead)
             {
+                avihMicroSecPerFrame = BinaryPrimitives.ReadUInt32LittleEndian(buf.AsSpan(pos + 8, 4));
                 avihFramesOffset = pos + 8 + 16;
+                avihTotalFrames = BinaryPrimitives.ReadUInt32LittleEndian(buf.AsSpan(avihFramesOffset, 4));
             }
             else if (MatchesFourCc(buf, pos, "strh") && pos + 8 + 36 <= bytesRead)
             {
                 strhLengthOffsets.Add(pos + 8 + 32);
+                if (!foundVidsStream && MatchesFourCc(buf, pos + 8, "vids"))
+                {
+                    foundVidsStream = true;
+                    vidsScale = BinaryPrimitives.ReadUInt32LittleEndian(buf.AsSpan(pos + 8 + 20, 4));
+                    vidsRate = BinaryPrimitives.ReadUInt32LittleEndian(buf.AsSpan(pos + 8 + 24, 4));
+                    vidsLength = BinaryPrimitives.ReadUInt32LittleEndian(buf.AsSpan(pos + 8 + 32, 4));
+                }
             }
 
             var step = 8L + sz + (sz & 1u);
@@ -257,6 +280,24 @@ public sealed class AviRepairService
             return default;
         }
 
+        TimeSpan? headerDuration = null;
+        if (foundVidsStream && vidsScale > 0 && vidsRate > 0 && vidsLength > 0)
+        {
+            var seconds = (double)vidsLength * vidsScale / vidsRate;
+            if (seconds > 0 && seconds < 86400 * 7)
+            {
+                headerDuration = TimeSpan.FromSeconds(seconds);
+            }
+        }
+        else if (avihMicroSecPerFrame > 0 && avihTotalFrames > 0)
+        {
+            var seconds = (double)avihTotalFrames * avihMicroSecPerFrame / 1_000_000.0;
+            if (seconds > 0 && seconds < 86400 * 7)
+            {
+                headerDuration = TimeSpan.FromSeconds(seconds);
+            }
+        }
+
         var expectedRiffEnd = 8L + riffSize;
         var expectedMoviEnd = moviOffset + 8L + moviDeclaredSize + (moviDeclaredSize & 1u);
         var hasSizeMismatch = expectedRiffEnd != fileLength || expectedMoviEnd > fileLength;
@@ -267,7 +308,8 @@ public sealed class AviRepairService
             NeedsRepair: hasSizeMismatch || !hasIdx1,
             MoviOffset: moviOffset,
             AvihFramesOffset: avihFramesOffset,
-            StrhLengthOffsets: strhLengthOffsets);
+            StrhLengthOffsets: strhLengthOffsets,
+            HeaderDuration: headerDuration);
     }
 
     private static bool CheckIdx1Present(FileStream stream, long offsetAfterMovi, long fileLength)
@@ -566,7 +608,8 @@ public sealed class AviRepairService
         bool NeedsRepair,
         int MoviOffset,
         int AvihFramesOffset,
-        List<int> StrhLengthOffsets);
+        List<int> StrhLengthOffsets,
+        TimeSpan? HeaderDuration);
 
     private readonly record struct Idx1Entry(uint FourCc, uint Flags, uint RelOffset, uint Size);
 }

@@ -111,11 +111,16 @@ public sealed class AviRepairServiceTests : IDisposable
         var healthyPath = Path.Combine(camDir, "10_00_00.avi");
         var damagedPath = Path.Combine(camDir, "10_03_00.avi");
 
-        await File.WriteAllBytesAsync(healthyPath, BuildSyntheticAvi(includeIdx1: true, truncateBytes: 0, declaredTotalFramesOverride: null));
+        await File.WriteAllBytesAsync(healthyPath, BuildSyntheticAvi(includeIdx1: true, truncateBytes: 0, declaredTotalFramesOverride: 125));
         await File.WriteAllBytesAsync(damagedPath, BuildSyntheticAvi(includeIdx1: false, truncateBytes: 12, declaredTotalFramesOverride: 999));
 
-        Assert.True(AviRepairService.IsHealthyAvi(healthyPath));
-        Assert.False(AviRepairService.IsHealthyAvi(damagedPath));
+        var healthyInspection = AviRepairService.InspectAvi(healthyPath);
+        var damagedInspection = AviRepairService.InspectAvi(damagedPath);
+
+        Assert.True(healthyInspection.IsHealthy);
+        Assert.Equal(TimeSpan.FromSeconds(5), healthyInspection.Duration);
+        Assert.False(damagedInspection.IsHealthy);
+        Assert.Null(damagedInspection.Duration);
 
         // Indexing stays metadata-only for speed; UI inspects expanded camera dates lazily.
         var index = await new ArchiveIndexer().IndexAsync(archiveDir);
@@ -231,6 +236,9 @@ public sealed class AviRepairServiceTests : IDisposable
         ms.Position = start;
         bw.Write(Encoding.ASCII.GetBytes(type));
         bw.Write(Encoding.ASCII.GetBytes(handler));
+        ms.Position = start + 20;
+        bw.Write(10u); // dwScale
+        bw.Write(250u); // dwRate -> 25 fps
         ms.Position = start + 32;
         bw.Write(length);
         ms.Position = start + 56;

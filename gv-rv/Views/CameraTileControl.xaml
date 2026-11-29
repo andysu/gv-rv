@@ -9,6 +9,7 @@
                       UnloadedBehavior="Manual"
                       ScrubbingEnabled="True"
                       Stretch="Uniform"
+                      RenderOptions.BitmapScalingMode="Fant"
                       MediaOpened="Player_MediaOpened"
                       MediaEnded="Player_MediaEnded"
                       MediaFailed="Player_MediaFailed" />
@@ -18,6 +19,7 @@
                       UnloadedBehavior="Manual"
                       ScrubbingEnabled="True"
                       Stretch="Uniform"
+                      RenderOptions.BitmapScalingMode="Fant"
                       Visibility="Collapsed"
                       IsMuted="True"
                       MediaOpened="Player_MediaOpened"

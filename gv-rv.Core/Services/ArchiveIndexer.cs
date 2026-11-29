@@ -103,7 +103,7 @@ public sealed class ArchiveIndexer
                 new ParallelOptions
                 {
                     CancellationToken = cancellationToken,
-                    MaxDegreeOfParallelism = 4
+                    MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount * 2, 4, 16)
                 },
                 subDir => ScanDirectory(subDir, recurseOptions));
         }

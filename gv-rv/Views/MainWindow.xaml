@@ -18,6 +18,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- Top Metro Toolbar -->
@@ -26,8 +27,16 @@
                 <Button x:Name="OpenArchiveButton"
                         Style="{StaticResource MetroAccentButtonStyle}"
                         Content="{Binding [OpenArchive], Source={x:Static loc:Loc.Instance}}"
-                        Margin="0,0,14,0"
+                        Margin="0,0,8,0"
                         Click="OpenArchiveButton_Click" />
+
+                <Button x:Name="SaveClipButton"
+                        Style="{StaticResource MetroFlatButtonStyle}"
+                        Background="{DynamicResource SurfaceAltBgBrush}"
+                        Content="{Binding [SaveClip], Source={x:Static loc:Loc.Instance}}"
+                        IsEnabled="False"
+                        Margin="0,0,14,0"
+                        Click="SaveClipButton_Click" />
 
                 <TextBlock x:Name="ArchiveStatusText"
                            VerticalAlignment="Center"
@@ -55,8 +64,16 @@
                     <Button x:Name="Layout8Button"
                             Style="{StaticResource MetroLayoutButtonStyle}"
                             Content="8"
-                            Margin="0,0,16,0"
+                            Margin="0,0,14,0"
                             Click="Layout8_Click" />
+
+                    <Button x:Name="VideoAdjustToggleButton"
+                            Style="{StaticResource MetroLayoutButtonStyle}"
+                            Width="Auto"
+                            Padding="10,0"
+                            Content="{Binding [VideoAdjust], Source={x:Static loc:Loc.Instance}}"
+                            Margin="0,0,14,0"
+                            Click="VideoAdjustToggleButton_Click" />
 
                     <TextBlock Text="{Binding [LanguageLabel], Source={x:Static loc:Loc.Instance}}"
                                VerticalAlignment="Center"
@@ -177,8 +194,77 @@
                          Margin="10" />
         </Grid>
 
+        <!-- Collapsible Video Image Controls Bar (Brightness / Contrast / Smoothing) -->
+        <Border x:Name="VideoAdjustBar"
+                Grid.Row="2"
+                Background="{DynamicResource SurfaceAltBgBrush}"
+                Padding="14,6"
+                Visibility="Collapsed">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="{Binding [BrightnessLabel], Source={x:Static loc:Loc.Instance}}"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="12"
+                           Margin="0,0,8,0" />
+                <Slider x:Name="BrightnessSlider"
+                        Style="{StaticResource MetroSliderStyle}"
+                        Width="130"
+                        Minimum="-0.5"
+                        Maximum="0.5"
+                        Value="0"
+                        SmallChange="0.02"
+                        LargeChange="0.1"
+                        IsMoveToPointEnabled="True"
+                        Margin="0,0,18,0"
+                        ValueChanged="VideoAdjustmentSlider_ValueChanged"
+                        PreviewMouseLeftButtonUp="VideoAdjustmentSlider_MouseUp" />
+
+                <TextBlock Text="{Binding [ContrastLabel], Source={x:Static loc:Loc.Instance}}"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="12"
+                           Margin="0,0,8,0" />
+                <Slider x:Name="ContrastSlider"
+                        Style="{StaticResource MetroSliderStyle}"
+                        Width="130"
+                        Minimum="0.5"
+                        Maximum="2.0"
+                        Value="1.0"
+                        SmallChange="0.05"
+                        LargeChange="0.15"
+                        IsMoveToPointEnabled="True"
+                        Margin="0,0,18,0"
+                        ValueChanged="VideoAdjustmentSlider_ValueChanged"
+                        PreviewMouseLeftButtonUp="VideoAdjustmentSlider_MouseUp" />
+
+                <TextBlock Text="{Binding [SmoothnessLabel], Source={x:Static loc:Loc.Instance}}"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="12"
+                           Margin="0,0,8,0" />
+                <Slider x:Name="SmoothnessSlider"
+                        Style="{StaticResource MetroSliderStyle}"
+                        Width="130"
+                        Minimum="0.0"
+                        Maximum="1.0"
+                        Value="0.0"
+                        SmallChange="0.05"
+                        LargeChange="0.2"
+                        IsMoveToPointEnabled="True"
+                        Margin="0,0,16,0"
+                        ValueChanged="VideoAdjustmentSlider_ValueChanged"
+                        PreviewMouseLeftButtonUp="VideoAdjustmentSlider_MouseUp" />
+
+                <Button Style="{StaticResource MetroFlatButtonStyle}"
+                        Background="{DynamicResource SurfaceBgBrush}"
+                        Content="{Binding [Reset], Source={x:Static loc:Loc.Instance}}"
+                        Padding="10,4"
+                        Click="VideoAdjustResetButton_Click" />
+            </StackPanel>
+        </Border>
+
         <!-- Bottom Playback & Timeline Bar -->
-        <Border Grid.Row="2" Background="{DynamicResource SurfaceBgBrush}" Padding="14,10">
+        <Border Grid.Row="3" Background="{DynamicResource SurfaceBgBrush}" Padding="14,10">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -257,10 +343,18 @@
                                    Margin="0,0,8,0"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    FontSize="12" />
+                        <Button x:Name="SpeedHalfButton"
+                                Style="{StaticResource MetroLayoutButtonStyle}"
+                                Width="38"
+                                Content="1/2x"
+                                CommandParameter="0.5"
+                                Margin="0,0,3,0"
+                                Click="SpeedButton_Click" />
                         <Button x:Name="Speed1Button"
                                 Style="{StaticResource MetroLayoutButtonStyle}"
                                 Width="34"
                                 Content="1x"
+                                CommandParameter="1.0"
                                 Tag="Active"
                                 Margin="0,0,3,0"
                                 Click="SpeedButton_Click" />
@@ -268,18 +362,21 @@
                                 Style="{StaticResource MetroLayoutButtonStyle}"
                                 Width="34"
                                 Content="2x"
+                                CommandParameter="2.0"
                                 Margin="0,0,3,0"
                                 Click="SpeedButton_Click" />
                         <Button x:Name="Speed4Button"
                                 Style="{StaticResource MetroLayoutButtonStyle}"
                                 Width="34"
                                 Content="4x"
+                                CommandParameter="4.0"
                                 Margin="0,0,3,0"
                                 Click="SpeedButton_Click" />
                         <Button x:Name="Speed8Button"
                                 Style="{StaticResource MetroLayoutButtonStyle}"
                                 Width="34"
                                 Content="8x"
+                                CommandParameter="8.0"
                                 Click="SpeedButton_Click" />
                     </StackPanel>
                 </Grid>
