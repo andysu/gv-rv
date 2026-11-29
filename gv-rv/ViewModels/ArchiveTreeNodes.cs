@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using GvRv.Core.Models;
+using GvRv.Localization;
 
 namespace GvRv.ViewModels;
 
@@ -12,26 +13,29 @@ public sealed class SegmentTreeNode : INotifyPropertyChanged
 {
     public static readonly SegmentTreeNode Placeholder = new();
 
+    private readonly string _baseToolTipText;
     private bool _isSelected;
+    private bool _isDamaged;
 
     private SegmentTreeNode()
     {
         Segment = null!;
         Date = default;
         DisplayText = string.Empty;
-        ToolTipText = string.Empty;
+        _baseToolTipText = string.Empty;
     }
 
     public SegmentTreeNode(DateOnly date, ArchiveSegment segment)
     {
         Date = date;
         Segment = segment;
+        _isDamaged = segment.IsDamaged;
         var dur = segment.Duration;
         var durText = dur.TotalHours >= 1
             ? dur.ToString(@"hh\:mm\:ss")
             : dur.ToString(@"mm\:ss");
         DisplayText = $"{segment.StartTime:HH:mm:ss}  ({durText})";
-        ToolTipText = $"{Path.GetFileName(segment.FilePath)} | {segment.StartTime:yyyy-MM-dd HH:mm:ss} | {durText}";
+        _baseToolTipText = $"{Path.GetFileName(segment.FilePath)} | {segment.StartTime:yyyy-MM-dd HH:mm:ss} | {durText}";
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -42,7 +46,25 @@ public sealed class SegmentTreeNode : INotifyPropertyChanged
 
     public string DisplayText { get; }
 
-    public string ToolTipText { get; }
+    public bool IsDamaged
+    {
+        get => _isDamaged;
+        set
+        {
+            if (_isDamaged == value)
+            {
+                return;
+            }
+
+            _isDamaged = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsDamaged)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ToolTipText)));
+        }
+    }
+
+    public string ToolTipText => IsDamaged
+        ? $"{_baseToolTipText} | ! {Loc.Instance["InvalidAvi"]}"
+        : _baseToolTipText;
 
     public bool IsPlaceholder => Segment is null;
 

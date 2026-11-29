@@ -1,10 +1,11 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using GvRv.Core.Models;
 
 namespace GvRv.Core.Services;
 
 /// <summary>
-/// Scans a GeoVision archive directory without opening video files and builds a sorted segment index.
+/// Scans a GeoVision archive directory in parallel across camera subfolders without opening video files and builds a sorted segment index.
 /// </summary>
 public sealed class ArchiveIndexer
 {
@@ -43,8 +44,16 @@ public sealed class ArchiveIndexer
         var sw = Stopwatch.StartNew();
         var rawSegments = new List<(int CameraId, DateTime StartTime, string FilePath, long SizeBytes)>();
         var skippedFiles = new List<string>();
+        var directoryCache = new ConcurrentDictionary<string, GeoVisionFileNameParser.DirectoryMetadata>(StringComparer.OrdinalIgnoreCase);
 
-        var options = new EnumerationOptions
+        var topOptions = new EnumerationOptions
+        {
+            RecurseSubdirectories = false,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.System | FileAttributes.Hidden
+        };
+
+        var recurseOptions = new EnumerationOptions
         {
             RecurseSubdirectories = true,
             IgnoreInaccessible = true,
@@ -52,23 +61,51 @@ public sealed class ArchiveIndexer
         };
 
         var rootInfo = new DirectoryInfo(rootDirectory);
-        foreach (var file in rootInfo.EnumerateFiles("*.avi", options))
+        var gate = new object();
+
+        void ScanDirectory(DirectoryInfo dir, EnumerationOptions enumOptions)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            var localSegments = new List<(int CameraId, DateTime StartTime, string FilePath, long SizeBytes)>();
+            var localSkipped = new List<string>();
 
-            if (file.Length <= 0)
+            foreach (var file in dir.EnumerateFiles("*.avi", enumOptions))
             {
-                skippedFiles.Add(file.FullName);
-                continue;
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (file.Length <= 0 ||
+                    !GeoVisionFileNameParser.TryParse(file.FullName, directoryCache, out var parsed) ||
+                    parsed is null)
+                {
+                    localSkipped.Add(file.FullName);
+                    continue;
+                }
+
+                localSegments.Add((parsed.CameraId, parsed.StartTime, file.FullName, file.Length));
             }
 
-            if (!GeoVisionFileNameParser.TryParse(file.FullName, out var parsed) || parsed is null)
+            if (localSegments.Count > 0 || localSkipped.Count > 0)
             {
-                skippedFiles.Add(file.FullName);
-                continue;
+                lock (gate)
+                {
+                    rawSegments.AddRange(localSegments);
+                    skippedFiles.AddRange(localSkipped);
+                }
             }
+        }
 
-            rawSegments.Add((parsed.CameraId, parsed.StartTime, file.FullName, file.Length));
+        ScanDirectory(rootInfo, topOptions);
+
+        var subDirs = rootInfo.GetDirectories("*", topOptions);
+        if (subDirs.Length > 0)
+        {
+            Parallel.ForEach(
+                subDirs,
+                new ParallelOptions
+                {
+                    CancellationToken = cancellationToken,
+                    MaxDegreeOfParallelism = 4
+                },
+                subDir => ScanDirectory(subDir, recurseOptions));
         }
 
         rawSegments.Sort(static (a, b) =>

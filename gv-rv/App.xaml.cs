@@ -1,11 +1,13 @@
 using System.Windows;
 using System.Windows.Threading;
+using GvRv.Core.Services;
 using GvRv.Localization;
+using GvRv.Themes;
 
 namespace GvRv;
 
 /// <summary>
-/// Application entry point with global unhandled exception handling.
+/// Application entry point with global unhandled exception handling and persisted preferences bootstrap.
 /// </summary>
 public partial class App : Application
 {
@@ -13,6 +15,11 @@ public partial class App : Application
     {
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
+
+        var settings = AppSettingsStore.Default.Load(Loc.Instance.CurrentLanguageCode);
+        Loc.Instance.SetLanguage(settings.Language);
+        ThemeManager.Instance.ApplyTheme(settings.IsDarkTheme);
+
         base.OnStartup(e);
     }
 

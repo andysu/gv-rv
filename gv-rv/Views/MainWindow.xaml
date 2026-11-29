@@ -143,11 +143,26 @@
                                            Padding="2,3" />
                             </HierarchicalDataTemplate>
                             <DataTemplate DataType="{x:Type vm:SegmentTreeNode}">
-                                <TextBlock Text="{Binding DisplayText}"
-                                           ToolTip="{Binding ToolTipText}"
-                                           FontFamily="Consolas"
-                                           FontSize="12.5"
-                                           Padding="2,2" />
+                                <StackPanel Orientation="Horizontal" ToolTip="{Binding ToolTipText}">
+                                    <TextBlock x:Name="DamagedBadge"
+                                               Text="!"
+                                               FontFamily="Consolas"
+                                               FontSize="12.5"
+                                               FontWeight="Bold"
+                                               Foreground="#D93025"
+                                               Margin="0,0,5,0"
+                                               Padding="2,2,0,2"
+                                               Visibility="Collapsed" />
+                                    <TextBlock Text="{Binding DisplayText}"
+                                               FontFamily="Consolas"
+                                               FontSize="12.5"
+                                               Padding="2,2" />
+                                </StackPanel>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsDamaged}" Value="True">
+                                        <Setter TargetName="DamagedBadge" Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
                             </DataTemplate>
                         </TreeView.Resources>
                     </TreeView>

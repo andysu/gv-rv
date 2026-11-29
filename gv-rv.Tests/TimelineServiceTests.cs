@@ -85,4 +85,29 @@ public class TimelineServiceTests
         Assert.Single(service.GetSegmentsForDay(1, new DateOnly(2026, 11, 29)));
         Assert.Empty(service.GetSegmentsForDay(1, new DateOnly(2026, 11, 30)));
     }
+
+    [Fact]
+    public void GetSegmentsForDay_MultiDayArchive_ReturnsExactDaySlice()
+    {
+        var list = new List<ArchiveSegment>();
+        var startDay = new DateTime(2026, 11, 1, 0, 0, 0);
+        for (var day = 0; day < 30; day++)
+        {
+            var dayBase = startDay.AddDays(day);
+            for (var h = 0; h < 24; h += 6)
+            {
+                list.Add(Seg(1, dayBase.AddHours(h), 3));
+            }
+        }
+        // Overlapping boundary segment right before day 15
+        list.Add(Seg(1, startDay.AddDays(14).AddHours(23).AddMinutes(59), 5));
+
+        var service = new TimelineService(list);
+        var target = service.GetSegmentsForDay(1, new DateOnly(2026, 11, 16));
+
+        Assert.Equal(5, target.Count);
+        Assert.Equal(new DateTime(2026, 11, 15, 23, 59, 0), target[0].StartTime);
+        Assert.Empty(service.GetSegmentsForDay(1, new DateOnly(2026, 10, 31)));
+        Assert.Empty(service.GetSegmentsForDay(1, new DateOnly(2026, 12, 5)));
+    }
 }
