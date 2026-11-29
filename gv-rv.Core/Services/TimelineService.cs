@@ -8,12 +8,15 @@ namespace GvRv.Core.Services;
 public sealed class TimelineService
 {
     private readonly Dictionary<int, ArchiveSegment[]> _segmentsByCamera = new();
+    private readonly Dictionary<int, DateOnly[]> _datesByCamera = new();
+    private readonly DateOnly[] _allDates;
     private readonly int[] _cameraIds;
 
     public TimelineService(IEnumerable<ArchiveSegment> segments)
     {
         ArgumentNullException.ThrowIfNull(segments);
 
+        var allDates = new SortedSet<DateOnly>();
         foreach (var group in segments.GroupBy(static s => s.CameraId))
         {
             var sorted = group
@@ -21,8 +24,17 @@ public sealed class TimelineService
                 .ThenBy(static s => s.FilePath, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             _segmentsByCamera[group.Key] = sorted;
+
+            var camDates = new SortedSet<DateOnly>();
+            AddDatesForSegments(sorted, camDates);
+            _datesByCamera[group.Key] = camDates.ToArray();
+            foreach (var d in camDates)
+            {
+                allDates.Add(d);
+            }
         }
 
+        _allDates = allDates.ToArray();
         _cameraIds = _segmentsByCamera.Keys.Order().ToArray();
     }
 
@@ -30,24 +42,14 @@ public sealed class TimelineService
 
     public IReadOnlyList<DateOnly> GetAvailableDates(int? cameraId = null)
     {
-        var dates = new SortedSet<DateOnly>();
-
         if (cameraId.HasValue)
         {
-            if (_segmentsByCamera.TryGetValue(cameraId.Value, out var camSegments))
-            {
-                AddDatesForSegments(camSegments, dates);
-            }
-        }
-        else
-        {
-            foreach (var camSegments in _segmentsByCamera.Values)
-            {
-                AddDatesForSegments(camSegments, dates);
-            }
+            return _datesByCamera.TryGetValue(cameraId.Value, out var camDates)
+                ? camDates
+                : Array.Empty<DateOnly>();
         }
 
-        return dates.ToArray();
+        return _allDates;
     }
 
     public IReadOnlyList<ArchiveSegment> GetSegmentsForDay(int cameraId, DateOnly date)
@@ -60,9 +62,23 @@ public sealed class TimelineService
         var dayStart = date.ToDateTime(TimeOnly.MinValue);
         var dayEnd = dayStart.AddDays(1);
 
-        var result = new List<ArchiveSegment>();
-        foreach (var seg in camSegments)
+        var startIdx = FindCandidateIndex(camSegments, dayStart);
+        if (startIdx < 0)
         {
+            startIdx = 0;
+        }
+        else
+        {
+            while (startIdx > 0 && camSegments[startIdx - 1].EndTime > dayStart)
+            {
+                startIdx--;
+            }
+        }
+
+        List<ArchiveSegment>? result = null;
+        for (var i = startIdx; i < camSegments.Length; i++)
+        {
+            var seg = camSegments[i];
             if (seg.StartTime >= dayEnd)
             {
                 break;
@@ -70,11 +86,12 @@ public sealed class TimelineService
 
             if (seg.EndTime > dayStart)
             {
+                result ??= new List<ArchiveSegment>();
                 result.Add(seg);
             }
         }
 
-        return result;
+        return result is null ? Array.Empty<ArchiveSegment>() : result;
     }
 
     public TimelinePosition? FindPositionAt(int cameraId, DateTime targetTime)

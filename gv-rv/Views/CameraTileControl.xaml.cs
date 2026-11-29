@@ -1,16 +1,20 @@
 using System.Windows;
 using System.Windows.Controls;
 using GvRv.Core.Models;
-using GvRv.Core.Services;
 using GvRv.Localization;
 
 namespace GvRv.Views;
 
 /// <summary>
-/// Single camera playback tile wrapping a WPF MediaElement with seek-on-open, preloading, and auto-next support.
+/// Single camera playback tile supporting zero-copy A/B MediaElement swapping for seamless single-view playback.
 /// </summary>
 public partial class CameraTileControl : UserControl
 {
+    private MediaElement _activePlayer;
+    private MediaElement _standbyPlayer;
+    private ArchiveSegment? _preloadedSegment;
+    private string? _preloadedPath;
+    private bool _preloadedReady;
     private TimeSpan _pendingSeekOffset = TimeSpan.Zero;
     private double _speedRatio = 1.0;
     private bool _autoPlay = true;
@@ -20,6 +24,8 @@ public partial class CameraTileControl : UserControl
     public CameraTileControl()
     {
         InitializeComponent();
+        _activePlayer = Player;
+        _standbyPlayer = PreloadPlayer;
         Loc.Instance.LanguageChanged += (_, _) => RefreshLocalizedText();
     }
 
@@ -27,18 +33,24 @@ public partial class CameraTileControl : UserControl
 
     public ArchiveSegment? CurrentSegment { get; private set; }
 
-    public TimeSpan CurrentMediaPosition => Player.Position;
+    public TimeSpan CurrentMediaPosition => _activePlayer.Position;
 
     public TimeSpan CurrentMediaDuration =>
-        Player.NaturalDuration.HasTimeSpan
-            ? Player.NaturalDuration.TimeSpan
+        _activePlayer.NaturalDuration.HasTimeSpan
+            ? _activePlayer.NaturalDuration.TimeSpan
             : (CurrentSegment?.Duration ?? TimeSpan.Zero);
 
     public event EventHandler<ArchiveSegment>? SegmentEnded;
 
     public event EventHandler<ArchiveSegment>? SegmentFailed;
 
-    public void LoadSegment(int cameraId, ArchiveSegment? segment, TimeSpan offset, double speedRatio, bool autoPlay)
+    public void LoadSegment(
+        int cameraId,
+        ArchiveSegment? segment,
+        TimeSpan offset,
+        double speedRatio,
+        bool autoPlay,
+        string? resolvedFilePath = null)
     {
         CameraId = cameraId;
         _speedRatio = speedRatio;
@@ -50,51 +62,91 @@ public partial class CameraTileControl : UserControl
             return;
         }
 
-        if (!AviHeaderValidator.IsValidAviFile(segment.FilePath))
+        var playablePath = string.IsNullOrWhiteSpace(resolvedFilePath) ? segment.FilePath : resolvedFilePath;
+        if (string.IsNullOrWhiteSpace(playablePath))
         {
-            CurrentSegment = segment;
-            Player.Stop();
-            Player.Source = null;
-            _statusKey = "InvalidAvi";
-            _statusDetail = null;
-            RefreshLocalizedText();
-            SegmentFailed?.Invoke(this, segment);
+            FailCurrentSegment(segment, "InvalidAvi", detail: null);
             return;
         }
 
         CurrentSegment = segment;
-        _pendingSeekOffset = offset > TimeSpan.Zero ? offset : TimeSpan.Zero;
         _statusKey = string.Empty;
         _statusDetail = null;
         RefreshLocalizedText();
 
-        Player.Stop();
-        Player.Source = new Uri(segment.FilePath, UriKind.Absolute);
-        Player.SpeedRatio = _speedRatio;
+        if (MatchesPreloaded(segment, playablePath) && _standbyPlayer.Source is not null)
+        {
+            _activePlayer.Stop();
+            _activePlayer.Source = null;
+            _activePlayer.Visibility = Visibility.Collapsed;
+            _activePlayer.IsMuted = true;
 
-        if (_autoPlay)
-        {
-            Player.Play();
+            (_activePlayer, _standbyPlayer) = (_standbyPlayer, _activePlayer);
+            _activePlayer.IsMuted = false;
+            _activePlayer.Visibility = Visibility.Visible;
+            _activePlayer.SpeedRatio = _speedRatio;
+
+            var targetOffset = offset > TimeSpan.Zero ? offset : TimeSpan.Zero;
+            if (_preloadedReady)
+            {
+                if (targetOffset > TimeSpan.Zero)
+                {
+                    _activePlayer.Position = _activePlayer.NaturalDuration.HasTimeSpan && targetOffset >= _activePlayer.NaturalDuration.TimeSpan
+                        ? TimeSpan.Zero
+                        : targetOffset;
+                }
+                _pendingSeekOffset = TimeSpan.Zero;
+            }
+            else
+            {
+                _pendingSeekOffset = targetOffset;
+            }
+
+            ClearPreloadState();
+            ApplyPlayState();
+            return;
         }
-        else
-        {
-            Player.Play();
-            Player.Pause();
-        }
+
+        _pendingSeekOffset = offset > TimeSpan.Zero ? offset : TimeSpan.Zero;
+        _activePlayer.Stop();
+        _activePlayer.IsMuted = false;
+        _activePlayer.Visibility = Visibility.Visible;
+        _activePlayer.Source = new Uri(playablePath, UriKind.Absolute);
+        _activePlayer.SpeedRatio = _speedRatio;
+
+        ApplyPlayState();
     }
 
-    public void PreloadNext(ArchiveSegment? nextSegment)
+    public void PreloadNext(ArchiveSegment? nextSegment, string? resolvedFilePath = null, bool enableDecoderPreload = true)
     {
-        PreloadPlayer.Stop();
-        PreloadPlayer.Source = null;
+        if (!enableDecoderPreload || nextSegment is null)
+        {
+            ResetStandbyPlayer();
+            return;
+        }
 
-        if (nextSegment is null || !AviHeaderValidator.IsValidAviFile(nextSegment.FilePath))
+        var playablePath = string.IsNullOrWhiteSpace(resolvedFilePath) ? nextSegment.FilePath : resolvedFilePath;
+        if (string.IsNullOrWhiteSpace(playablePath))
+        {
+            ResetStandbyPlayer();
+            return;
+        }
+
+        if (MatchesPreloaded(nextSegment, playablePath))
         {
             return;
         }
 
-        PreloadPlayer.Source = new Uri(nextSegment.FilePath, UriKind.Absolute);
-        PreloadPlayer.Pause();
+        _preloadedSegment = nextSegment;
+        _preloadedPath = playablePath;
+        _preloadedReady = false;
+
+        _standbyPlayer.Stop();
+        _standbyPlayer.IsMuted = true;
+        _standbyPlayer.Visibility = Visibility.Collapsed;
+        _standbyPlayer.Source = new Uri(playablePath, UriKind.Absolute);
+        _standbyPlayer.Play();
+        _standbyPlayer.Pause();
     }
 
     public void Clear(int cameraId, string statusResourceKey = "")
@@ -105,10 +157,9 @@ public partial class CameraTileControl : UserControl
         _statusKey = statusResourceKey;
         _statusDetail = null;
 
-        Player.Stop();
-        Player.Source = null;
-        PreloadPlayer.Stop();
-        PreloadPlayer.Source = null;
+        _activePlayer.Stop();
+        _activePlayer.Source = null;
+        ResetStandbyPlayer();
         RefreshLocalizedText();
     }
 
@@ -119,8 +170,8 @@ public partial class CameraTileControl : UserControl
             return;
         }
 
-        Player.SpeedRatio = _speedRatio;
-        Player.Play();
+        _activePlayer.SpeedRatio = _speedRatio;
+        _activePlayer.Play();
     }
 
     public void Pause()
@@ -130,7 +181,7 @@ public partial class CameraTileControl : UserControl
             return;
         }
 
-        Player.Pause();
+        _activePlayer.Pause();
     }
 
     public void SetSpeedRatio(double speedRatio)
@@ -138,7 +189,7 @@ public partial class CameraTileControl : UserControl
         _speedRatio = speedRatio;
         if (CurrentSegment is not null)
         {
-            Player.SpeedRatio = speedRatio;
+            _activePlayer.SpeedRatio = speedRatio;
         }
     }
 
@@ -153,31 +204,88 @@ public partial class CameraTileControl : UserControl
         var clamped = position < TimeSpan.Zero
             ? TimeSpan.Zero
             : (max > TimeSpan.Zero && position > max ? max : position);
-        Player.Position = clamped;
+        _activePlayer.Position = clamped;
+    }
+
+    public void FailCurrentSegment(ArchiveSegment segment, string statusResourceKey, string? detail = null)
+    {
+        CurrentSegment = segment;
+        _activePlayer.Stop();
+        _activePlayer.Source = null;
+        ResetStandbyPlayer();
+        _statusKey = statusResourceKey;
+        _statusDetail = detail;
+        RefreshLocalizedText();
+        SegmentFailed?.Invoke(this, segment);
+    }
+
+    private void ApplyPlayState()
+    {
+        if (_autoPlay)
+        {
+            _activePlayer.Play();
+        }
+        else
+        {
+            _activePlayer.Play();
+            _activePlayer.Pause();
+        }
+    }
+
+    private bool MatchesPreloaded(ArchiveSegment segment, string playablePath) =>
+        _preloadedSegment is not null &&
+        _preloadedSegment.StartTime == segment.StartTime &&
+        string.Equals(_preloadedSegment.FilePath, segment.FilePath, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(_preloadedPath, playablePath, StringComparison.OrdinalIgnoreCase);
+
+    private void ResetStandbyPlayer()
+    {
+        ClearPreloadState();
+        _standbyPlayer.Stop();
+        _standbyPlayer.Source = null;
+        _standbyPlayer.Visibility = Visibility.Collapsed;
+    }
+
+    private void ClearPreloadState()
+    {
+        _preloadedSegment = null;
+        _preloadedPath = null;
+        _preloadedReady = false;
     }
 
     private void Player_MediaOpened(object sender, RoutedEventArgs e)
     {
+        if (ReferenceEquals(sender, _standbyPlayer))
+        {
+            _preloadedReady = true;
+            return;
+        }
+
+        if (!ReferenceEquals(sender, _activePlayer))
+        {
+            return;
+        }
+
         if (_pendingSeekOffset > TimeSpan.Zero)
         {
-            if (Player.NaturalDuration.HasTimeSpan && _pendingSeekOffset >= Player.NaturalDuration.TimeSpan)
+            if (_activePlayer.NaturalDuration.HasTimeSpan && _pendingSeekOffset >= _activePlayer.NaturalDuration.TimeSpan)
             {
                 _pendingSeekOffset = TimeSpan.Zero;
             }
             else
             {
-                Player.Position = _pendingSeekOffset;
+                _activePlayer.Position = _pendingSeekOffset;
             }
 
             _pendingSeekOffset = TimeSpan.Zero;
         }
 
-        Player.SpeedRatio = _speedRatio;
+        _activePlayer.SpeedRatio = _speedRatio;
     }
 
     private void Player_MediaEnded(object sender, RoutedEventArgs e)
     {
-        if (CurrentSegment is not null)
+        if (ReferenceEquals(sender, _activePlayer) && CurrentSegment is not null)
         {
             SegmentEnded?.Invoke(this, CurrentSegment);
         }
@@ -185,6 +293,17 @@ public partial class CameraTileControl : UserControl
 
     private void Player_MediaFailed(object? sender, ExceptionRoutedEventArgs e)
     {
+        if (ReferenceEquals(sender, _standbyPlayer))
+        {
+            ResetStandbyPlayer();
+            return;
+        }
+
+        if (!ReferenceEquals(sender, _activePlayer))
+        {
+            return;
+        }
+
         _statusKey = "DecodeErrorFormat";
         _statusDetail = e.ErrorException.Message;
         RefreshLocalizedText();

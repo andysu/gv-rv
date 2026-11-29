@@ -185,7 +185,7 @@ if (Test-Path $stagingRoot) {
 New-Item -Path $stagingAppDir -ItemType Directory -Force | Out-Null
 
 Write-Host "==> Publishing gv-rv v$resolvedVersion (win-x86, framework-dependent, multi-file, en/uk)..." -ForegroundColor Cyan
-& $dotnet publish $appProjectPath -c $Configuration -p:Version=$resolvedVersion -o $stagingAppDir
+& $dotnet publish $appProjectPath -c $Configuration -p:Version=$resolvedVersion -p:DebugType=none -p:DebugSymbols=false -o $stagingAppDir
 if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish failed with exit code $LASTEXITCODE."
 }

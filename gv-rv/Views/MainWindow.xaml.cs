@@ -1,4 +1,7 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -20,14 +23,23 @@ namespace GvRv.Views;
 public partial class MainWindow : Window
 {
     private readonly ArchiveIndexer _indexer = new();
+    private readonly AviRepairService _aviRepairService = new();
     private readonly ArchiveSessionController _controller = new();
     private readonly List<CameraTileControl> _tiles = new(8);
+    private readonly Dictionary<CameraTileControl, CancellationTokenSource> _tileLoadCts = new();
+    private readonly ConcurrentDictionary<string, bool> _aviHealthCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ObservableCollection<DateTreeNode> _treeNodes = new();
     private readonly DispatcherTimer _playbackTimer;
 
+    private AppSettings _settings;
+    private IArchiveSource? _archiveSource;
     private CancellationTokenSource? _indexCts;
+    private CancellationTokenSource? _treeInspectCts;
     private ArchiveIndexResult? _lastIndexResult;
     private Rectangle? _dayPlayheadRect;
+    private int _lastTimelineCameraId = -1;
+    private DateOnly? _lastTimelineDate;
+    private double _lastTimelineWidth = -1;
     private string _archiveStatusKey = "ArchiveNotSelected";
     private DateTime? _lastObservedTimeOfDay;
     private bool _isPlaying;
@@ -39,6 +51,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _settings = AppSettingsStore.Default.Load(Loc.Instance.CurrentLanguageCode);
         RecordingsTreeView.ItemsSource = _treeNodes;
 
         _controller.SetLayoutMode(GridLayoutMode.Single);
@@ -65,6 +78,17 @@ public partial class MainWindow : Window
         ApplyLayoutGrid();
         UpdateSpeedButtons();
         RefreshLocalizedUi();
+        Loaded += MainWindow_Loaded;
+    }
+
+    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        Loaded -= MainWindow_Loaded;
+        var savedDir = _settings.ArchiveDirectory;
+        if (!string.IsNullOrWhiteSpace(savedDir) && Directory.Exists(savedDir))
+        {
+            await LoadArchiveDirectoryAsync(savedDir, showErrorDialog: false);
+        }
     }
 
     private async void OpenArchiveButton_Click(object sender, RoutedEventArgs e)
@@ -74,12 +98,24 @@ public partial class MainWindow : Window
             Title = Loc.Instance["SelectArchiveFolderTitle"]
         };
 
+        var savedDir = _settings.ArchiveDirectory;
+        if (!string.IsNullOrWhiteSpace(savedDir) && Directory.Exists(savedDir))
+        {
+            dialog.InitialDirectory = savedDir;
+        }
+
         if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FolderName))
         {
             return;
         }
 
+        await LoadArchiveDirectoryAsync(dialog.FolderName, showErrorDialog: true);
+    }
+
+    private async Task LoadArchiveDirectoryAsync(string folderPath, bool showErrorDialog)
+    {
         _indexCts?.Cancel();
+        _indexCts?.Dispose();
         _indexCts = new CancellationTokenSource();
 
         OpenArchiveButton.IsEnabled = false;
@@ -89,11 +125,16 @@ public partial class MainWindow : Window
 
         try
         {
-            var result = await _indexer.IndexAsync(dialog.FolderName, _indexCts.Token);
+            var source = new LocalDirectoryArchiveSource(folderPath, _indexer, _aviRepairService);
+            var result = await source.LoadIndexAsync(_indexCts.Token);
+            _archiveSource = source;
+            _aviHealthCache.Clear();
             _controller.LoadIndex(result);
             _lastIndexResult = result;
             _archiveStatusKey = "ArchiveStatsFormat";
             UpdateArchiveStatusText();
+
+            SaveSettings(archiveDirectory: folderPath);
 
             ClearAllTiles();
             RefreshCameraList(selectFirst: true);
@@ -110,7 +151,10 @@ public partial class MainWindow : Window
             _lastIndexResult = null;
             _archiveStatusKey = "IndexingError";
             UpdateArchiveStatusText();
-            MessageBox.Show(this, ex.Message, "gv-rv", MessageBoxButton.OK, MessageBoxImage.Error);
+            if (showErrorDialog)
+            {
+                MessageBox.Show(this, ex.Message, "gv-rv", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
         finally
         {
@@ -137,12 +181,14 @@ public partial class MainWindow : Window
 
     private void PopulateRecordingsTreeForPrimaryCamera()
     {
+        CancelTreeInspection();
+        _treeInspectCts = new CancellationTokenSource();
         _treeNodes.Clear();
 
         var dates = _controller.GetAvailableDatesForPrimaryCamera();
         if (dates.Count == 0)
         {
-            RedrawDailyTimeline();
+            RedrawDailyTimeline(force: true);
             return;
         }
 
@@ -150,18 +196,113 @@ public partial class MainWindow : Window
         var orderedDates = dates.OrderByDescending(static d => d).ToList();
         _controller.SelectDate(orderedDates[0]);
 
+        var inspectNodes = new List<SegmentTreeNode>();
         for (var i = 0; i < orderedDates.Count; i++)
         {
             var date = orderedDates[i];
             var segments = _controller.GetSegmentsForPrimaryCameraOnDate(date);
-            _treeNodes.Add(new DateTreeNode(date, segments, expandInitially: i == 0));
+            var dateNode = new DateTreeNode(date, segments, expandInitially: i == 0);
+            dateNode.PropertyChanged += DateTreeNode_PropertyChanged;
+            _treeNodes.Add(dateNode);
+
+            if (dateNode.IsExpanded)
+            {
+                inspectNodes.AddRange(dateNode.Children);
+            }
         }
 
-        RedrawDailyTimeline();
+        RedrawDailyTimeline(force: true);
+        QueueTreeHealthInspection(inspectNodes, _treeInspectCts.Token);
+    }
+
+    private void DateTreeNode_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is DateTreeNode dateNode &&
+            e.PropertyName == nameof(DateTreeNode.IsExpanded) &&
+            dateNode.IsExpanded &&
+            _treeInspectCts is { IsCancellationRequested: false })
+        {
+            QueueTreeHealthInspection(dateNode.Children, _treeInspectCts.Token);
+        }
+    }
+
+    private void QueueTreeHealthInspection(IEnumerable<SegmentTreeNode> candidates, CancellationToken cancellationToken)
+    {
+        var pending = new List<SegmentTreeNode>();
+        foreach (var node in candidates)
+        {
+            if (node.IsPlaceholder || node.Segment is null || node.Segment.IsRemote)
+            {
+                continue;
+            }
+
+            var key = $"{node.Segment.FilePath}|{node.Segment.FileSizeBytes}";
+            if (_aviHealthCache.TryGetValue(key, out var isHealthy))
+            {
+                node.IsDamaged = !isHealthy;
+            }
+            else
+            {
+                pending.Add(node);
+            }
+        }
+
+        if (pending.Count > 0)
+        {
+            _ = InspectNodesInBackgroundAsync(pending, cancellationToken);
+        }
+    }
+
+    private async Task InspectNodesInBackgroundAsync(IReadOnlyList<SegmentTreeNode> nodes, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var damagedNodes = new ConcurrentQueue<SegmentTreeNode>();
+            await Task.Run(() =>
+            {
+                Parallel.ForEach(
+                    nodes,
+                    new ParallelOptions
+                    {
+                        CancellationToken = cancellationToken,
+                        MaxDegreeOfParallelism = 4
+                    },
+                    node =>
+                    {
+                        var seg = node.Segment;
+                        var key = $"{seg.FilePath}|{seg.FileSizeBytes}";
+                        var isHealthy = _aviHealthCache.GetOrAdd(key, _ => AviRepairService.IsHealthyAvi(seg.FilePath));
+                        if (!isHealthy)
+                        {
+                            damagedNodes.Enqueue(node);
+                        }
+                    });
+            }, cancellationToken);
+
+            if (!cancellationToken.IsCancellationRequested && !damagedNodes.IsEmpty)
+            {
+                while (damagedNodes.TryDequeue(out var node))
+                {
+                    node.IsDamaged = true;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Expected when switching cameras or loading a different archive.
+        }
+    }
+
+    private void CancelTreeInspection()
+    {
+        _treeInspectCts?.Cancel();
+        _treeInspectCts?.Dispose();
+        _treeInspectCts = null;
     }
 
     private void ClearAllTiles()
     {
+        CancelAllTileLoads();
         _isPlaying = false;
         _lastObservedTimeOfDay = null;
         _playbackTimer.Stop();
@@ -217,24 +358,17 @@ public partial class MainWindow : Window
 
                 if (camId == _controller.PrimaryCameraId)
                 {
-                    _tiles[i].LoadSegment(camId, segment, TimeSpan.Zero, _controller.SpeedRatio, autoPlay: true);
-                    _tiles[i].PreloadNext(_controller.GetNextSegmentInDay(segment, date));
+                    LoadTileWithPreload(_tiles[i], camId, segment, TimeSpan.Zero, date, autoPlay: true);
                 }
                 else
                 {
                     var pos = positions.GetValueOrDefault(camId);
-                    _tiles[i].LoadSegment(
-                        camId,
-                        pos?.Segment,
-                        pos?.Offset ?? TimeSpan.Zero,
-                        _controller.SpeedRatio,
-                        autoPlay: true);
-                    _tiles[i].PreloadNext(
-                        pos?.Segment is not null ? _controller.GetNextSegmentInDay(pos.Segment, date) : null);
+                    LoadTileWithPreload(_tiles[i], camId, pos?.Segment, pos?.Offset ?? TimeSpan.Zero, date, autoPlay: true);
                 }
             }
             else
             {
+                CancelTileLoad(_tiles[i]);
                 _tiles[i].Clear(i + 1);
                 _tiles[i].Visibility = Visibility.Collapsed;
             }
@@ -263,17 +397,11 @@ public partial class MainWindow : Window
                 var camId = visibleCameras[i];
                 var pos = positions.GetValueOrDefault(camId);
                 _tiles[i].Visibility = Visibility.Visible;
-                _tiles[i].LoadSegment(
-                    camId,
-                    pos?.Segment,
-                    pos?.Offset ?? TimeSpan.Zero,
-                    _controller.SpeedRatio,
-                    _isPlaying);
-                _tiles[i].PreloadNext(
-                    pos?.Segment is not null ? _controller.GetNextSegmentInDay(pos.Segment, activeDate) : null);
+                LoadTileWithPreload(_tiles[i], camId, pos?.Segment, pos?.Offset ?? TimeSpan.Zero, activeDate, _isPlaying);
             }
             else
             {
+                CancelTileLoad(_tiles[i]);
                 _tiles[i].Clear(i + 1);
                 _tiles[i].Visibility = Visibility.Collapsed;
             }
@@ -297,6 +425,117 @@ public partial class MainWindow : Window
         {
             _playbackTimer.Start();
         }
+    }
+
+    private void LoadTileWithPreload(
+        CameraTileControl tile,
+        int cameraId,
+        ArchiveSegment? segment,
+        TimeSpan offset,
+        DateOnly activeDate,
+        bool autoPlay)
+    {
+        CancelTileLoad(tile);
+
+        if (segment is null)
+        {
+            tile.Clear(cameraId, "NoRecording");
+            return;
+        }
+
+        var source = _archiveSource;
+        if (source is null)
+        {
+            tile.LoadSegment(cameraId, segment, offset, _controller.SpeedRatio, autoPlay);
+            tile.PreloadNext(_controller.GetNextSegmentInDay(segment, activeDate));
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _tileLoadCts[tile] = cts;
+        _ = MaterializeAndLoadTileAsync(tile, source, cameraId, segment, offset, activeDate, autoPlay, cts.Token);
+    }
+
+    private async Task MaterializeAndLoadTileAsync(
+        CameraTileControl tile,
+        IArchiveSource source,
+        int cameraId,
+        ArchiveSegment segment,
+        TimeSpan offset,
+        DateOnly activeDate,
+        bool autoPlay,
+        CancellationToken cancellationToken)
+    {
+        var (playablePath, isValid) = await MaterializeAndValidateAsync(source, segment, cancellationToken);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (!isValid)
+        {
+            tile.FailCurrentSegment(segment, "InvalidAvi");
+            return;
+        }
+
+        var enableDecoderPreload = _controller.LayoutMode == GridLayoutMode.Single;
+        tile.LoadSegment(cameraId, segment, offset, _controller.SpeedRatio, autoPlay && _isPlaying, playablePath);
+
+        var nextSegment = _controller.GetNextSegmentInDay(segment, activeDate);
+        if (nextSegment is null)
+        {
+            tile.PreloadNext(null);
+            return;
+        }
+
+        var (nextPlayablePath, nextValid) = await MaterializeAndValidateAsync(source, nextSegment, cancellationToken);
+        if (!cancellationToken.IsCancellationRequested)
+        {
+            tile.PreloadNext(nextValid ? nextSegment : null, nextPlayablePath, enableDecoderPreload);
+        }
+    }
+
+    private static async Task<(string PlayablePath, bool IsValid)> MaterializeAndValidateAsync(
+        IArchiveSource source,
+        ArchiveSegment segment,
+        CancellationToken cancellationToken)
+    {
+        string playablePath;
+        try
+        {
+            playablePath = await source.MaterializeSegmentAsync(segment, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            playablePath = segment.FilePath;
+        }
+
+        var isValid = await Task.Run(() => AviHeaderValidator.IsValidAviFile(playablePath), cancellationToken);
+        return (playablePath, isValid);
+    }
+
+    private void CancelTileLoad(CameraTileControl tile)
+    {
+        if (_tileLoadCts.Remove(tile, out var existing))
+        {
+            existing.Cancel();
+            existing.Dispose();
+        }
+    }
+
+    private void CancelAllTileLoads()
+    {
+        foreach (var cts in _tileLoadCts.Values)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+
+        _tileLoadCts.Clear();
     }
 
     private void ApplyLayoutGrid()
@@ -330,47 +569,101 @@ public partial class MainWindow : Window
             }
             else
             {
+                CancelTileLoad(_tiles[i]);
                 _tiles[i].Clear(i + 1);
                 _tiles[i].Visibility = Visibility.Collapsed;
             }
         }
     }
 
-    private void RedrawDailyTimeline()
+    private void RedrawDailyTimeline(bool force = false)
     {
-        TimelineSegmentsCanvas.Children.Clear();
-        _dayPlayheadRect = null;
-
-        if (_controller.SelectedDate is null || TimelineSegmentsCanvas.ActualWidth <= 0)
+        if (TimelineSegmentsCanvas.ActualWidth <= 0)
         {
             return;
         }
 
-        var dayStart = _controller.SelectedDate.Value.ToDateTime(TimeOnly.MinValue);
-        const double totalSeconds = 86400.0;
         var width = TimelineSegmentsCanvas.ActualWidth;
         var height = TimelineSegmentsCanvas.ActualHeight;
+        var currentCamId = _controller.PrimaryCameraId;
+        var currentDate = _controller.SelectedDate;
 
-        foreach (var seg in _controller.GetPrimaryDaySegments())
+        if (!force &&
+            _lastTimelineCameraId == currentCamId &&
+            _lastTimelineDate == currentDate &&
+            Math.Abs(_lastTimelineWidth - width) < 0.5)
         {
-            var startSec = Math.Max(0, (seg.StartTime - dayStart).TotalSeconds);
-            var endSec = Math.Min(totalSeconds, (seg.EndTime - dayStart).TotalSeconds);
-            if (endSec <= startSec)
+            return;
+        }
+
+        _lastTimelineCameraId = currentCamId;
+        _lastTimelineDate = currentDate;
+        _lastTimelineWidth = width;
+
+        TimelineSegmentsCanvas.Children.Clear();
+        _dayPlayheadRect = null;
+
+        if (currentDate is null)
+        {
+            return;
+        }
+
+        var dayStart = currentDate.Value.ToDateTime(TimeOnly.MinValue);
+        const double totalSeconds = 86400.0;
+        var daySegments = _controller.GetPrimaryDaySegments();
+
+        if (daySegments.Count > 0 && height > 0)
+        {
+            var geometry = new StreamGeometry();
+            using (var ctx = geometry.Open())
             {
-                continue;
+                var hasSpan = false;
+                double mergedStartX = 0;
+                double mergedEndX = 0;
+
+                foreach (var seg in daySegments)
+                {
+                    var startSec = Math.Max(0, (seg.StartTime - dayStart).TotalSeconds);
+                    var endSec = Math.Min(totalSeconds, (seg.EndTime - dayStart).TotalSeconds);
+                    if (endSec <= startSec)
+                    {
+                        continue;
+                    }
+
+                    var x1 = (startSec / totalSeconds) * width;
+                    var x2 = Math.Max(x1 + 1.0, (endSec / totalSeconds) * width);
+
+                    if (!hasSpan)
+                    {
+                        mergedStartX = x1;
+                        mergedEndX = x2;
+                        hasSpan = true;
+                    }
+                    else if (x1 <= mergedEndX + 0.5)
+                    {
+                        if (x2 > mergedEndX)
+                        {
+                            mergedEndX = x2;
+                        }
+                    }
+                    else
+                    {
+                        EmitTimelineSpan(ctx, mergedStartX, mergedEndX, height);
+                        mergedStartX = x1;
+                        mergedEndX = x2;
+                    }
+                }
+
+                if (hasSpan)
+                {
+                    EmitTimelineSpan(ctx, mergedStartX, mergedEndX, height);
+                }
             }
 
-            var x = (startSec / totalSeconds) * width;
-            var w = Math.Max(1.0, ((endSec - startSec) / totalSeconds) * width);
-
-            var rect = new Rectangle
-            {
-                Width = w,
-                Height = height
-            };
-            rect.SetResourceReference(Shape.FillProperty, "TimelineSegmentBrush");
-            Canvas.SetLeft(rect, x);
-            TimelineSegmentsCanvas.Children.Add(rect);
+            geometry.Freeze();
+            var path = new System.Windows.Shapes.Path { Data = geometry };
+            path.SetResourceReference(Shape.FillProperty, "TimelineSegmentBrush");
+            TimelineSegmentsCanvas.Children.Add(path);
         }
 
         _dayPlayheadRect = new Rectangle
@@ -386,6 +679,14 @@ public partial class MainWindow : Window
         {
             UpdateDayPlayhead(_lastObservedTimeOfDay.Value.TimeOfDay);
         }
+    }
+
+    private static void EmitTimelineSpan(StreamGeometryContext ctx, double startX, double endX, double height)
+    {
+        ctx.BeginFigure(new Point(startX, 0), isFilled: true, isClosed: true);
+        ctx.LineTo(new Point(endX, 0), isStroked: false, isSmoothJoin: false);
+        ctx.LineTo(new Point(endX, height), isStroked: false, isSmoothJoin: false);
+        ctx.LineTo(new Point(startX, height), isStroked: false, isSmoothJoin: false);
     }
 
     private void UpdatePlaybackIndicators(DateTime wallClockTime, TimeSpan clipPos, TimeSpan clipDuration)
@@ -453,37 +754,133 @@ public partial class MainWindow : Window
             return;
         }
 
+        CancelTileLoad(tile);
+
         var activeDate = _controller.SelectedDate ?? DateOnly.FromDateTime(currentSegment.StartTime);
         const int maxConsecutiveSkips = 20;
-        var candidate = _controller.GetNextSegmentInDay(currentSegment, activeDate);
-        var skipped = 0;
-
-        while (candidate is not null && !AviHeaderValidator.IsValidAviFile(candidate.FilePath) && skipped < maxConsecutiveSkips)
+        var candidates = new List<ArchiveSegment>(4);
+        var next = _controller.GetNextSegmentInDay(currentSegment, activeDate);
+        while (next is not null && candidates.Count <= maxConsecutiveSkips)
         {
-            candidate = _controller.GetNextSegmentInDay(candidate, activeDate);
-            skipped++;
+            candidates.Add(next);
+            next = _controller.GetNextSegmentInDay(next, activeDate);
         }
 
-        if (candidate is not null && AviHeaderValidator.IsValidAviFile(candidate.FilePath))
+        if (candidates.Count == 0)
         {
-            tile.LoadSegment(tile.CameraId, candidate, TimeSpan.Zero, _controller.SpeedRatio, _isPlaying);
-            tile.PreloadNext(_controller.GetNextSegmentInDay(candidate, activeDate));
+            FinishNoNextSegment(tile, endMessageKey);
+            return;
+        }
 
-            if (tile.CameraId == _controller.PrimaryCameraId)
+        var cts = new CancellationTokenSource();
+        _tileLoadCts[tile] = cts;
+        _ = AdvanceTileToNextAsync(tile, candidates, activeDate, endMessageKey, cts.Token);
+    }
+
+    private async Task AdvanceTileToNextAsync(
+        CameraTileControl tile,
+        IReadOnlyList<ArchiveSegment> candidates,
+        DateOnly activeDate,
+        string endMessageKey,
+        CancellationToken cancellationToken)
+    {
+        var source = _archiveSource;
+        ArchiveSegment? matched = null;
+        var playablePath = string.Empty;
+
+        try
+        {
+            foreach (var candidate in candidates)
             {
-                HighlightSegmentInTree(candidate);
-                UpdatePlaybackIndicators(candidate.StartTime, TimeSpan.Zero, candidate.Duration);
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (source is not null)
+                {
+                    var (path, valid) = await MaterializeAndValidateAsync(source, candidate, cancellationToken);
+                    if (valid)
+                    {
+                        matched = candidate;
+                        playablePath = path;
+                        break;
+                    }
+                }
+                else
+                {
+                    var valid = await Task.Run(() => AviHeaderValidator.IsValidAviFile(candidate.FilePath), cancellationToken);
+                    if (valid)
+                    {
+                        matched = candidate;
+                        playablePath = candidate.FilePath;
+                        break;
+                    }
+                }
             }
         }
-        else
+        catch (OperationCanceledException)
         {
-            tile.Clear(tile.CameraId, endMessageKey);
-            if (tile.CameraId == _controller.PrimaryCameraId)
+            return;
+        }
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (matched is null)
+        {
+            FinishNoNextSegment(tile, endMessageKey);
+            return;
+        }
+
+        var enableDecoderPreload = _controller.LayoutMode == GridLayoutMode.Single;
+        tile.LoadSegment(tile.CameraId, matched, TimeSpan.Zero, _controller.SpeedRatio, _isPlaying, playablePath);
+
+        if (tile.CameraId == _controller.PrimaryCameraId)
+        {
+            HighlightSegmentInTree(matched);
+            UpdatePlaybackIndicators(matched.StartTime, TimeSpan.Zero, matched.Duration);
+        }
+
+        var upcoming = _controller.GetNextSegmentInDay(matched, activeDate);
+        if (upcoming is null)
+        {
+            tile.PreloadNext(null);
+            return;
+        }
+
+        try
+        {
+            if (source is not null)
             {
-                _isPlaying = false;
-                _playbackTimer.Stop();
-                UpdatePlayPauseButtonText();
+                var (nextPath, nextValid) = await MaterializeAndValidateAsync(source, upcoming, cancellationToken);
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    tile.PreloadNext(nextValid ? upcoming : null, nextPath, enableDecoderPreload);
+                }
             }
+            else if (enableDecoderPreload)
+            {
+                var nextValid = await Task.Run(() => AviHeaderValidator.IsValidAviFile(upcoming.FilePath), cancellationToken);
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    tile.PreloadNext(nextValid ? upcoming : null, upcoming.FilePath, enableDecoderPreload: true);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Ignore cancellation when switching clips/cameras.
+        }
+    }
+
+    private void FinishNoNextSegment(CameraTileControl tile, string endMessageKey)
+    {
+        tile.Clear(tile.CameraId, endMessageKey);
+        if (tile.CameraId == _controller.PrimaryCameraId)
+        {
+            _isPlaying = false;
+            _playbackTimer.Stop();
+            UpdatePlayPauseButtonText();
         }
     }
 
@@ -707,12 +1104,23 @@ public partial class MainWindow : Window
         if (LanguageComboBox.SelectedItem is ComboBoxItem item && item.Tag is string lang)
         {
             Loc.Instance.SetLanguage(lang);
+            SaveSettings(language: Loc.Instance.CurrentLanguageCode);
         }
     }
 
     private void ThemeToggleButton_Click(object sender, RoutedEventArgs e)
     {
         ThemeManager.Instance.ToggleTheme();
+        SaveSettings(isDarkTheme: ThemeManager.Instance.IsDark);
+    }
+
+    private void SaveSettings(string? language = null, bool? isDarkTheme = null, string? archiveDirectory = null)
+    {
+        _settings = new AppSettings(
+            Language: language ?? Loc.Instance.CurrentLanguageCode,
+            IsDarkTheme: isDarkTheme ?? ThemeManager.Instance.IsDark,
+            ArchiveDirectory: archiveDirectory ?? _settings.ArchiveDirectory);
+        AppSettingsStore.Default.TrySave(_settings);
     }
 
     private void RefreshLocalizedUi()
@@ -750,7 +1158,7 @@ public partial class MainWindow : Window
         ThemeToggleButton.Content = Loc.Instance[ThemeManager.Instance.IsDark ? "ThemeNight" : "ThemeDay"];
     }
 
-    private void TimelineSegmentsCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => RedrawDailyTimeline();
+    private void TimelineSegmentsCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => RedrawDailyTimeline(force: true);
 
     private void TimelineSegmentsCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
@@ -879,5 +1287,16 @@ public partial class MainWindow : Window
                 break;
             }
         }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _indexCts?.Cancel();
+        _indexCts?.Dispose();
+        CancelTreeInspection();
+        CancelAllTileLoads();
+        _playbackTimer.Stop();
+        _aviRepairService.ClearCache();
+        base.OnClosed(e);
     }
 }

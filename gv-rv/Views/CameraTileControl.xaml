@@ -16,8 +16,13 @@
         <MediaElement x:Name="PreloadPlayer"
                       LoadedBehavior="Manual"
                       UnloadedBehavior="Manual"
+                      ScrubbingEnabled="True"
+                      Stretch="Uniform"
                       Visibility="Collapsed"
-                      IsMuted="True" />
+                      IsMuted="True"
+                      MediaOpened="Player_MediaOpened"
+                      MediaEnded="Player_MediaEnded"
+                      MediaFailed="Player_MediaFailed" />
 
         <Border Background="{DynamicResource TileHeaderBgBrush}"
                 HorizontalAlignment="Left"
