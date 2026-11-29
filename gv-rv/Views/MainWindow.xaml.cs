@@ -37,10 +37,21 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _indexCts;
     private CancellationTokenSource? _treeInspectCts;
     private ArchiveIndexResult? _lastIndexResult;
+    private IReadOnlyList<DailyTimelineHelper.ProjectedSegment> _projectedTimelineSegments = Array.Empty<DailyTimelineHelper.ProjectedSegment>();
     private Rectangle? _dayPlayheadRect;
+    private Rectangle? _dayHoverLine;
     private int _lastTimelineCameraId = -1;
     private DateOnly? _lastTimelineDate;
     private double _lastTimelineWidth = -1;
+    private double _timelineViewStartSec;
+    private double _timelineViewEndSec = DailyTimelineHelper.FullDaySeconds;
+    private double _lastRenderedViewStartSec = -1;
+    private double _lastRenderedViewEndSec = -1;
+    private double _lastTimelineHoverX = -1;
+    private bool _isPanningTimeline;
+    private Point _timelinePanStartPoint;
+    private double _timelinePanStartViewSec;
+    private double _timelinePanEndViewSec;
     private string _archiveStatusKey = "ArchiveNotSelected";
     private DateTime? _lastObservedTimeOfDay;
     private bool _isPlaying;
@@ -63,7 +74,13 @@ public partial class MainWindow : Window
         _isInitializingLanguage = false;
 
         Loc.Instance.LanguageChanged += (_, _) => RefreshLocalizedUi();
-        ThemeManager.Instance.PropertyChanged += (_, _) => UpdateThemeButtonText();
+        ThemeManager.Instance.PropertyChanged += (_, _) =>
+        {
+            UpdateThemeButtonText();
+            RedrawDailyTimeline(force: true);
+        };
+        Deactivated += (_, _) => HideTimelineCursorLegend();
+        LocationChanged += (_, _) => HideTimelineCursorLegend();
 
         for (var i = 0; i < 8; i++)
         {
@@ -294,6 +311,8 @@ public partial class MainWindow : Window
                     item.Node.IsDamaged = !item.Result.IsHealthy;
                     item.Node.ActualDuration = item.Result.Duration;
                 }
+
+                RedrawDailyTimeline(force: true);
             }
         }
         catch (OperationCanceledException)
@@ -587,6 +606,17 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool IsTimelineZoomed() =>
+        _timelineViewEndSec - _timelineViewStartSec < DailyTimelineHelper.FullDaySeconds - 1.0;
+
+    private TimeSpan? GetInspectedSegmentDuration(ArchiveSegment segment)
+    {
+        var key = $"{segment.FilePath}|{segment.FileSizeBytes}";
+        return _aviInspectionCache.TryGetValue(key, out var inspected)
+            ? inspected.Duration
+            : null;
+    }
+
     private void RedrawDailyTimeline(bool force = false)
     {
         if (TimelineSegmentsCanvas.ActualWidth <= 0)
@@ -599,10 +629,18 @@ public partial class MainWindow : Window
         var currentCamId = _controller.PrimaryCameraId;
         var currentDate = _controller.SelectedDate;
 
+        if (_lastTimelineDate != currentDate)
+        {
+            _timelineViewStartSec = 0;
+            _timelineViewEndSec = DailyTimelineHelper.FullDaySeconds;
+        }
+
         if (!force &&
             _lastTimelineCameraId == currentCamId &&
             _lastTimelineDate == currentDate &&
-            Math.Abs(_lastTimelineWidth - width) < 0.5)
+            Math.Abs(_lastTimelineWidth - width) < 0.5 &&
+            Math.Abs(_lastRenderedViewStartSec - _timelineViewStartSec) < 0.1 &&
+            Math.Abs(_lastRenderedViewEndSec - _timelineViewEndSec) < 0.1)
         {
             return;
         }
@@ -610,20 +648,34 @@ public partial class MainWindow : Window
         _lastTimelineCameraId = currentCamId;
         _lastTimelineDate = currentDate;
         _lastTimelineWidth = width;
+        _lastRenderedViewStartSec = _timelineViewStartSec;
+        _lastRenderedViewEndSec = _timelineViewEndSec;
 
         TimelineSegmentsCanvas.Children.Clear();
+        TimelineScaleCanvas.Children.Clear();
         _dayPlayheadRect = null;
+        _dayHoverLine = null;
+        _projectedTimelineSegments = Array.Empty<DailyTimelineHelper.ProjectedSegment>();
+        TimelineResetZoomButton.Visibility = IsTimelineZoomed() ? Visibility.Visible : Visibility.Collapsed;
+
+        RenderTimelineScaleLabels(width);
 
         if (currentDate is null)
         {
+            HideTimelineCursorLegend();
             return;
         }
 
-        var dayStart = currentDate.Value.ToDateTime(TimeOnly.MinValue);
-        const double totalSeconds = 86400.0;
         var daySegments = _controller.GetPrimaryDaySegments();
+        _projectedTimelineSegments = DailyTimelineHelper.ProjectSegments(
+            daySegments,
+            currentDate.Value,
+            _timelineViewStartSec,
+            _timelineViewEndSec,
+            width,
+            GetInspectedSegmentDuration);
 
-        if (daySegments.Count > 0 && height > 0)
+        if (_projectedTimelineSegments.Count > 0 && height > 0)
         {
             var geometry = new StreamGeometry();
             using (var ctx = geometry.Open())
@@ -632,36 +684,26 @@ public partial class MainWindow : Window
                 double mergedStartX = 0;
                 double mergedEndX = 0;
 
-                foreach (var seg in daySegments)
+                foreach (var proj in _projectedTimelineSegments)
                 {
-                    var startSec = Math.Max(0, (seg.StartTime - dayStart).TotalSeconds);
-                    var endSec = Math.Min(totalSeconds, (seg.EndTime - dayStart).TotalSeconds);
-                    if (endSec <= startSec)
-                    {
-                        continue;
-                    }
-
-                    var x1 = (startSec / totalSeconds) * width;
-                    var x2 = Math.Max(x1 + 1.0, (endSec / totalSeconds) * width);
-
                     if (!hasSpan)
                     {
-                        mergedStartX = x1;
-                        mergedEndX = x2;
+                        mergedStartX = proj.StartX;
+                        mergedEndX = proj.EndX;
                         hasSpan = true;
                     }
-                    else if (x1 <= mergedEndX + 0.5)
+                    else if (proj.StartX <= mergedEndX + 0.5)
                     {
-                        if (x2 > mergedEndX)
+                        if (proj.EndX > mergedEndX)
                         {
-                            mergedEndX = x2;
+                            mergedEndX = proj.EndX;
                         }
                     }
                     else
                     {
                         EmitTimelineSpan(ctx, mergedStartX, mergedEndX, height);
-                        mergedStartX = x1;
-                        mergedEndX = x2;
+                        mergedStartX = proj.StartX;
+                        mergedEndX = proj.EndX;
                     }
                 }
 
@@ -677,10 +719,22 @@ public partial class MainWindow : Window
             TimelineSegmentsCanvas.Children.Add(path);
         }
 
+        _dayHoverLine = new Rectangle
+        {
+            Width = 1,
+            Height = height,
+            Opacity = 0.75,
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed
+        };
+        _dayHoverLine.SetResourceReference(Shape.FillProperty, "TextPrimaryBrush");
+        TimelineSegmentsCanvas.Children.Add(_dayHoverLine);
+
         _dayPlayheadRect = new Rectangle
         {
             Width = 2,
             Height = height,
+            IsHitTestVisible = false,
             Visibility = Visibility.Collapsed
         };
         _dayPlayheadRect.SetResourceReference(Shape.FillProperty, "AccentBrush");
@@ -689,6 +743,69 @@ public partial class MainWindow : Window
         if (_lastObservedTimeOfDay.HasValue)
         {
             UpdateDayPlayhead(_lastObservedTimeOfDay.Value.TimeOfDay);
+        }
+
+        if (_lastTimelineHoverX >= 0 && TimelineInteractiveArea.IsMouseOver)
+        {
+            UpdateTimelineCursorLegend(_lastTimelineHoverX);
+        }
+    }
+
+    private void RenderTimelineScaleLabels(double width)
+    {
+        var axisLine = new Line
+        {
+            X1 = 0,
+            X2 = width,
+            Y1 = 0.5,
+            Y2 = 0.5,
+            StrokeThickness = 1
+        };
+        axisLine.SetResourceReference(Shape.StrokeProperty, "HairlineBrush");
+        TimelineScaleCanvas.Children.Add(axisLine);
+
+        var ticks = DailyTimelineHelper.BuildTicks(_timelineViewStartSec, _timelineViewEndSec, width);
+        var lastLabelRight = double.NegativeInfinity;
+
+        foreach (var tick in ticks)
+        {
+            var tickLine = new Line
+            {
+                X1 = tick.X,
+                X2 = tick.X,
+                Y1 = 1,
+                Y2 = tick.IsMajor ? 6 : 3.5,
+                StrokeThickness = tick.IsMajor ? 1.2 : 0.8,
+                Opacity = tick.IsMajor ? 0.9 : 0.55
+            };
+            tickLine.SetResourceReference(Shape.StrokeProperty, "TextSecondaryBrush");
+            TimelineScaleCanvas.Children.Add(tickLine);
+
+            if (!tick.IsMajor || string.IsNullOrEmpty(tick.Label))
+            {
+                continue;
+            }
+
+            var label = new TextBlock
+            {
+                Text = tick.Label,
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 10
+            };
+            label.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+
+            var labelWidth = label.DesiredSize.Width;
+            var left = Math.Clamp(tick.X - labelWidth * 0.5, 0.0, Math.Max(0.0, width - labelWidth));
+            if (left < lastLabelRight + 6.0)
+            {
+                continue;
+            }
+
+            Canvas.SetLeft(label, left);
+            Canvas.SetTop(label, 5.5);
+            TimelineScaleCanvas.Children.Add(label);
+            lastLabelRight = left + labelWidth;
         }
     }
 
@@ -731,7 +848,15 @@ public partial class MainWindow : Window
             return;
         }
 
-        var ratio = Math.Clamp(timeOfDay.Value.TotalSeconds / 86400.0, 0.0, 1.0);
+        var sec = timeOfDay.Value.TotalSeconds;
+        var span = _timelineViewEndSec - _timelineViewStartSec;
+        if (span <= 0 || sec < _timelineViewStartSec || sec > _timelineViewEndSec)
+        {
+            _dayPlayheadRect.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var ratio = Math.Clamp((sec - _timelineViewStartSec) / span, 0.0, 1.0);
         Canvas.SetLeft(_dayPlayheadRect, ratio * Math.Max(0, TimelineSegmentsCanvas.ActualWidth - _dayPlayheadRect.Width));
         _dayPlayheadRect.Visibility = Visibility.Visible;
     }
@@ -1314,9 +1439,229 @@ public partial class MainWindow : Window
         }
 
         var clickX = Math.Clamp(e.GetPosition(TimelineSegmentsCanvas).X, 0, TimelineSegmentsCanvas.ActualWidth);
-        var seconds = (clickX / TimelineSegmentsCanvas.ActualWidth) * 86399.0;
-        var target = _controller.SelectedDate.Value.ToDateTime(TimeOnly.MinValue).AddSeconds(seconds);
-        SeekToTime(target);
+        if (e.ClickCount >= 2 && IsTimelineZoomed())
+        {
+            ResetTimelineZoom();
+            UpdateTimelineCursorLegend(clickX);
+            return;
+        }
+
+        var hit = UpdateTimelineCursorLegend(clickX);
+        if (hit is null)
+        {
+            return;
+        }
+
+        var seekTime = hit.SeekTime;
+        if (hit.IsOnGreenSegment && hit.HitSegment is not null && seekTime >= hit.HitSegment.EndTime)
+        {
+            seekTime = hit.HitSegment.EndTime > hit.HitSegment.StartTime.Add(TimeSpan.FromMilliseconds(200))
+                ? hit.HitSegment.EndTime.AddMilliseconds(-200)
+                : hit.HitSegment.StartTime;
+        }
+
+        SeekToTime(seekTime);
+    }
+
+    private void TimelineInteractiveArea_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (TimelineSegmentsCanvas.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        var pos = e.GetPosition(TimelineSegmentsCanvas);
+        var mouseX = Math.Clamp(pos.X, 0, TimelineSegmentsCanvas.ActualWidth);
+
+        if (_isPanningTimeline)
+        {
+            var deltaX = mouseX - _timelinePanStartPoint.X;
+            (_timelineViewStartSec, _timelineViewEndSec) = DailyTimelineHelper.PanByDeltaRatio(
+                _timelinePanStartViewSec,
+                _timelinePanEndViewSec,
+                deltaX,
+                TimelineSegmentsCanvas.ActualWidth);
+            _lastTimelineHoverX = mouseX;
+            RedrawDailyTimeline(force: true);
+            return;
+        }
+
+        UpdateTimelineCursorLegend(mouseX);
+    }
+
+    private void TimelineInteractiveArea_MouseLeave(object sender, MouseEventArgs e)
+    {
+        if (!_isPanningTimeline)
+        {
+            HideTimelineCursorLegend();
+        }
+    }
+
+    private void TimelineInteractiveArea_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_controller.SelectedDate is null || TimelineSegmentsCanvas.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        var width = TimelineSegmentsCanvas.ActualWidth;
+        var cursorX = Math.Clamp(e.GetPosition(TimelineSegmentsCanvas).X, 0, width);
+        var cursorRatio = cursorX / width;
+        var zoomFactor = e.Delta > 0 ? 1.6 : (1.0 / 1.6);
+
+        (_timelineViewStartSec, _timelineViewEndSec) = DailyTimelineHelper.ZoomAroundRatio(
+            _timelineViewStartSec,
+            _timelineViewEndSec,
+            cursorRatio,
+            zoomFactor);
+
+        _lastTimelineHoverX = cursorX;
+        RedrawDailyTimeline(force: true);
+        UpdateTimelineCursorLegend(cursorX);
+        e.Handled = true;
+    }
+
+    private void TimelineInteractiveArea_MouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!IsTimelineZoomed() || TimelineSegmentsCanvas.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        _isPanningTimeline = true;
+        _timelinePanStartPoint = e.GetPosition(TimelineSegmentsCanvas);
+        _timelinePanStartViewSec = _timelineViewStartSec;
+        _timelinePanEndViewSec = _timelineViewEndSec;
+        TimelineInteractiveArea.CaptureMouse();
+        TimelineSegmentsCanvas.Cursor = Cursors.SizeWE;
+        e.Handled = true;
+    }
+
+    private void TimelineInteractiveArea_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isPanningTimeline)
+        {
+            return;
+        }
+
+        _isPanningTimeline = false;
+        TimelineInteractiveArea.ReleaseMouseCapture();
+        TimelineSegmentsCanvas.Cursor = Cursors.Hand;
+
+        if (TimelineInteractiveArea.IsMouseOver)
+        {
+            UpdateTimelineCursorLegend(e.GetPosition(TimelineSegmentsCanvas).X);
+        }
+        else
+        {
+            HideTimelineCursorLegend();
+        }
+
+        e.Handled = true;
+    }
+
+    private void TimelineResetZoomButton_Click(object sender, RoutedEventArgs e)
+    {
+        ResetTimelineZoom();
+    }
+
+    private void ResetTimelineZoom()
+    {
+        _timelineViewStartSec = 0;
+        _timelineViewEndSec = DailyTimelineHelper.FullDaySeconds;
+        RedrawDailyTimeline(force: true);
+    }
+
+    private DailyTimelineHelper.TimelineHoverInfo? UpdateTimelineCursorLegend(double mouseX)
+    {
+        var width = TimelineSegmentsCanvas.ActualWidth;
+        if (_controller.SelectedDate is null || width <= 0)
+        {
+            HideTimelineCursorLegend();
+            return null;
+        }
+
+        var clampedX = Math.Clamp(mouseX, 0, width);
+        _lastTimelineHoverX = clampedX;
+
+        if (_dayHoverLine is not null)
+        {
+            Canvas.SetLeft(_dayHoverLine, Math.Clamp(clampedX, 0, Math.Max(0, width - _dayHoverLine.Width)));
+            _dayHoverLine.Visibility = Visibility.Visible;
+        }
+
+        var hit = DailyTimelineHelper.HitTest(
+            _projectedTimelineSegments,
+            _controller.SelectedDate.Value,
+            _timelineViewStartSec,
+            _timelineViewEndSec,
+            clampedX,
+            width);
+
+        if (hit.IsOnGreenSegment && hit.HitSegment is not null)
+        {
+            var endTime = hit.HitSegmentEndTime ?? hit.HitSegment.EndTime;
+            var duration = endTime > hit.HitSegment.StartTime ? endTime - hit.HitSegment.StartTime : TimeSpan.Zero;
+            TimelineLegendDot.Visibility = Visibility.Visible;
+            TimelineLegendBorder.SetResourceReference(Border.BorderBrushProperty, "TimelineSegmentBrush");
+            TimelineLegendTimeText.Text = hit.SeekTime.TimeOfDay.ToString(@"hh\:mm\:ss");
+            TimelineLegendDetailText.Text = $"{Loc.Instance["TimelineLegendHasVideo"]}: {hit.HitSegment.StartTime:HH:mm:ss} – {endTime:HH:mm:ss} ({FormatClipSpan(duration)})";
+        }
+        else
+        {
+            TimelineLegendDot.Visibility = Visibility.Collapsed;
+            TimelineLegendBorder.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
+            TimelineLegendTimeText.Text = hit.HoverTime.TimeOfDay.ToString(@"hh\:mm\:ss");
+            TimelineLegendDetailText.Text = Loc.Instance["TimelineLegendNoVideo"];
+        }
+
+        if (!TimelineCursorPopup.IsOpen)
+        {
+            TimelineCursorPopup.IsOpen = true;
+        }
+
+        PositionTimelineCursorPopup();
+        return hit;
+    }
+
+    private void TimelineLegendBorder_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (TimelineCursorPopup.IsOpen)
+        {
+            PositionTimelineCursorPopup();
+        }
+    }
+
+    private void PositionTimelineCursorPopup()
+    {
+        var areaWidth = TimelineSegmentsCanvas.ActualWidth;
+        if (areaWidth <= 0 || _lastTimelineHoverX < 0)
+        {
+            return;
+        }
+
+        var popupWidth = TimelineLegendBorder.ActualWidth > 0 ? TimelineLegendBorder.ActualWidth : 150;
+        var popupHeight = TimelineLegendBorder.ActualHeight > 0 ? TimelineLegendBorder.ActualHeight : 40;
+
+        TimelineCursorPopup.HorizontalOffset = Math.Clamp(
+            _lastTimelineHoverX - popupWidth * 0.5,
+            0.0,
+            Math.Max(0.0, areaWidth - popupWidth));
+        TimelineCursorPopup.VerticalOffset = -(popupHeight + 6.0);
+    }
+
+    private void HideTimelineCursorLegend()
+    {
+        _lastTimelineHoverX = -1;
+        if (_dayHoverLine is not null)
+        {
+            _dayHoverLine.Visibility = Visibility.Collapsed;
+        }
+
+        if (TimelineCursorPopup.IsOpen)
+        {
+            TimelineCursorPopup.IsOpen = false;
+        }
     }
 
     private void PlaybackSlider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
