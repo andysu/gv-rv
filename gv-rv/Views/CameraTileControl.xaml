@@ -28,12 +28,28 @@
                 HorizontalAlignment="Left"
                 VerticalAlignment="Top"
                 Padding="8,4"
-                Margin="6">
+                Margin="6"
+                IsHitTestVisible="False">
             <TextBlock x:Name="HeaderText"
                        Foreground="{DynamicResource TextPrimaryBrush}"
                        FontSize="12"
                        FontWeight="SemiBold"
                        Text="{Binding [CameraHeaderPlaceholder], Source={x:Static loc:Loc.Instance}}" />
+        </Border>
+
+        <Border x:Name="TimestampBadge"
+                Background="{DynamicResource TileHeaderBgBrush}"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Padding="8,4"
+                Margin="6"
+                Visibility="Collapsed"
+                IsHitTestVisible="False">
+            <TextBlock x:Name="TimestampText"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       FontFamily="Consolas"
+                       FontSize="12"
+                       FontWeight="SemiBold" />
         </Border>
 
         <TextBlock x:Name="StatusText"
