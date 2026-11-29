@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -7,36 +8,47 @@ using System.Windows.Threading;
 using GvRv.Core.Models;
 using GvRv.Core.Services;
 using GvRv.Localization;
+using GvRv.Themes;
+using GvRv.ViewModels;
 using Microsoft.Win32;
 
 namespace GvRv.Views;
 
 /// <summary>
-/// Main application window: archive indexing, 1/4/8 camera grid, daily timeline, and seamless playback.
+/// Main application window: camera-first date/segment tree, Metro Light/Dark themes, and bottom playback controls.
 /// </summary>
 public partial class MainWindow : Window
 {
     private readonly ArchiveIndexer _indexer = new();
     private readonly ArchiveSessionController _controller = new();
     private readonly List<CameraTileControl> _tiles = new(8);
+    private readonly ObservableCollection<DateTreeNode> _treeNodes = new();
     private readonly DispatcherTimer _playbackTimer;
 
     private CancellationTokenSource? _indexCts;
     private ArchiveIndexResult? _lastIndexResult;
+    private Rectangle? _dayPlayheadRect;
     private string _archiveStatusKey = "ArchiveNotSelected";
-    private bool _isPlaying = true;
+    private DateTime? _lastObservedTimeOfDay;
+    private bool _isPlaying;
     private bool _isUpdatingSlider;
+    private bool _isDraggingSlider;
     private bool _isRefreshingCameras;
     private bool _isInitializingLanguage;
 
     public MainWindow()
     {
         InitializeComponent();
+        RecordingsTreeView.ItemsSource = _treeNodes;
+
+        _controller.SetLayoutMode(GridLayoutMode.Single);
 
         _isInitializingLanguage = true;
         LanguageComboBox.SelectedIndex = Loc.Instance.CurrentLanguageCode == "uk" ? 1 : 0;
         _isInitializingLanguage = false;
+
         Loc.Instance.LanguageChanged += (_, _) => RefreshLocalizedUi();
+        ThemeManager.Instance.PropertyChanged += (_, _) => UpdateThemeButtonText();
 
         for (var i = 0; i < 8; i++)
         {
@@ -51,6 +63,7 @@ public partial class MainWindow : Window
         _playbackTimer.Tick += PlaybackTimer_Tick;
 
         ApplyLayoutGrid();
+        UpdateSpeedButtons();
         RefreshLocalizedUi();
     }
 
@@ -82,8 +95,9 @@ public partial class MainWindow : Window
             _archiveStatusKey = "ArchiveStatsFormat";
             UpdateArchiveStatusText();
 
-            PopulateFilters();
-            SeekToDayStart();
+            ClearAllTiles();
+            RefreshCameraList(selectFirst: true);
+            PopulateRecordingsTreeForPrimaryCamera();
         }
         catch (OperationCanceledException)
         {
@@ -104,21 +118,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void PopulateFilters()
-    {
-        DatesListBox.ItemsSource = _controller.AvailableDates
-            .Select(static d => d.ToString("yyyy-MM-dd"))
-            .ToList();
-
-        if (_controller.SelectedDate.HasValue && DatesListBox.Items.Count > 0)
-        {
-            DatesListBox.SelectedIndex = DatesListBox.Items.Count - 1;
-        }
-
-        RefreshCameraList(selectFirst: true);
-        RedrawDailyTimeline();
-    }
-
     private void RefreshCameraList(bool selectFirst)
     {
         var previousIndex = CamerasListBox.SelectedIndex;
@@ -136,23 +135,124 @@ public partial class MainWindow : Window
         _isRefreshingCameras = false;
     }
 
-    private void SeekToDayStart()
+    private void PopulateRecordingsTreeForPrimaryCamera()
+    {
+        _treeNodes.Clear();
+
+        var dates = _controller.GetAvailableDatesForPrimaryCamera();
+        if (dates.Count == 0)
+        {
+            RedrawDailyTimeline();
+            return;
+        }
+
+        // Show newest date first and expand it immediately so recordings are one double-click away.
+        var orderedDates = dates.OrderByDescending(static d => d).ToList();
+        _controller.SelectDate(orderedDates[0]);
+
+        for (var i = 0; i < orderedDates.Count; i++)
+        {
+            var date = orderedDates[i];
+            var segments = _controller.GetSegmentsForPrimaryCameraOnDate(date);
+            _treeNodes.Add(new DateTreeNode(date, segments, expandInitially: i == 0));
+        }
+
+        RedrawDailyTimeline();
+    }
+
+    private void ClearAllTiles()
+    {
+        _isPlaying = false;
+        _lastObservedTimeOfDay = null;
+        _playbackTimer.Stop();
+        UpdatePlayPauseButtonText();
+
+        var visible = _controller.GetVisibleCameraIds();
+        for (var i = 0; i < _tiles.Count; i++)
+        {
+            if (i < visible.Count)
+            {
+                _tiles[i].Clear(visible[i]);
+                _tiles[i].Visibility = Visibility.Visible;
+            }
+            else
+            {
+                _tiles[i].Clear(i + 1);
+                _tiles[i].Visibility = Visibility.Collapsed;
+            }
+        }
+
+        ResetPlaybackIndicators();
+    }
+
+    private void ResetPlaybackIndicators()
+    {
+        _isUpdatingSlider = true;
+        PlaybackSlider.Minimum = 0;
+        PlaybackSlider.Maximum = 180;
+        PlaybackSlider.Value = 0;
+        _isUpdatingSlider = false;
+
+        CurrentTimeText.Text = "00:00:00";
+        ClipProgressText.Text = "00:00 / 00:00";
+        UpdateDayPlayhead(null);
+    }
+
+    private void PlayFromSegment(ArchiveSegment segment, DateOnly date)
+    {
+        _controller.SelectDate(date);
+        _isPlaying = true;
+        UpdatePlayPauseButtonText();
+        RedrawDailyTimeline();
+
+        var visibleCameras = _controller.GetVisibleCameraIds();
+        var positions = _controller.ResolvePositionsAt(segment.StartTime);
+
+        for (var i = 0; i < _tiles.Count; i++)
+        {
+            if (i < visibleCameras.Count)
+            {
+                var camId = visibleCameras[i];
+                _tiles[i].Visibility = Visibility.Visible;
+
+                if (camId == _controller.PrimaryCameraId)
+                {
+                    _tiles[i].LoadSegment(camId, segment, TimeSpan.Zero, _controller.SpeedRatio, autoPlay: true);
+                    _tiles[i].PreloadNext(_controller.GetNextSegmentInDay(segment, date));
+                }
+                else
+                {
+                    var pos = positions.GetValueOrDefault(camId);
+                    _tiles[i].LoadSegment(
+                        camId,
+                        pos?.Segment,
+                        pos?.Offset ?? TimeSpan.Zero,
+                        _controller.SpeedRatio,
+                        autoPlay: true);
+                    _tiles[i].PreloadNext(
+                        pos?.Segment is not null ? _controller.GetNextSegmentInDay(pos.Segment, date) : null);
+                }
+            }
+            else
+            {
+                _tiles[i].Clear(i + 1);
+                _tiles[i].Visibility = Visibility.Collapsed;
+            }
+        }
+
+        HighlightSegmentInTree(segment);
+        UpdatePlaybackIndicators(segment.StartTime, TimeSpan.Zero, segment.Duration);
+        _playbackTimer.Start();
+    }
+
+    private void SeekToTime(DateTime targetTime)
     {
         if (_controller.SelectedDate is null)
         {
             return;
         }
 
-        var daySegments = _controller.GetPrimaryDaySegments();
-        var targetTime = daySegments.Count > 0
-            ? daySegments[0].StartTime
-            : _controller.SelectedDate.Value.ToDateTime(TimeOnly.MinValue);
-
-        SeekToTime(targetTime);
-    }
-
-    private void SeekToTime(DateTime targetTime)
-    {
+        var activeDate = _controller.SelectedDate.Value;
         var visibleCameras = _controller.GetVisibleCameraIds();
         var positions = _controller.ResolvePositionsAt(targetTime);
 
@@ -169,7 +269,8 @@ public partial class MainWindow : Window
                     pos?.Offset ?? TimeSpan.Zero,
                     _controller.SpeedRatio,
                     _isPlaying);
-                _tiles[i].PreloadNext(pos?.Segment is not null ? _controller.GetNextSegment(pos.Segment) : null);
+                _tiles[i].PreloadNext(
+                    pos?.Segment is not null ? _controller.GetNextSegmentInDay(pos.Segment, activeDate) : null);
             }
             else
             {
@@ -178,7 +279,20 @@ public partial class MainWindow : Window
             }
         }
 
-        UpdateTimelineSlider(targetTime.TimeOfDay);
+        var primaryPos = positions.GetValueOrDefault(_controller.PrimaryCameraId);
+        if (primaryPos is not null)
+        {
+            UpdatePlaybackIndicators(
+                primaryPos.Segment.StartTime + primaryPos.Offset,
+                primaryPos.Offset,
+                primaryPos.Segment.Duration);
+            HighlightSegmentInTree(primaryPos.Segment);
+        }
+        else
+        {
+            UpdatePlaybackIndicators(targetTime, TimeSpan.Zero, TimeSpan.Zero);
+        }
+
         if (_isPlaying)
         {
             _playbackTimer.Start();
@@ -203,6 +317,10 @@ public partial class MainWindow : Window
                 break;
         }
 
+        Layout1Button.Tag = _controller.LayoutMode == GridLayoutMode.Single ? "Active" : null;
+        Layout4Button.Tag = _controller.LayoutMode == GridLayoutMode.Quad ? "Active" : null;
+        Layout8Button.Tag = _controller.LayoutMode == GridLayoutMode.Octa ? "Active" : null;
+
         var visible = _controller.GetVisibleCameraIds();
         for (var i = 0; i < _tiles.Count; i++)
         {
@@ -221,16 +339,17 @@ public partial class MainWindow : Window
     private void RedrawDailyTimeline()
     {
         TimelineSegmentsCanvas.Children.Clear();
+        _dayPlayheadRect = null;
+
         if (_controller.SelectedDate is null || TimelineSegmentsCanvas.ActualWidth <= 0)
         {
             return;
         }
 
         var dayStart = _controller.SelectedDate.Value.ToDateTime(TimeOnly.MinValue);
-        var totalSeconds = 86400.0;
+        const double totalSeconds = 86400.0;
         var width = TimelineSegmentsCanvas.ActualWidth;
         var height = TimelineSegmentsCanvas.ActualHeight;
-        var brush = new SolidColorBrush(Color.FromRgb(46, 160, 67));
 
         foreach (var seg in _controller.GetPrimaryDaySegments())
         {
@@ -247,20 +366,74 @@ public partial class MainWindow : Window
             var rect = new Rectangle
             {
                 Width = w,
-                Height = height,
-                Fill = brush
+                Height = height
             };
+            rect.SetResourceReference(Shape.FillProperty, "TimelineSegmentBrush");
             Canvas.SetLeft(rect, x);
             TimelineSegmentsCanvas.Children.Add(rect);
         }
+
+        _dayPlayheadRect = new Rectangle
+        {
+            Width = 2,
+            Height = height,
+            Visibility = Visibility.Collapsed
+        };
+        _dayPlayheadRect.SetResourceReference(Shape.FillProperty, "AccentBrush");
+        TimelineSegmentsCanvas.Children.Add(_dayPlayheadRect);
+
+        if (_lastObservedTimeOfDay.HasValue)
+        {
+            UpdateDayPlayhead(_lastObservedTimeOfDay.Value.TimeOfDay);
+        }
     }
 
-    private void UpdateTimelineSlider(TimeSpan timeOfDay)
+    private void UpdatePlaybackIndicators(DateTime wallClockTime, TimeSpan clipPos, TimeSpan clipDuration)
     {
+        _lastObservedTimeOfDay = wallClockTime;
+
+        var totalSeconds = Math.Max(1.0, clipDuration.TotalSeconds);
+        var currentSeconds = Math.Clamp(clipPos.TotalSeconds, 0.0, totalSeconds);
+
         _isUpdatingSlider = true;
-        TimelineSlider.Value = Math.Clamp(timeOfDay.TotalSeconds, 0, 86399);
-        CurrentTimeText.Text = timeOfDay.ToString(@"hh\:mm\:ss");
+        PlaybackSlider.Minimum = 0;
+        PlaybackSlider.Maximum = totalSeconds;
+        PlaybackSlider.Value = currentSeconds;
         _isUpdatingSlider = false;
+
+        CurrentTimeText.Text = wallClockTime.TimeOfDay.ToString(@"hh\:mm\:ss");
+        ClipProgressText.Text = $"{FormatClipSpan(clipPos)} / {FormatClipSpan(clipDuration)}";
+        UpdateDayPlayhead(wallClockTime.TimeOfDay);
+    }
+
+    private void UpdateDayPlayhead(TimeSpan? timeOfDay)
+    {
+        if (_dayPlayheadRect is null || TimelineSegmentsCanvas.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        if (!timeOfDay.HasValue)
+        {
+            _dayPlayheadRect.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var ratio = Math.Clamp(timeOfDay.Value.TotalSeconds / 86400.0, 0.0, 1.0);
+        Canvas.SetLeft(_dayPlayheadRect, ratio * Math.Max(0, TimelineSegmentsCanvas.ActualWidth - _dayPlayheadRect.Width));
+        _dayPlayheadRect.Visibility = Visibility.Visible;
+    }
+
+    private static string FormatClipSpan(TimeSpan span)
+    {
+        if (span < TimeSpan.Zero)
+        {
+            span = TimeSpan.Zero;
+        }
+
+        return span.TotalHours >= 1
+            ? span.ToString(@"hh\:mm\:ss")
+            : span.ToString(@"mm\:ss");
     }
 
     private void Tile_SegmentEnded(object? sender, ArchiveSegment endedSegment)
@@ -280,41 +453,113 @@ public partial class MainWindow : Window
             return;
         }
 
+        var activeDate = _controller.SelectedDate ?? DateOnly.FromDateTime(currentSegment.StartTime);
         const int maxConsecutiveSkips = 20;
-        var candidate = _controller.GetNextSegment(currentSegment);
+        var candidate = _controller.GetNextSegmentInDay(currentSegment, activeDate);
         var skipped = 0;
 
         while (candidate is not null && !AviHeaderValidator.IsValidAviFile(candidate.FilePath) && skipped < maxConsecutiveSkips)
         {
-            candidate = _controller.GetNextSegment(candidate);
+            candidate = _controller.GetNextSegmentInDay(candidate, activeDate);
             skipped++;
         }
 
         if (candidate is not null && AviHeaderValidator.IsValidAviFile(candidate.FilePath))
         {
             tile.LoadSegment(tile.CameraId, candidate, TimeSpan.Zero, _controller.SpeedRatio, _isPlaying);
-            tile.PreloadNext(_controller.GetNextSegment(candidate));
+            tile.PreloadNext(_controller.GetNextSegmentInDay(candidate, activeDate));
+
+            if (tile.CameraId == _controller.PrimaryCameraId)
+            {
+                HighlightSegmentInTree(candidate);
+                UpdatePlaybackIndicators(candidate.StartTime, TimeSpan.Zero, candidate.Duration);
+            }
         }
         else
         {
             tile.Clear(tile.CameraId, endMessageKey);
+            if (tile.CameraId == _controller.PrimaryCameraId)
+            {
+                _isPlaying = false;
+                _playbackTimer.Stop();
+                UpdatePlayPauseButtonText();
+            }
         }
+    }
+
+    private void HighlightSegmentInTree(ArchiveSegment segment)
+    {
+        var segDate = DateOnly.FromDateTime(segment.StartTime);
+        foreach (var dateNode in _treeNodes)
+        {
+            if (dateNode.Date != segDate)
+            {
+                continue;
+            }
+
+            dateNode.IsExpanded = true;
+            var segNode = dateNode.FindSegmentNode(segment);
+            if (segNode is not null)
+            {
+                segNode.IsSelected = true;
+            }
+
+            break;
+        }
+    }
+
+    private CameraTileControl? GetPrimaryTile()
+    {
+        return _tiles.FirstOrDefault(t =>
+            t.Visibility == Visibility.Visible &&
+            t.CameraId == _controller.PrimaryCameraId &&
+            t.CurrentSegment is not null)
+            ?? _tiles.FirstOrDefault(t => t.Visibility == Visibility.Visible && t.CurrentSegment is not null);
     }
 
     private void PlaybackTimer_Tick(object? sender, EventArgs e)
     {
-        var primaryTile = _tiles.FirstOrDefault(t => t.Visibility == Visibility.Visible && t.CurrentSegment is not null);
+        if (_isDraggingSlider)
+        {
+            return;
+        }
+
+        var primaryTile = GetPrimaryTile();
         if (primaryTile?.CurrentSegment is null)
         {
             return;
         }
 
-        var currentTime = primaryTile.CurrentSegment.StartTime + primaryTile.CurrentMediaPosition;
-        UpdateTimelineSlider(currentTime.TimeOfDay);
+        var pos = primaryTile.CurrentMediaPosition;
+        var dur = primaryTile.CurrentMediaDuration;
+        var currentTime = primaryTile.CurrentSegment.StartTime + pos;
+        UpdatePlaybackIndicators(currentTime, pos, dur);
     }
 
     private void PlayPauseButton_Click(object sender, RoutedEventArgs e)
     {
+        var primaryTile = GetPrimaryTile();
+        if (!_isPlaying && primaryTile is null)
+        {
+            if (RecordingsTreeView.SelectedItem is SegmentTreeNode selectedSeg && !selectedSeg.IsPlaceholder)
+            {
+                PlayFromSegment(selectedSeg.Segment, selectedSeg.Date);
+                return;
+            }
+
+            if (_controller.SelectedDate.HasValue)
+            {
+                var firstSeg = _controller.GetSegmentsForPrimaryCameraOnDate(_controller.SelectedDate.Value).FirstOrDefault();
+                if (firstSeg is not null)
+                {
+                    PlayFromSegment(firstSeg, _controller.SelectedDate.Value);
+                    return;
+                }
+            }
+
+            return;
+        }
+
         _isPlaying = !_isPlaying;
         UpdatePlayPauseButtonText();
 
@@ -345,6 +590,11 @@ public partial class MainWindow : Window
         }
     }
 
+    private void StopButton_Click(object sender, RoutedEventArgs e)
+    {
+        ClearAllTiles();
+    }
+
     private void Layout1_Click(object sender, RoutedEventArgs e) => SwitchLayout(GridLayoutMode.Single);
     private void Layout4_Click(object sender, RoutedEventArgs e) => SwitchLayout(GridLayoutMode.Quad);
     private void Layout8_Click(object sender, RoutedEventArgs e) => SwitchLayout(GridLayoutMode.Octa);
@@ -354,35 +604,38 @@ public partial class MainWindow : Window
         _controller.SetLayoutMode(mode);
         ApplyLayoutGrid();
 
-        if (_controller.SelectedDate.HasValue)
+        if (_lastObservedTimeOfDay.HasValue && _isPlaying)
         {
-            var targetTime = _controller.SelectedDate.Value.ToDateTime(TimeOnly.MinValue)
-                .AddSeconds(TimelineSlider.Value);
-            SeekToTime(targetTime);
+            SeekToTime(_lastObservedTimeOfDay.Value);
         }
     }
 
-    private void SpeedComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void SpeedButton_Click(object sender, RoutedEventArgs e)
     {
-        if (SpeedComboBox.SelectedItem is ComboBoxItem item &&
-            double.TryParse(item.Tag?.ToString(), out var speed))
+        if (sender is Button btn &&
+            double.TryParse(btn.Content?.ToString()?.TrimEnd('x'), out var speed))
         {
-            _controller.SetSpeedRatio(speed);
-            foreach (var tile in _tiles)
-            {
-                tile.SetSpeedRatio(speed);
-            }
+            ApplySpeedRatio(speed);
         }
     }
 
-    private void DatesListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ApplySpeedRatio(double speed)
     {
-        if (DatesListBox.SelectedItem is string dateText && DateOnly.TryParse(dateText, out var date))
+        _controller.SetSpeedRatio(speed);
+        foreach (var tile in _tiles)
         {
-            _controller.SelectDate(date);
-            RedrawDailyTimeline();
-            SeekToDayStart();
+            tile.SetSpeedRatio(speed);
         }
+
+        UpdateSpeedButtons();
+    }
+
+    private void UpdateSpeedButtons()
+    {
+        Speed1Button.Tag = Math.Abs(_controller.SpeedRatio - 1.0) < 0.01 ? "Active" : null;
+        Speed2Button.Tag = Math.Abs(_controller.SpeedRatio - 2.0) < 0.01 ? "Active" : null;
+        Speed4Button.Tag = Math.Abs(_controller.SpeedRatio - 4.0) < 0.01 ? "Active" : null;
+        Speed8Button.Tag = Math.Abs(_controller.SpeedRatio - 8.0) < 0.01 ? "Active" : null;
     }
 
     private void CamerasListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -395,9 +648,53 @@ public partial class MainWindow : Window
         if (CamerasListBox.SelectedIndex >= 0 && CamerasListBox.SelectedIndex < _controller.AvailableCameras.Count)
         {
             _controller.SelectPrimaryCamera(_controller.AvailableCameras[CamerasListBox.SelectedIndex]);
-            RedrawDailyTimeline();
-            SeekToDayStart();
+            ClearAllTiles();
+            PopulateRecordingsTreeForPrimaryCamera();
         }
+    }
+
+    private void RecordingsTreeView_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+    {
+        if (e.NewValue is DateTreeNode dateNode)
+        {
+            _controller.SelectDate(dateNode.Date);
+            RedrawDailyTimeline();
+        }
+        else if (e.NewValue is SegmentTreeNode segNode && !segNode.IsPlaceholder)
+        {
+            _controller.SelectDate(segNode.Date);
+            RedrawDailyTimeline();
+        }
+    }
+
+    private void RecordingsTreeView_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is not DependencyObject source)
+        {
+            return;
+        }
+
+        var item = FindVisualParent<TreeViewItem>(source);
+        if (item?.DataContext is SegmentTreeNode segNode && !segNode.IsPlaceholder)
+        {
+            PlayFromSegment(segNode.Segment, segNode.Date);
+            e.Handled = true;
+        }
+    }
+
+    private static T? FindVisualParent<T>(DependencyObject current) where T : DependencyObject
+    {
+        while (current is not null)
+        {
+            if (current is T match)
+            {
+                return match;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return null;
     }
 
     private void LanguageComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -413,10 +710,16 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ThemeToggleButton_Click(object sender, RoutedEventArgs e)
+    {
+        ThemeManager.Instance.ToggleTheme();
+    }
+
     private void RefreshLocalizedUi()
     {
         UpdateArchiveStatusText();
         UpdatePlayPauseButtonText();
+        UpdateThemeButtonText();
         RefreshCameraList(selectFirst: false);
     }
 
@@ -442,26 +745,73 @@ public partial class MainWindow : Window
         PlayPauseButton.Content = Loc.Instance[_isPlaying ? "Pause" : "Play"];
     }
 
-    private void TimelineSegmentsCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => RedrawDailyTimeline();
-
-    private void TimelineSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void UpdateThemeButtonText()
     {
-        if (!_isUpdatingSlider)
-        {
-            CurrentTimeText.Text = TimeSpan.FromSeconds(e.NewValue).ToString(@"hh\:mm\:ss");
-        }
+        ThemeToggleButton.Content = Loc.Instance[ThemeManager.Instance.IsDark ? "ThemeNight" : "ThemeDay"];
     }
 
-    private void TimelineSlider_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    private void TimelineSegmentsCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => RedrawDailyTimeline();
+
+    private void TimelineSegmentsCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (_controller.SelectedDate is null)
+        if (_controller.SelectedDate is null || TimelineSegmentsCanvas.ActualWidth <= 0)
         {
             return;
         }
 
-        var target = _controller.SelectedDate.Value.ToDateTime(TimeOnly.MinValue)
-            .AddSeconds(TimelineSlider.Value);
+        var clickX = Math.Clamp(e.GetPosition(TimelineSegmentsCanvas).X, 0, TimelineSegmentsCanvas.ActualWidth);
+        var seconds = (clickX / TimelineSegmentsCanvas.ActualWidth) * 86399.0;
+        var target = _controller.SelectedDate.Value.ToDateTime(TimeOnly.MinValue).AddSeconds(seconds);
         SeekToTime(target);
+    }
+
+    private void PlaybackSlider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _isDraggingSlider = true;
+    }
+
+    private void PlaybackSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isUpdatingSlider)
+        {
+            return;
+        }
+
+        var primaryTile = GetPrimaryTile();
+        if (primaryTile?.CurrentSegment is null)
+        {
+            return;
+        }
+
+        var pos = TimeSpan.FromSeconds(e.NewValue);
+        var dur = primaryTile.CurrentMediaDuration;
+        var wall = primaryTile.CurrentSegment.StartTime + pos;
+        CurrentTimeText.Text = wall.TimeOfDay.ToString(@"hh\:mm\:ss");
+        ClipProgressText.Text = $"{FormatClipSpan(pos)} / {FormatClipSpan(dur)}";
+        UpdateDayPlayhead(wall.TimeOfDay);
+    }
+
+    private void PlaybackSlider_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        _isDraggingSlider = false;
+
+        var primaryTile = GetPrimaryTile();
+        if (primaryTile?.CurrentSegment is null)
+        {
+            return;
+        }
+
+        var pos = TimeSpan.FromSeconds(PlaybackSlider.Value);
+        primaryTile.SeekWithinCurrent(pos);
+
+        var targetWallTime = primaryTile.CurrentSegment.StartTime + pos;
+        foreach (var tile in _tiles)
+        {
+            if (tile != primaryTile && tile.Visibility == Visibility.Visible && tile.CurrentSegment is not null)
+            {
+                tile.SeekWithinCurrent(targetWallTime - tile.CurrentSegment.StartTime);
+            }
+        }
     }
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -475,13 +825,14 @@ public partial class MainWindow : Window
 
             case Key.Left:
             case Key.Right:
-                if (_controller.SelectedDate.HasValue)
+                if (_controller.SelectedDate.HasValue && _lastObservedTimeOfDay.HasValue)
                 {
                     var stepSeconds = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 60 : 10;
                     var delta = e.Key == Key.Left ? -stepSeconds : stepSeconds;
-                    var newSeconds = Math.Clamp(TimelineSlider.Value + delta, 0, 86399);
-                    var target = _controller.SelectedDate.Value.ToDateTime(TimeOnly.MinValue).AddSeconds(newSeconds);
-                    SeekToTime(target);
+                    var dayStart = _controller.SelectedDate.Value.ToDateTime(TimeOnly.MinValue);
+                    var currentSec = (_lastObservedTimeOfDay.Value - dayStart).TotalSeconds;
+                    var newSec = Math.Clamp(currentSec + delta, 0, 86399);
+                    SeekToTime(dayStart.AddSeconds(newSec));
                 }
                 e.Handled = true;
                 break;
@@ -505,20 +856,28 @@ public partial class MainWindow : Window
                 break;
 
             case Key.Up:
-                if (SpeedComboBox.SelectedIndex < SpeedComboBox.Items.Count - 1)
+            {
+                var speeds = ArchiveSessionController.SupportedSpeeds;
+                var idx = Array.IndexOf(speeds, _controller.SpeedRatio);
+                if (idx >= 0 && idx < speeds.Length - 1)
                 {
-                    SpeedComboBox.SelectedIndex++;
+                    ApplySpeedRatio(speeds[idx + 1]);
                 }
                 e.Handled = true;
                 break;
+            }
 
             case Key.Down:
-                if (SpeedComboBox.SelectedIndex > 0)
+            {
+                var speeds = ArchiveSessionController.SupportedSpeeds;
+                var idx = Array.IndexOf(speeds, _controller.SpeedRatio);
+                if (idx > 0)
                 {
-                    SpeedComboBox.SelectedIndex--;
+                    ApplySpeedRatio(speeds[idx - 1]);
                 }
                 e.Handled = true;
                 break;
+            }
         }
     }
 }

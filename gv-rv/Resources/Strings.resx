@@ -44,10 +44,10 @@
 ({0})</value>
   </data>
   <data name="EndOfArchive" xml:space="preserve">
-    <value>End of archive</value>
+    <value>End of day's recordings</value>
   </data>
   <data name="GridLabel" xml:space="preserve">
-    <value>Grid:</value>
+    <value>Grid</value>
   </data>
   <data name="IndexingArchive" xml:space="preserve">
     <value>Indexing archive...</value>
@@ -62,7 +62,7 @@
     <value>Corrupted or inaccessible AVI</value>
   </data>
   <data name="LanguageLabel" xml:space="preserve">
-    <value>Lang:</value>
+    <value>Lang</value>
   </data>
   <data name="NoRecording" xml:space="preserve">
     <value>No recording</value>
@@ -71,10 +71,13 @@
     <value>Open Archive...</value>
   </data>
   <data name="Pause" xml:space="preserve">
-    <value>Pause</value>
+    <value>⏸ Pause</value>
   </data>
   <data name="Play" xml:space="preserve">
-    <value>Play</value>
+    <value>▶ Play</value>
+  </data>
+  <data name="RecordingsHeader" xml:space="preserve">
+    <value>Recordings</value>
   </data>
   <data name="RecordingDates" xml:space="preserve">
     <value>Recording Dates</value>
@@ -83,7 +86,16 @@
     <value>Select GeoVision archive root folder</value>
   </data>
   <data name="SpeedLabel" xml:space="preserve">
-    <value>Speed:</value>
+    <value>Speed</value>
+  </data>
+  <data name="Stop" xml:space="preserve">
+    <value>■ Stop</value>
+  </data>
+  <data name="ThemeDay" xml:space="preserve">
+    <value>☀ Day</value>
+  </data>
+  <data name="ThemeNight" xml:space="preserve">
+    <value>☾ Night</value>
   </data>
   <data name="UnhandledUiErrorFormat" xml:space="preserve">
     <value>Unexpected UI error: {0}</value>

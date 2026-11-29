@@ -44,10 +44,10 @@
 ({0})</value>
   </data>
   <data name="EndOfArchive" xml:space="preserve">
-    <value>Кінець архіву</value>
+    <value>Кінець записів за день</value>
   </data>
   <data name="GridLabel" xml:space="preserve">
-    <value>Сітка:</value>
+    <value>Сітка</value>
   </data>
   <data name="IndexingArchive" xml:space="preserve">
     <value>Індексація архіву...</value>
@@ -62,7 +62,7 @@
     <value>Пошкоджений або недоступний AVI</value>
   </data>
   <data name="LanguageLabel" xml:space="preserve">
-    <value>Мова:</value>
+    <value>Мова</value>
   </data>
   <data name="NoRecording" xml:space="preserve">
     <value>Немає запису</value>
@@ -71,10 +71,13 @@
     <value>Обрати архів...</value>
   </data>
   <data name="Pause" xml:space="preserve">
-    <value>Пауза</value>
+    <value>⏸ Пауза</value>
   </data>
   <data name="Play" xml:space="preserve">
-    <value>Пуск</value>
+    <value>▶ Пуск</value>
+  </data>
+  <data name="RecordingsHeader" xml:space="preserve">
+    <value>Записи</value>
   </data>
   <data name="RecordingDates" xml:space="preserve">
     <value>Дати запису</value>
@@ -83,7 +86,16 @@
     <value>Оберіть кореневу теку архіву GeoVision</value>
   </data>
   <data name="SpeedLabel" xml:space="preserve">
-    <value>Швидкість:</value>
+    <value>Швидкість</value>
+  </data>
+  <data name="Stop" xml:space="preserve">
+    <value>■ Стоп</value>
+  </data>
+  <data name="ThemeDay" xml:space="preserve">
+    <value>☀ День</value>
+  </data>
+  <data name="ThemeNight" xml:space="preserve">
+    <value>☾ Ніч</value>
   </data>
   <data name="UnhandledUiErrorFormat" xml:space="preserve">
     <value>Непередбачена помилка інтерфейсу: {0}</value>

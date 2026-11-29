@@ -252,6 +252,7 @@ if ([string]::IsNullOrWhiteSpace($resolvedCodecDir)) {
 }
 
 # 3. Compile Inno Setup installer package
+Get-ChildItem -Path $OutputDir -Filter 'gv-rv-setup-*.exe' -ErrorAction SilentlyContinue | Remove-Item -Force
 $installerBaseName = "gv-rv-setup-v$resolvedVersion-win-x86"
 $isccArgs = @(
     "/DAppVersion=$resolvedVersion",
