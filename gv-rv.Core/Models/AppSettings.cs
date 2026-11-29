@@ -6,4 +6,7 @@ namespace GvRv.Core.Models;
 public sealed record AppSettings(
     string Language = "en",
     bool IsDarkTheme = false,
-    string? ArchiveDirectory = null);
+    string? ArchiveDirectory = null,
+    double VideoBrightness = 0.0,
+    double VideoContrast = 1.0,
+    double VideoSmoothness = 0.0);

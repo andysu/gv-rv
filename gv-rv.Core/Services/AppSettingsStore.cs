@@ -54,7 +54,13 @@ public sealed class AppSettingsStore
                 ? null
                 : parsed.ArchiveDirectory.Trim();
 
-            return new AppSettings(lang, parsed.IsDarkTheme, dir);
+            return new AppSettings(
+                lang,
+                parsed.IsDarkTheme,
+                dir,
+                ClampFinite(parsed.VideoBrightness, -0.5, 0.5, 0.0),
+                ClampFinite(parsed.VideoContrast, 0.5, 2.0, 1.0),
+                ClampFinite(parsed.VideoSmoothness, 0.0, 1.0, 0.0));
         }
         catch (IOException)
         {
@@ -77,7 +83,10 @@ public sealed class AppSettingsStore
         var normalized = new AppSettings(
             NormalizeLanguage(settings.Language),
             settings.IsDarkTheme,
-            string.IsNullOrWhiteSpace(settings.ArchiveDirectory) ? null : settings.ArchiveDirectory.Trim());
+            string.IsNullOrWhiteSpace(settings.ArchiveDirectory) ? null : settings.ArchiveDirectory.Trim(),
+            ClampFinite(settings.VideoBrightness, -0.5, 0.5, 0.0),
+            ClampFinite(settings.VideoContrast, 0.5, 2.0, 1.0),
+            ClampFinite(settings.VideoSmoothness, 0.0, 1.0, 0.0));
 
         try
         {
@@ -103,4 +112,7 @@ public sealed class AppSettingsStore
 
     public static string NormalizeLanguage(string? languageCode) =>
         string.Equals(languageCode?.Trim(), "uk", StringComparison.OrdinalIgnoreCase) ? "uk" : "en";
+
+    private static double ClampFinite(double value, double min, double max, double fallback) =>
+        double.IsFinite(value) ? Math.Clamp(value, min, max) : fallback;
 }

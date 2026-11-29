@@ -7,7 +7,7 @@ namespace GvRv.Core.Services;
 /// </summary>
 public sealed class ArchiveSessionController
 {
-    public static readonly double[] SupportedSpeeds = { 1.0, 2.0, 4.0, 8.0 };
+    public static readonly double[] SupportedSpeeds = { 0.5, 1.0, 2.0, 4.0, 8.0 };
 
     private TimelineService? _timeline;
 

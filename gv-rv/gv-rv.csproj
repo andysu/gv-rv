@@ -21,4 +21,8 @@
     <ProjectReference Include="..\gv-rv.Core\gv-rv.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Shaders\VideoAdjust.ps" />
+  </ItemGroup>
+
 </Project>

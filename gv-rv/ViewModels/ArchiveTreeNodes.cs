@@ -13,7 +13,8 @@ public sealed class SegmentTreeNode : INotifyPropertyChanged
 {
     public static readonly SegmentTreeNode Placeholder = new();
 
-    private readonly string _baseToolTipText;
+    private readonly string _fileNameOnly;
+    private TimeSpan? _actualDuration;
     private bool _isSelected;
     private bool _isDamaged;
 
@@ -21,8 +22,7 @@ public sealed class SegmentTreeNode : INotifyPropertyChanged
     {
         Segment = null!;
         Date = default;
-        DisplayText = string.Empty;
-        _baseToolTipText = string.Empty;
+        _fileNameOnly = string.Empty;
     }
 
     public SegmentTreeNode(DateOnly date, ArchiveSegment segment)
@@ -30,12 +30,7 @@ public sealed class SegmentTreeNode : INotifyPropertyChanged
         Date = date;
         Segment = segment;
         _isDamaged = segment.IsDamaged;
-        var dur = segment.Duration;
-        var durText = dur.TotalHours >= 1
-            ? dur.ToString(@"hh\:mm\:ss")
-            : dur.ToString(@"mm\:ss");
-        DisplayText = $"{segment.StartTime:HH:mm:ss}  ({durText})";
-        _baseToolTipText = $"{Path.GetFileName(segment.FilePath)} | {segment.StartTime:yyyy-MM-dd HH:mm:ss} | {durText}";
+        _fileNameOnly = Path.GetFileName(segment.FilePath);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -44,7 +39,35 @@ public sealed class SegmentTreeNode : INotifyPropertyChanged
 
     public DateOnly Date { get; }
 
-    public string DisplayText { get; }
+    public TimeSpan? ActualDuration
+    {
+        get => _actualDuration;
+        set
+        {
+            if (_actualDuration == value)
+            {
+                return;
+            }
+
+            _actualDuration = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ActualDuration)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DisplayText)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ToolTipText)));
+        }
+    }
+
+    public string DisplayText
+    {
+        get
+        {
+            if (Segment is null)
+            {
+                return string.Empty;
+            }
+
+            return $"{Segment.StartTime:HH:mm:ss}  ({FormatDurationText(_actualDuration)})";
+        }
+    }
 
     public bool IsDamaged
     {
@@ -62,9 +85,34 @@ public sealed class SegmentTreeNode : INotifyPropertyChanged
         }
     }
 
-    public string ToolTipText => IsDamaged
-        ? $"{_baseToolTipText} | ! {Loc.Instance["InvalidAvi"]}"
-        : _baseToolTipText;
+    public string ToolTipText
+    {
+        get
+        {
+            if (Segment is null)
+            {
+                return string.Empty;
+            }
+
+            var baseText = $"{_fileNameOnly} | {Segment.StartTime:yyyy-MM-dd HH:mm:ss} | {FormatDurationText(_actualDuration)}";
+            return IsDamaged
+                ? $"{baseText} | ! {Loc.Instance["InvalidAvi"]}"
+                : baseText;
+        }
+    }
+
+    private static string FormatDurationText(TimeSpan? duration)
+    {
+        if (!duration.HasValue || duration.Value <= TimeSpan.Zero)
+        {
+            return "?";
+        }
+
+        var rounded = TimeSpan.FromSeconds(Math.Max(1, Math.Round(duration.Value.TotalSeconds)));
+        return rounded.TotalHours >= 1
+            ? rounded.ToString(@"hh\:mm\:ss")
+            : rounded.ToString(@"mm\:ss");
+    }
 
     public bool IsPlaceholder => Segment is null;
 
