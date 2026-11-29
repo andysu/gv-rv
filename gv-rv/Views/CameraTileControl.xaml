@@ -2,43 +2,41 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:GvRv.Localization"
-             Background="#121417">
-    <Border BorderBrush="#2D333B" BorderThickness="1">
-        <Grid>
-            <MediaElement x:Name="Player"
-                          LoadedBehavior="Manual"
-                          UnloadedBehavior="Manual"
-                          ScrubbingEnabled="True"
-                          Stretch="Uniform"
-                          MediaOpened="Player_MediaOpened"
-                          MediaEnded="Player_MediaEnded"
-                          MediaFailed="Player_MediaFailed" />
+             Background="{DynamicResource TileBgBrush}">
+    <Grid>
+        <MediaElement x:Name="Player"
+                      LoadedBehavior="Manual"
+                      UnloadedBehavior="Manual"
+                      ScrubbingEnabled="True"
+                      Stretch="Uniform"
+                      MediaOpened="Player_MediaOpened"
+                      MediaEnded="Player_MediaEnded"
+                      MediaFailed="Player_MediaFailed" />
 
-            <MediaElement x:Name="PreloadPlayer"
-                          LoadedBehavior="Manual"
-                          UnloadedBehavior="Manual"
-                          Visibility="Collapsed"
-                          IsMuted="True" />
+        <MediaElement x:Name="PreloadPlayer"
+                      LoadedBehavior="Manual"
+                      UnloadedBehavior="Manual"
+                      Visibility="Collapsed"
+                      IsMuted="True" />
 
-            <Border Background="#99000000"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Top"
-                    Padding="6,3"
-                    Margin="4">
-                <TextBlock x:Name="HeaderText"
-                           Foreground="#E6EDF3"
-                           FontSize="12"
-                           FontWeight="SemiBold"
-                           Text="{Binding [CameraHeaderPlaceholder], Source={x:Static loc:Loc.Instance}}" />
-            </Border>
+        <Border Background="{DynamicResource TileHeaderBgBrush}"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Top"
+                Padding="8,4"
+                Margin="6">
+            <TextBlock x:Name="HeaderText"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       FontSize="12"
+                       FontWeight="SemiBold"
+                       Text="{Binding [CameraHeaderPlaceholder], Source={x:Static loc:Loc.Instance}}" />
+        </Border>
 
-            <TextBlock x:Name="StatusText"
-                       Foreground="#8B949E"
-                       FontSize="13"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Center"
-                       TextAlignment="Center"
-                       Visibility="Collapsed" />
-        </Grid>
-    </Border>
+        <TextBlock x:Name="StatusText"
+                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   FontSize="13"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   TextAlignment="Center"
+                   Visibility="Collapsed" />
+    </Grid>
 </UserControl>

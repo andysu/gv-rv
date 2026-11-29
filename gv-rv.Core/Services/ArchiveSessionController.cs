@@ -102,6 +102,20 @@ public sealed class ArchiveSessionController
         return result;
     }
 
+    public IReadOnlyList<DateOnly> GetAvailableDatesForPrimaryCamera()
+    {
+        return _timeline is null
+            ? Array.Empty<DateOnly>()
+            : _timeline.GetAvailableDates(PrimaryCameraId);
+    }
+
+    public IReadOnlyList<ArchiveSegment> GetSegmentsForPrimaryCameraOnDate(DateOnly date)
+    {
+        return _timeline is null
+            ? Array.Empty<ArchiveSegment>()
+            : _timeline.GetSegmentsForDay(PrimaryCameraId, date);
+    }
+
     public IReadOnlyList<ArchiveSegment> GetPrimaryDaySegments()
     {
         if (_timeline is null || SelectedDate is null)
@@ -127,5 +141,17 @@ public sealed class ArchiveSessionController
     public ArchiveSegment? GetNextSegment(ArchiveSegment currentSegment)
     {
         return _timeline?.GetNextSegment(currentSegment);
+    }
+
+    public ArchiveSegment? GetNextSegmentInDay(ArchiveSegment currentSegment, DateOnly date)
+    {
+        var next = _timeline?.GetNextSegment(currentSegment);
+        if (next is null)
+        {
+            return null;
+        }
+
+        var dayEnd = date.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        return next.StartTime < dayEnd ? next : null;
     }
 }

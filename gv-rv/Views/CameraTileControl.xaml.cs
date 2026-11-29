@@ -29,6 +29,11 @@ public partial class CameraTileControl : UserControl
 
     public TimeSpan CurrentMediaPosition => Player.Position;
 
+    public TimeSpan CurrentMediaDuration =>
+        Player.NaturalDuration.HasTimeSpan
+            ? Player.NaturalDuration.TimeSpan
+            : (CurrentSegment?.Duration ?? TimeSpan.Zero);
+
     public event EventHandler<ArchiveSegment>? SegmentEnded;
 
     public event EventHandler<ArchiveSegment>? SegmentFailed;
@@ -135,6 +140,20 @@ public partial class CameraTileControl : UserControl
         {
             Player.SpeedRatio = speedRatio;
         }
+    }
+
+    public void SeekWithinCurrent(TimeSpan position)
+    {
+        if (CurrentSegment is null)
+        {
+            return;
+        }
+
+        var max = CurrentMediaDuration;
+        var clamped = position < TimeSpan.Zero
+            ? TimeSpan.Zero
+            : (max > TimeSpan.Zero && position > max ? max : position);
+        Player.Position = clamped;
     }
 
     private void Player_MediaOpened(object sender, RoutedEventArgs e)
