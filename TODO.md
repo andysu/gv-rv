@@ -41,6 +41,9 @@
   - Погоджено: 2026-12-05; уточнення 2026-12-05: помітний маркер руху в списку фрагментів, аналіз лише у відкритій камері й відкритому періоді таймлайну, затінення списку під час пошуку.
   - План: (1) перевірити структуру 1 зразкового `.avi` з архіву на службові чанки/події; (2) прототип VFW-декодера (`msvfw32.dll`) у `gv-rv.Core` для витягування зменшених кадрів за інтервалом; (3) детектор міжкадрової різниці (з порогом, маскою OSD і фільтром нічного шуму) + дисковий кеш; (4) відображення інтервалів руху на таймлайні та навігація «Наступний рух» у UI + тести.
   - Перевірка: створено `MotionAnalysisModels.cs`, `MotionDetector.cs`, `AviMotionAnalyzer.cs`, `MotionDetectorTests.cs`, `AviMotionAnalyzerTests.cs`, додано методи `DailyTimelineHelper` і тести в `DailyTimelineHelperTests.cs`, інтегровано UI (`MainWindow.xaml(.cs)`, `ArchiveTreeNodes.cs`, `Strings(.uk).resx`) з бейджем у списку, обмеженням відкритим вікном таймлайну й затіненням списку; пройдено `55/55` тестів і зібрано `gv-rv-setup-v1.0.15-win-x86.exe` (`Directory.Build.props` → `1.0.15`).
+- [ ] 20. **Іконка застосунку й інсталятора (`gv-rv.ico`)** — додати іконку в стилі GeoVision RemoteView / ViewLog на фоні українського прапора.
+  - Погоджено: 2026-12-05
+  - План: (1) згенерувати іконку (камера/монітор GeoVision на фоні українського прапора) та зібрати багаторозмірний `gv-rv/Resources/gv-rv.ico` (`256, 48, 32, 16`); (2) підключити `ApplicationIcon` і `Resource` у `gv-rv.csproj`, `Icon` у `MainWindow.xaml` та `UpdateDialog.xaml`, `SetupIconFile` у `installer/gv-rv.iss`; (3) додати тест валідності `gv-rv.ico`, перевірити `dotnet build`/`dotnet test` і зібрати новий setup через `build.ps1`.
 
 ---
 
