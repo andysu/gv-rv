@@ -142,4 +142,52 @@
   <data name="TimelineResetZoomToolTip" xml:space="preserve">
     <value>Reset timeline zoom to full day (or double-click timeline)</value>
   </data>
+  <data name="CheckUpdates" xml:space="preserve">
+    <value>Updates</value>
+  </data>
+  <data name="CheckUpdatesAvailableFormat" xml:space="preserve">
+    <value>Update v{0}</value>
+  </data>
+  <data name="CheckUpdatesToolTip" xml:space="preserve">
+    <value>Check for application updates on GitHub Releases</value>
+  </data>
+  <data name="UpdateAvailableTitle" xml:space="preserve">
+    <value>Application Update</value>
+  </data>
+  <data name="UpdateAvailableHeaderFormat" xml:space="preserve">
+    <value>New version {0} is available (installed: {1})</value>
+  </data>
+  <data name="UpdateUpToDateTitle" xml:space="preserve">
+    <value>Updates</value>
+  </data>
+  <data name="UpdateUpToDateMessageFormat" xml:space="preserve">
+    <value>You are using the latest version ({0}).</value>
+  </data>
+  <data name="UpdateCheckFailedFormat" xml:space="preserve">
+    <value>Failed to check for updates: {0}</value>
+  </data>
+  <data name="UpdateDownloadAndInstall" xml:space="preserve">
+    <value>Download &amp; Install</value>
+  </data>
+  <data name="UpdateOpenReleasesPage" xml:space="preserve">
+    <value>Open Releases Page</value>
+  </data>
+  <data name="UpdateLater" xml:space="preserve">
+    <value>Later</value>
+  </data>
+  <data name="UpdateCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="UpdateDownloadingFormat" xml:space="preserve">
+    <value>Downloading installer... {0:0}%</value>
+  </data>
+  <data name="UpdateDownloadFailedFormat" xml:space="preserve">
+    <value>Failed to download installer: {0}</value>
+  </data>
+  <data name="UpdateNoInstallerAsset" xml:space="preserve">
+    <value>Windows x86 installer was not found in this release. You can download it manually from the Releases page.</value>
+  </data>
+  <data name="UpdateAutoCheckLabel" xml:space="preserve">
+    <value>Check for updates on startup</value>
+  </data>
 </root>

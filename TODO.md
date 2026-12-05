@@ -17,9 +17,10 @@
 ---
 
 ## Першочергові завдання
-- [ ] 14. **Оновлення програми з GitHub Releases (`andysu/gv-rv`)** — перевірка нової версії через GitHub Releases API, завантаження інсталятора `gv-rv-setup-v*-win-x86.exe` у `%TEMP%` та запуск оновлення з інтерфейсу.
+- [x] 14. **Оновлення програми з GitHub Releases (`andysu/gv-rv`)** — перевірка нової версії через GitHub Releases API, завантаження інсталятора `gv-rv-setup-v*-win-x86.exe` у `%TEMP%` та запуск оновлення з інтерфейсу.
   - Погоджено: 2026-12-05; уточнення 2026-12-05: виконувати першим перед скіном.
   - План: (1) моделі (`GitHubReleaseInfo`, `UpdateCheckResult`) та `GitHubUpdateService` у `gv-rv.Core` + юніт-тести в `gv-rv.Tests`; (2) інтеграція в `AppSettings` (автоперевірка при старті) та UI (кнопка перевірки оновлень, діалог із Release Notes, прогрес завантаження, запуск інсталятора).
+  - Перевірка: створено `GitHubReleaseInfo.cs`, `GitHubUpdateService.cs`, `GitHubUpdateServiceTests.cs` (5 тестів), `UpdateDialog.xaml(.cs)`, інтегровано в `MainWindow` і `AppSettings`; XML `.xaml`/`.resx` та паритет ключів EN/UK валідні (`OK`); `dotnet test`/`dotnet build` потребують Windows `.NET 8 SDK`.
 - [ ] 15. **Класичний скін інтерфейсу «GeoVision ViewLog» (`ClassicViewLog`)** — третя перемикана тема інтерфейсу, максимально наближена до класичного ViewLog (сріблястий корпус, круглі металеві кнопки, синій LCD-дисплей, права панель дерева/подій та вертикальний тулбар).
   - Погоджено: 2026-12-05; уточнення 2026-12-05: реалізувати як третю тему поруч із `Metro Light` / `Metro Dark`, без додавання кнопки збереження скріншота (`BMP/PNG`), виконувати після пункту 14.
   - План: (1) `AppThemeMode` (`Light`, `Dark`, `ClassicViewLog`) у `AppSettings` (зі зворотною сумісністю `IsDarkTheme`) та `ThemeManager` + тести; (2) `ClassicViewLogTheme.xaml` (металеві градієнти, круглі кнопки, синій LCD-дисплей, жовто-чорний OSD у `CameraTileControl`); (3) адаптація макета `MainWindow` під режим `ClassicViewLog` із збереженням наявного функціоналу.

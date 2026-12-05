@@ -1,0 +1,151 @@
+using System.Net;
+using System.Text;
+using GvRv.Core.Models;
+using GvRv.Core.Services;
+using Xunit;
+
+namespace GvRv.Tests;
+
+public sealed class GitHubUpdateServiceTests : IDisposable
+{
+    private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"gv-rv-update-{Guid.NewGuid():N}");
+
+    public GitHubUpdateServiceTests()
+    {
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    [Fact]
+    public void TryParseVersion_HandlesPrefixSuffixAndNormalization()
+    {
+        Assert.Equal(new Version(1, 0, 11, 0), GitHubUpdateService.TryParseVersion("v1.0.11"));
+        Assert.Equal(new Version(1, 2, 3, 0), GitHubUpdateService.TryParseVersion("V1.2.3-rc1+abc"));
+        Assert.Equal(new Version(2, 0, 0, 0), GitHubUpdateService.TryParseVersion("2.0"));
+        Assert.Null(GitHubUpdateService.TryParseVersion("release-latest"));
+        Assert.Null(GitHubUpdateService.TryParseVersion(null));
+    }
+
+    [Fact]
+    public void ParseLatestReleaseJson_ExtractsVersionNotesAndWindowsInstallerAsset()
+    {
+        const string json = """
+        {
+          "tag_name": "v1.0.11",
+          "html_url": "https://github.com/andysu/gv-rv/releases/tag/v1.0.11",
+          "body": "## Changes\n- Added GitHub updater",
+          "assets": [
+            {
+              "name": "gv-rv-v1.0.11-symbols.zip",
+              "browser_download_url": "https://example.invalid/symbols.zip",
+              "size": 100
+            },
+            {
+              "name": "gv-rv-setup-v1.0.11-win-x86.exe",
+              "browser_download_url": "https://example.invalid/gv-rv-setup-v1.0.11-win-x86.exe",
+              "size": 12345678
+            }
+          ]
+        }
+        """;
+
+        var parsed = GitHubUpdateService.ParseLatestReleaseJson(json);
+
+        Assert.NotNull(parsed);
+        Assert.Equal("v1.0.11", parsed.TagName);
+        Assert.Equal(new Version(1, 0, 11, 0), parsed.Version);
+        Assert.Equal("https://github.com/andysu/gv-rv/releases/tag/v1.0.11", parsed.HtmlUrl);
+        Assert.Contains("Added GitHub updater", parsed.ReleaseNotes);
+        Assert.NotNull(parsed.InstallerAsset);
+        Assert.Equal("gv-rv-setup-v1.0.11-win-x86.exe", parsed.InstallerAsset.Name);
+        Assert.Equal(12345678, parsed.InstallerAsset.SizeBytes);
+    }
+
+    [Fact]
+    public async Task CheckForUpdatesAsync_DetectsNewerVersionAndSameVersion()
+    {
+        const string json = """
+        {
+          "tag_name": "v1.0.11",
+          "html_url": "https://github.com/andysu/gv-rv/releases/tag/v1.0.11",
+          "body": "Release notes",
+          "assets": []
+        }
+        """;
+
+        using var client = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        }));
+        using var service = new GitHubUpdateService(client);
+
+        var newer = await service.CheckForUpdatesAsync(new Version(1, 0, 10, 0));
+        Assert.True(newer.IsUpdateAvailable);
+        Assert.Null(newer.ErrorMessage);
+        Assert.Equal(new Version(1, 0, 11, 0), newer.LatestRelease?.Version);
+
+        var same = await service.CheckForUpdatesAsync(new Version(1, 0, 11, 0));
+        Assert.False(same.IsUpdateAvailable);
+        Assert.Null(same.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task CheckForUpdatesAsync_ReturnsErrorOnHttpFailure()
+    {
+        using var client = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.Forbidden)
+        {
+            ReasonPhrase = "rate limit exceeded"
+        }));
+        using var service = new GitHubUpdateService(client);
+
+        var result = await service.CheckForUpdatesAsync(new Version(1, 0, 10, 0));
+
+        Assert.False(result.IsUpdateAvailable);
+        Assert.Null(result.LatestRelease);
+        Assert.Contains("403", result.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task DownloadInstallerAsync_SavesFileAndReportsProgress()
+    {
+        var payload = Encoding.ASCII.GetBytes("MZ-TEST-INSTALLER-PAYLOAD");
+        using var client = new HttpClient(new StubHttpHandler(_ =>
+        {
+            var msg = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(payload)
+            };
+            msg.Content.Headers.ContentLength = payload.Length;
+            return msg;
+        }));
+        using var service = new GitHubUpdateService(client);
+
+        var asset = new GitHubReleaseAsset(
+            "gv-rv-setup-v1.0.11-win-x86.exe",
+            "https://example.invalid/gv-rv-setup-v1.0.11-win-x86.exe",
+            payload.Length);
+
+        var reported = new List<double>();
+        var progress = new Progress<double>(p => reported.Add(p));
+
+        var path = await service.DownloadInstallerAsync(asset, _tempDir, progress);
+
+        Assert.True(File.Exists(path));
+        Assert.False(File.Exists(path + ".part"));
+        Assert.Equal(payload, await File.ReadAllBytesAsync(path));
+        Assert.Contains(reported, p => p >= 0.99);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempDir))
+        {
+            Directory.Delete(_tempDir, recursive: true);
+        }
+    }
+
+    private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(responder(request));
+    }
+}

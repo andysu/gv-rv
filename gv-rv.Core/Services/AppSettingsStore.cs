@@ -60,7 +60,8 @@ public sealed class AppSettingsStore
                 dir,
                 ClampFinite(parsed.VideoBrightness, -0.5, 0.5, 0.0),
                 ClampFinite(parsed.VideoContrast, 0.5, 2.0, 1.0),
-                ClampFinite(parsed.VideoSmoothness, 0.0, 1.0, 0.0));
+                ClampFinite(parsed.VideoSmoothness, 0.0, 1.0, 0.0),
+                parsed.AutoCheckUpdates);
         }
         catch (IOException)
         {
@@ -86,7 +87,8 @@ public sealed class AppSettingsStore
             string.IsNullOrWhiteSpace(settings.ArchiveDirectory) ? null : settings.ArchiveDirectory.Trim(),
             ClampFinite(settings.VideoBrightness, -0.5, 0.5, 0.0),
             ClampFinite(settings.VideoContrast, 0.5, 2.0, 1.0),
-            ClampFinite(settings.VideoSmoothness, 0.0, 1.0, 0.0));
+            ClampFinite(settings.VideoSmoothness, 0.0, 1.0, 0.0),
+            settings.AutoCheckUpdates);
 
         try
         {
