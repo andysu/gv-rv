@@ -19,6 +19,7 @@ public sealed class SegmentTreeNode : INotifyPropertyChanged
     private bool _isDamaged;
     private bool _hasMotion;
     private bool _isInspected;
+    private bool _isMotionPending;
 
     private SegmentTreeNode()
     {
@@ -75,9 +76,26 @@ public sealed class SegmentTreeNode : INotifyPropertyChanged
         }
     }
 
+    public bool IsMotionPending
+    {
+        get => _isMotionPending;
+        set
+        {
+            if (_isMotionPending == value)
+            {
+                return;
+            }
+
+            _isMotionPending = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsMotionPending)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanSelect)));
+        }
+    }
+
     public bool CanSelect =>
         !IsPlaceholder &&
         IsInspected &&
+        !_isMotionPending &&
         ActualDuration.HasValue &&
         ActualDuration.Value > TimeSpan.Zero;
 

@@ -238,4 +238,16 @@
   <data name="MotionDetectedSuffix" xml:space="preserve">
     <value>Motion</value>
   </data>
+  <data name="MotionSelectCameraAndDate" xml:space="preserve">
+    <value>Please select a camera and a date before searching for motion.</value>
+  </data>
+  <data name="MotionConfirmTitle" xml:space="preserve">
+    <value>Motion Search</value>
+  </data>
+  <data name="MotionConfirmFormat" xml:space="preserve">
+    <value>Search for motion on Camera {0:D2} for {1:yyyy-MM-dd} ({2} segments)?</value>
+  </data>
+  <data name="MotionCompletedFormat" xml:space="preserve">
+    <value>Motion search completed. Segments with motion: {0} of {1}.</value>
+  </data>
 </root>
