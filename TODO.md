@@ -49,9 +49,10 @@
   - Погоджено: 2026-12-05
   - План: (1) додати `IsInspected` і `CanSelect` у `SegmentTreeNode` (для `DateTreeNode` вибір завжди дозволений); (2) у `MainWindow.xaml(.cs)` показувати неготові фрагменти сірим, блокувати їх вибір у `TreeView` (`Focusable`/`IsHitTestVisible` та перевірка в `SelectedItemChanged`/`MouseDoubleClick`), а в `InspectNodesInBackgroundAsync` оновлювати UI порціями в міру перевірки файлів; (3) додати юніт-тест, перевірити `dotnet build`/`dotnet test` і зібрати новий setup через `build.ps1`.
   - Перевірка: додано `IsInspected`/`CanSelect`/`ApplyInspectionResult` у `ArchiveTreeNodes.cs`, прив'язку `Focusable`/`IsHitTestVisible` і тригер `CanSelect == False` у `MainWindow.xaml`, порційне оновлення кожні 120 мс у `MainWindow.xaml.cs`, тест у `ResourceAndThemeParityTests.cs`; пройдено `57/57` тестів і зібрано `gv-rv-setup-v1.0.17-win-x86.exe` (`Directory.Build.props` → `1.0.17`).
-- [ ] 22. **Пауза/продовження відтворення кліком по вікну відео** — перемикати паузу та відтворення лівим кліком миші по області відео, коли запис уже відкритий.
+- [x] 22. **Пауза/продовження відтворення кліком по вікну відео** — перемикати паузу та відтворення лівим кліком миші по області відео, коли запис уже відкритий.
   - Погоджено: 2026-12-05
   - План: (1) додати обробник `MouseLeftButtonDown` на `VideoViewportFrame` у `MainWindow.xaml(.cs)` для перемикання паузи/відтворення при `GetPrimaryTile() is not null`; (2) додати перевірку в `ResourceAndThemeParityTests.cs` і опис у `README.md`; (3) перевірити `dotnet build`/`dotnet test` і зібрати новий setup через `build.ps1`.
+  - Перевірка: додано `VideoViewportFrame_MouseLeftButtonDown` у `MainWindow.xaml(.cs)`, перевірку в `ResourceAndThemeParityTests.cs` та опис у `README.md`; пройдено `57/57` тестів і зібрано `gv-rv-setup-v1.0.18-win-x86.exe` (`Directory.Build.props` → `1.0.18`).
 
 ---
 

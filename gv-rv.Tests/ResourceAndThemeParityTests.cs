@@ -127,5 +127,6 @@ public class ResourceAndThemeParityTests
         Assert.Contains("Focusable\" Value=\"{Binding CanSelect}\"", xaml);
         Assert.Contains("IsHitTestVisible\" Value=\"{Binding CanSelect}\"", xaml);
         Assert.Contains("Binding=\"{Binding CanSelect}\" Value=\"False\"", xaml);
+        Assert.Contains("VideoViewportFrame_MouseLeftButtonDown", xaml);
     }
 }

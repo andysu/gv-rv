@@ -1261,6 +1261,15 @@ public partial class MainWindow : Window
         UpdatePlaybackIndicators(currentTime, pos, dur);
     }
 
+    private void VideoViewportFrame_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 1 && GetPrimaryTile() is not null)
+        {
+            PlayPauseButton_Click(this, new RoutedEventArgs());
+            e.Handled = true;
+        }
+    }
+
     private void PlayPauseButton_Click(object sender, RoutedEventArgs e)
     {
         var primaryTile = GetPrimaryTile();

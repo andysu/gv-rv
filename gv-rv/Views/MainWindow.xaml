@@ -268,7 +268,11 @@
             </Border>
 
             <!-- Video Viewport -->
-            <Border x:Name="VideoViewportFrame" Grid.Column="1" Background="Transparent" Padding="0">
+            <Border x:Name="VideoViewportFrame"
+                    Grid.Column="1"
+                    Background="Transparent"
+                    Padding="0"
+                    MouseLeftButtonDown="VideoViewportFrame_MouseLeftButtonDown">
                 <Grid x:Name="VideoGrid" Margin="10" />
             </Border>
 
