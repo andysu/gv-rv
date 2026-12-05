@@ -2093,8 +2093,11 @@ public partial class MainWindow : Window
     private void UpdateMotionButtonsState()
     {
         var hasAnyMotion = _currentDayMotionIntervals.Count > 0;
+        var nextVisibility = hasAnyMotion ? Visibility.Visible : Visibility.Collapsed;
         NextMotionButton.IsEnabled = hasAnyMotion;
+        NextMotionButton.Visibility = nextVisibility;
         ClassicNextMotionButton.IsEnabled = hasAnyMotion;
+        ClassicNextMotionButton.Visibility = nextVisibility;
 
         if (_isAnalyzingMotion)
         {

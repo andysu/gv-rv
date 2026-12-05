@@ -92,6 +92,7 @@
                             Content="{Binding [NextMotion], Source={x:Static loc:Loc.Instance}}"
                             ToolTip="{Binding [NextMotionToolTip], Source={x:Static loc:Loc.Instance}}"
                             IsEnabled="False"
+                            Visibility="Collapsed"
                             Margin="0,0,14,0"
                             Click="NextMotionButton_Click" />
 
@@ -333,6 +334,7 @@
                             Style="{StaticResource ClassicRoundButtonStyle}"
                             ToolTip="{Binding [NextMotionToolTip], Source={x:Static loc:Loc.Instance}}"
                             IsEnabled="False"
+                            Visibility="Collapsed"
                             Click="NextMotionButton_Click">
                         <Path Data="M4,5 L11,10 L4,15 Z M11,5 L17,10 L11,15 Z M17,5 V15"
                               Stroke="#B45309" StrokeThickness="1.5" Fill="#D97706"
