@@ -1867,20 +1867,42 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (_controller.SelectedDate is null)
+        if (_controller.PrimaryCameraId <= 0 || _controller.SelectedDate is null)
         {
+            MessageBox.Show(
+                this,
+                Loc.Instance["MotionSelectCameraAndDate"],
+                Loc.Instance["MotionConfirmTitle"],
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
             return;
         }
 
         var targetCameraId = _controller.PrimaryCameraId;
         var targetDate = _controller.SelectedDate.Value;
-        var daySegments = DailyTimelineHelper.FilterSegmentsInView(
-            _controller.GetPrimaryDaySegments(),
-            targetDate,
-            _timelineViewStartSec,
-            _timelineViewEndSec,
-            GetInspectedSegmentDuration);
+        var daySegments = _controller.GetPrimaryDaySegments();
         if (daySegments.Count == 0)
+        {
+            MessageBox.Show(
+                this,
+                Loc.Instance["MotionSelectCameraAndDate"],
+                Loc.Instance["MotionConfirmTitle"],
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        var confirmText = Loc.Instance.Format(
+            "MotionConfirmFormat",
+            targetCameraId,
+            targetDate.ToDateTime(TimeOnly.MinValue),
+            daySegments.Count);
+        if (MessageBox.Show(
+                this,
+                confirmText,
+                Loc.Instance["MotionConfirmTitle"],
+                MessageBoxButton.OKCancel,
+                MessageBoxImage.Question) != MessageBoxResult.OK)
         {
             return;
         }
@@ -1892,10 +1914,12 @@ public partial class MainWindow : Window
         _isAnalyzingMotion = true;
         _motionDoneCount = 0;
         _motionTotalCount = daySegments.Count;
+        SetDateMotionPending(targetDate, isPending: true, resetHasMotion: true);
         UpdateMotionButtonsState();
 
         try
         {
+            var motionSegmentsCount = 0;
             foreach (var seg in daySegments)
             {
                 token.ThrowIfCancellationRequested();
@@ -1907,10 +1931,14 @@ public partial class MainWindow : Window
                 var result = await _motionAnalyzer.AnalyzeSegmentAsync(seg, effectiveEnd, cancellationToken: token);
                 _motionCacheByFile[seg.FilePath] = result;
                 _motionDoneCount++;
+                if (result.HasMotion)
+                {
+                    motionSegmentsCount++;
+                }
 
                 if (_controller.PrimaryCameraId == targetCameraId && _controller.SelectedDate == targetDate)
                 {
-                    MarkTreeNodeMotion(seg.FilePath, result.HasMotion);
+                    MarkTreeNodeMotionResult(seg.FilePath, result.HasMotion);
                     if (result.HasMotion)
                     {
                         RebuildCurrentDayMotionIntervals();
@@ -1918,6 +1946,16 @@ public partial class MainWindow : Window
                     }
                     UpdateMotionButtonsState();
                 }
+            }
+
+            if (_controller.PrimaryCameraId == targetCameraId && _controller.SelectedDate == targetDate)
+            {
+                MessageBox.Show(
+                    this,
+                    Loc.Instance.Format("MotionCompletedFormat", motionSegmentsCount, daySegments.Count),
+                    Loc.Instance["MotionConfirmTitle"],
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
             }
         }
         catch (OperationCanceledException)
@@ -1927,6 +1965,7 @@ public partial class MainWindow : Window
         finally
         {
             _isAnalyzingMotion = false;
+            ClearAllMotionPending();
             UpdateMotionButtonsState();
         }
     }
@@ -1952,6 +1991,7 @@ public partial class MainWindow : Window
         _motionCts?.Dispose();
         _motionCts = null;
         _isAnalyzingMotion = false;
+        ClearAllMotionPending();
         UpdateMotionButtonsState();
     }
 
@@ -1972,7 +2012,46 @@ public partial class MainWindow : Window
         UpdateMotionButtonsState();
     }
 
-    private void MarkTreeNodeMotion(string filePath, bool hasMotion)
+    private void SetDateMotionPending(DateOnly date, bool isPending, bool resetHasMotion)
+    {
+        foreach (var dateNode in _treeNodes)
+        {
+            if (dateNode.Date != date)
+            {
+                continue;
+            }
+
+            foreach (var child in dateNode.Children)
+            {
+                if (child.IsPlaceholder)
+                {
+                    continue;
+                }
+
+                if (resetHasMotion)
+                {
+                    child.HasMotion = false;
+                }
+                child.IsMotionPending = isPending;
+            }
+        }
+    }
+
+    private void ClearAllMotionPending()
+    {
+        foreach (var dateNode in _treeNodes)
+        {
+            foreach (var child in dateNode.Children)
+            {
+                if (!child.IsPlaceholder && child.IsMotionPending)
+                {
+                    child.IsMotionPending = false;
+                }
+            }
+        }
+    }
+
+    private void MarkTreeNodeMotionResult(string filePath, bool hasMotion)
     {
         foreach (var dateNode in _treeNodes)
         {
@@ -1983,6 +2062,7 @@ public partial class MainWindow : Window
                     string.Equals(child.Segment.FilePath, filePath, StringComparison.OrdinalIgnoreCase))
                 {
                     child.HasMotion = hasMotion;
+                    child.IsMotionPending = false;
                     return;
                 }
             }
@@ -2000,14 +2080,11 @@ public partial class MainWindow : Window
             var progressText = Loc.Instance.Format("AnalyzeMotionProgressFormat", _motionDoneCount, _motionTotalCount);
             AnalyzeMotionButton.Content = progressText;
             AnalyzeMotionButton.Tag = "Active";
-            MotionOverlayText.Text = progressText;
-            MotionSidebarOverlay.Visibility = Visibility.Visible;
         }
         else
         {
             AnalyzeMotionButton.Content = Loc.Instance["AnalyzeMotion"];
             AnalyzeMotionButton.Tag = null;
-            MotionSidebarOverlay.Visibility = Visibility.Collapsed;
         }
     }
 

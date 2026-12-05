@@ -238,4 +238,16 @@
   <data name="MotionDetectedSuffix" xml:space="preserve">
     <value>Є рух</value>
   </data>
+  <data name="MotionSelectCameraAndDate" xml:space="preserve">
+    <value>Спочатку оберіть камеру та дату запису для пошуку руху.</value>
+  </data>
+  <data name="MotionConfirmTitle" xml:space="preserve">
+    <value>Пошук руху</value>
+  </data>
+  <data name="MotionConfirmFormat" xml:space="preserve">
+    <value>Шукати рух по Камера {0:D2} за {1:yyyy-MM-dd} ({2} фрагментів)?</value>
+  </data>
+  <data name="MotionCompletedFormat" xml:space="preserve">
+    <value>Пошук руху завершено. Знайдено фрагментів із рухом: {0} із {1}.</value>
+  </data>
 </root>
