@@ -633,8 +633,8 @@ public partial class MainWindow : Window
         ClassicTransportGrid.Visibility = isClassic ? Visibility.Visible : Visibility.Collapsed;
         ClassicRightRail.Visibility = isClassic ? Visibility.Visible : Visibility.Collapsed;
 
-        MetroSidebarColumn.Width = isClassic ? new GridLength(0) : new GridLength(270);
-        ClassicSidebarColumn.Width = isClassic ? new GridLength(260) : new GridLength(0);
+        MetroSidebarColumn.Width = isClassic ? new GridLength(0) : new GridLength(235);
+        ClassicSidebarColumn.Width = isClassic ? new GridLength(230) : new GridLength(0);
         ClassicRightRailColumn.Width = isClassic ? new GridLength(74) : new GridLength(0);
         Grid.SetColumn(SidebarBorder, isClassic ? 2 : 0);
 
