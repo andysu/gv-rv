@@ -65,6 +65,9 @@
   - Погоджено: 2026-12-05
   - План: (1) додати в `installer/gv-rv.iss` прапорець `LiteInstaller` (пропуск `.NET 8`, `VC++ 2008`, `GeoCodecReg`) і налаштувати `build.ps1` на генерацію обох `.exe` у `dist/`; (2) оновити `GitHubUpdateService` (`DefaultLiteInstallerPrefix = "gv-rv-update-"`, пріоритет легкого пакета над `gv-rv-setup-`) і додати тести в `GitHubUpdateServiceTests`; (3) оновити `README.md`, зібрати реліз `v1.0.22`, перевірити тести та викласти обидва `.exe` у GitHub Release.
   - Перевірка: додано режим `LiteInstaller` у `installer/gv-rv.iss` та двопакетну збірку в `build.ps1`, оновлено `GitHubUpdateService.cs` (`DefaultLiteInstallerPrefix`, `IsLiteWindowsX86InstallerAsset`) і додано 2 тести у `GitHubUpdateServiceTests.cs`, оновлено `README.md`; пройдено `59/59` тестів, зібрано `gv-rv-setup-v1.0.22-win-x86.exe` (`67.09 MB`) і `gv-rv-update-v1.0.22-win-x86.exe` (`2.47 MB`).
+- [ ] 26. **Кнопка довідки по роботі (`HelpDialog`) та випуск оновлення в GitHub** — додати кнопку довідки (у Metro та Classic інтерфейсах і за клавішею `F1`), яка відкриває локалізоване вікно (`EN / UK`) з описом призначення всіх кнопок, таймлайна та гарячих клавіш, і випустити реліз на GitHub для оновлення з програми.
+  - Погоджено: 2026-12-05
+  - План: (1) додати ключі довідки в `Strings.resx` / `Strings.uk.resx`; (2) створити `HelpDialog.xaml(.cs)` із підтримкою тем; (3) додати `HelpButton`, `ClassicHelpButton` і гарячу клавішу `F1` у `MainWindow.xaml(.cs)`; (4) оновити `README.md`, зібрати `v1.0.23` (`build.ps1 -Bump Patch`), прогнати тести й випустити GitHub Release з обома інсталяторами.
 
 ---
 
