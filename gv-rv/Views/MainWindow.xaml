@@ -138,41 +138,41 @@
         <!-- Main Workspace -->
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="MetroSidebarColumn" Width="270" />
+                <ColumnDefinition x:Name="MetroSidebarColumn" Width="235" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition x:Name="ClassicSidebarColumn" Width="0" />
                 <ColumnDefinition x:Name="ClassicRightRailColumn" Width="0" />
             </Grid.ColumnDefinitions>
 
             <!-- Sidebar: Camera selector -> Date/Recordings Tree (Column 0 in Metro, Column 2 in ClassicViewLog) -->
-            <Border x:Name="SidebarBorder" Grid.Column="0" Background="{DynamicResource SurfaceBgBrush}" Padding="12,8,12,12">
+            <Border x:Name="SidebarBorder" Grid.Column="0" Background="{DynamicResource SurfaceBgBrush}" Padding="8,6,8,8">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="170" />
+                        <RowDefinition Height="112" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
                     <TextBlock Grid.Row="0"
                                Text="{Binding [CamerasHeader], Source={x:Static loc:Loc.Instance}}"
-                               FontSize="16"
-                               FontWeight="Light"
+                               FontSize="13.5"
+                               FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}"
-                               Margin="4,4,0,8" />
+                               Margin="2,2,0,4" />
 
                     <ListBox x:Name="CamerasListBox"
                              Grid.Row="1"
                              Style="{StaticResource MetroListBoxStyle}"
-                             Margin="0,0,0,12"
+                             Margin="0,0,0,6"
                              SelectionChanged="CamerasListBox_SelectionChanged" />
 
                     <TextBlock Grid.Row="2"
                                Text="{Binding [RecordingsHeader], Source={x:Static loc:Loc.Instance}}"
-                               FontSize="16"
-                               FontWeight="Light"
+                               FontSize="13.5"
+                               FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}"
-                               Margin="4,4,0,8" />
+                               Margin="2,2,0,4" />
 
                     <TreeView x:Name="RecordingsTreeView"
                               Grid.Row="3"
@@ -189,7 +189,7 @@
                                 <Setter Property="IsHitTestVisible" Value="{Binding CanSelect}" />
                                 <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                 <Setter Property="Background" Value="Transparent" />
-                                <Setter Property="Padding" Value="2,3" />
+                                <Setter Property="Padding" Value="1,0" />
                                 <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                             </Style>
                         </TreeView.ItemContainerStyle>
@@ -197,34 +197,34 @@
                             <HierarchicalDataTemplate DataType="{x:Type vm:DateTreeNode}" ItemsSource="{Binding Children}">
                                 <TextBlock Text="{Binding DisplayText}"
                                            FontWeight="SemiBold"
-                                           FontSize="13"
-                                           Padding="2,3" />
+                                           FontSize="12"
+                                           Padding="1,1" />
                             </HierarchicalDataTemplate>
                             <DataTemplate DataType="{x:Type vm:SegmentTreeNode}">
                                 <StackPanel Orientation="Horizontal" ToolTip="{Binding ToolTipText}">
                                     <TextBlock x:Name="DamagedBadge"
                                                Text="!"
                                                FontFamily="Consolas"
-                                               FontSize="12.5"
+                                               FontSize="11.5"
                                                FontWeight="Bold"
                                                Foreground="#D93025"
-                                               Margin="0,0,5,0"
-                                               Padding="2,2,0,2"
+                                               Margin="0,0,4,0"
+                                               Padding="0"
                                                Visibility="Collapsed" />
                                     <TextBlock x:Name="MotionBadge"
                                                Text="●"
                                                FontFamily="Consolas"
-                                               FontSize="13"
+                                               FontSize="11.5"
                                                FontWeight="Bold"
                                                Foreground="#F59E0B"
-                                               Margin="0,0,5,0"
-                                               Padding="1,1,0,1"
+                                               Margin="0,0,4,0"
+                                               Padding="0"
                                                Visibility="Collapsed" />
                                     <TextBlock x:Name="SegmentText"
                                                Text="{Binding DisplayText}"
                                                FontFamily="Consolas"
-                                               FontSize="12.5"
-                                               Padding="2,2" />
+                                               FontSize="11.5"
+                                               Padding="1,0.5" />
                                 </StackPanel>
                                 <DataTemplate.Triggers>
                                     <DataTrigger Binding="{Binding CanSelect}" Value="False">
@@ -250,7 +250,7 @@
                             Background="#77000000"
                             Visibility="Collapsed"
                             IsHitTestVisible="True"
-                            Margin="-12,-8,-12,-12">
+                            Margin="-8,-6,-8,-8">
                         <Border Background="{DynamicResource SurfaceBgBrush}"
                                 BorderBrush="{DynamicResource HairlineBrush}"
                                 BorderThickness="1"
