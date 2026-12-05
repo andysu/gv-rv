@@ -1399,6 +1399,19 @@ public partial class MainWindow : Window
 
     private void ClassicExitButton_Click(object sender, RoutedEventArgs e) => Close();
 
+    private void SeekRelative(TimeSpan delta)
+    {
+        if (!_controller.SelectedDate.HasValue || !_lastObservedTimeOfDay.HasValue)
+        {
+            return;
+        }
+
+        var dayStart = _controller.SelectedDate.Value.ToDateTime(TimeOnly.MinValue);
+        var currentSec = (_lastObservedTimeOfDay.Value - dayStart).TotalSeconds;
+        var newSec = Math.Clamp(currentSec + delta.TotalSeconds, 0, 86399);
+        SeekToTime(dayStart.AddSeconds(newSec));
+    }
+
     private void ClassicSeekBackButton_Click(object sender, RoutedEventArgs e) =>
         SeekRelative(TimeSpan.FromSeconds(-10));
 
@@ -1999,15 +2012,8 @@ public partial class MainWindow : Window
 
             case Key.Left:
             case Key.Right:
-                if (_controller.SelectedDate.HasValue && _lastObservedTimeOfDay.HasValue)
-                {
-                    var stepSeconds = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 60 : 10;
-                    var delta = e.Key == Key.Left ? -stepSeconds : stepSeconds;
-                    var dayStart = _controller.SelectedDate.Value.ToDateTime(TimeOnly.MinValue);
-                    var currentSec = (_lastObservedTimeOfDay.Value - dayStart).TotalSeconds;
-                    var newSec = Math.Clamp(currentSec + delta, 0, 86399);
-                    SeekToTime(dayStart.AddSeconds(newSec));
-                }
+                var stepSeconds = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 60 : 10;
+                SeekRelative(TimeSpan.FromSeconds(e.Key == Key.Left ? -stepSeconds : stepSeconds));
                 e.Handled = true;
                 break;
 
