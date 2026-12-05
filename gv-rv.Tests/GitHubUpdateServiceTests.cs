@@ -194,6 +194,76 @@ public sealed class GitHubUpdateServiceTests : IDisposable
         Assert.Contains(reported, p => p >= 0.99);
     }
 
+    [Fact]
+    public async Task CheckForUpdatesAsync_PrefersLiteUpdateInstallerOverFullSetup()
+    {
+        const string json = """
+            {
+              "tag_name": "v1.0.22",
+              "html_url": "https://github.com/andysu/gv-rv/releases/tag/v1.0.22",
+              "body": "Release 1.0.22",
+              "draft": false,
+              "assets": [
+                {
+                  "name": "gv-rv-setup-v1.0.22-win-x86.exe",
+                  "size": 70000000,
+                  "browser_download_url": "https://github.com/andysu/gv-rv/releases/download/v1.0.22/gv-rv-setup-v1.0.22-win-x86.exe"
+                },
+                {
+                  "name": "gv-rv-update-v1.0.22-win-x86.exe",
+                  "size": 12000000,
+                  "browser_download_url": "https://github.com/andysu/gv-rv/releases/download/v1.0.22/gv-rv-update-v1.0.22-win-x86.exe"
+                }
+              ]
+            }
+            """;
+
+        using var client = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        }));
+        using var service = new GitHubUpdateService(client);
+
+        var result = await service.CheckForUpdatesAsync(new Version(1, 0, 21, 0));
+
+        Assert.True(result.IsUpdateAvailable);
+        Assert.NotNull(result.LatestRelease?.InstallerAsset);
+        Assert.Equal("gv-rv-update-v1.0.22-win-x86.exe", result.LatestRelease!.InstallerAsset!.Name);
+        Assert.Equal(12000000, result.LatestRelease.InstallerAsset.SizeBytes);
+    }
+
+    [Fact]
+    public async Task CheckForUpdatesAsync_FallsBackToFullSetupWhenLiteAssetIsMissing()
+    {
+        const string json = """
+            {
+              "tag_name": "v1.0.21",
+              "html_url": "https://github.com/andysu/gv-rv/releases/tag/v1.0.21",
+              "body": "Release 1.0.21",
+              "draft": false,
+              "assets": [
+                {
+                  "name": "gv-rv-setup-v1.0.21-win-x86.exe",
+                  "size": 70342753,
+                  "browser_download_url": "https://github.com/andysu/gv-rv/releases/download/v1.0.21/gv-rv-setup-v1.0.21-win-x86.exe"
+                }
+              ]
+            }
+            """;
+
+        using var client = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        }));
+        using var service = new GitHubUpdateService(client);
+
+        var result = await service.CheckForUpdatesAsync(new Version(1, 0, 20, 0));
+
+        Assert.True(result.IsUpdateAvailable);
+        Assert.NotNull(result.LatestRelease?.InstallerAsset);
+        Assert.Equal("gv-rv-setup-v1.0.21-win-x86.exe", result.LatestRelease!.InstallerAsset!.Name);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempDir))

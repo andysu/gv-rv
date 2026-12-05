@@ -12,6 +12,7 @@ public sealed class GitHubUpdateService : IDisposable
 {
     public const string DefaultOwner = "andysu";
     public const string DefaultRepo = "gv-rv";
+    public const string DefaultLiteInstallerPrefix = "gv-rv-update-";
     public const string DefaultInstallerPrefix = "gv-rv-setup-";
     public const string DefaultInstallerSuffix = "-win-x86.exe";
 
@@ -221,8 +222,14 @@ public sealed class GitHubUpdateService : IDisposable
                     ? Math.Max(0, parsedSize)
                     : 0L;
 
-                installerAsset = new GitHubReleaseAsset(name, downloadUrl, size);
-                break;
+                var candidate = new GitHubReleaseAsset(name, downloadUrl, size);
+                if (IsLiteWindowsX86InstallerAsset(name))
+                {
+                    installerAsset = candidate;
+                    break;
+                }
+
+                installerAsset ??= candidate;
             }
         }
 
@@ -386,10 +393,16 @@ public sealed class GitHubUpdateService : IDisposable
         }
     }
 
-    public static bool IsWindowsX86InstallerAsset(string? assetName) =>
+    public static bool IsLiteWindowsX86InstallerAsset(string? assetName) =>
         !string.IsNullOrWhiteSpace(assetName) &&
-        assetName.StartsWith(DefaultInstallerPrefix, StringComparison.OrdinalIgnoreCase) &&
+        assetName.StartsWith(DefaultLiteInstallerPrefix, StringComparison.OrdinalIgnoreCase) &&
         assetName.EndsWith(DefaultInstallerSuffix, StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsWindowsX86InstallerAsset(string? assetName) =>
+        IsLiteWindowsX86InstallerAsset(assetName) ||
+        (!string.IsNullOrWhiteSpace(assetName) &&
+         assetName.StartsWith(DefaultInstallerPrefix, StringComparison.OrdinalIgnoreCase) &&
+         assetName.EndsWith(DefaultInstallerSuffix, StringComparison.OrdinalIgnoreCase));
 
     private static void TryDeleteFile(string path)
     {

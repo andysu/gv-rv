@@ -251,8 +251,10 @@ if ([string]::IsNullOrWhiteSpace($resolvedCodecDir)) {
     Write-Warning "$msg Building installer WITHOUT bundled codecs."
 }
 
-# 3. Compile Inno Setup installer package
+# 3. Compile Inno Setup installer packages (full + lite update-only)
 Get-ChildItem -Path $OutputDir -Filter 'gv-rv-setup-*.exe' -ErrorAction SilentlyContinue | Remove-Item -Force
+Get-ChildItem -Path $OutputDir -Filter 'gv-rv-update-*.exe' -ErrorAction SilentlyContinue | Remove-Item -Force
+
 $installerBaseName = "gv-rv-setup-v$resolvedVersion-win-x86"
 $isccArgs = @(
     "/DAppVersion=$resolvedVersion",
@@ -267,10 +269,26 @@ if (-not [string]::IsNullOrWhiteSpace($resolvedCodecDir)) {
 }
 $isccArgs += $issPath
 
-Write-Host '==> Building Inno Setup installer package...' -ForegroundColor Cyan
+Write-Host '==> Building full Inno Setup installer package...' -ForegroundColor Cyan
 & $iscc @isccArgs
 if ($LASTEXITCODE -ne 0) {
-    throw "ISCC failed with exit code $LASTEXITCODE."
+    throw "ISCC (full) failed with exit code $LASTEXITCODE."
+}
+
+$liteInstallerBaseName = "gv-rv-update-v$resolvedVersion-win-x86"
+$liteIsccArgs = @(
+    "/DLiteInstaller=1",
+    "/DAppVersion=$resolvedVersion",
+    "/DPublishDir=$stagingAppDir",
+    "/DOutputDir=$OutputDir",
+    "/DOutputBaseFilename=$liteInstallerBaseName",
+    $issPath
+)
+
+Write-Host '==> Building lite update-only Inno Setup installer package...' -ForegroundColor Cyan
+& $iscc @liteIsccArgs
+if ($LASTEXITCODE -ne 0) {
+    throw "ISCC (lite) failed with exit code $LASTEXITCODE."
 }
 
 if (-not $KeepStaging -and (Test-Path $stagingRoot)) {
@@ -279,11 +297,14 @@ if (-not $KeepStaging -and (Test-Path $stagingRoot)) {
 
 $setupExePath = Join-Path $OutputDir "$installerBaseName.exe"
 $setupSizeMb = [math]::Round((Get-Item $setupExePath).Length / 1MB, 2)
+$updateExePath = Join-Path $OutputDir "$liteInstallerBaseName.exe"
+$updateSizeMb = [math]::Round((Get-Item $updateExePath).Length / 1MB, 2)
 
 Write-Host ''
-Write-Host '==> Installer package built successfully!' -ForegroundColor Green
+Write-Host '==> Installer packages built successfully!' -ForegroundColor Green
 Write-Host "    Version   : $resolvedVersion"
-Write-Host "    Installer : $setupExePath ($setupSizeMb MB)"
-Write-Host '    DotNet    : windowsdesktop-runtime-8-win-x86.exe (auto if missing)'
-Write-Host '    VC++ 2008 : vcredist_2008_x86.exe (auto if missing)'
-Write-Host "    Codecs    : $(if ($resolvedCodecDir) { "$resolvedCodecDir (silent INF install if missing)" } else { 'none' })"
+Write-Host "    Full      : $setupExePath ($setupSizeMb MB)"
+Write-Host "    Lite      : $updateExePath ($updateSizeMb MB)"
+Write-Host '    DotNet    : windowsdesktop-runtime-8-win-x86.exe (auto if missing, full only)'
+Write-Host '    VC++ 2008 : vcredist_2008_x86.exe (auto if missing, full only)'
+Write-Host "    Codecs    : $(if ($resolvedCodecDir) { "$resolvedCodecDir (silent INF install if missing, full only)" } else { 'none' })"
