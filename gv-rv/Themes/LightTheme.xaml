@@ -5,6 +5,7 @@
     <SolidColorBrush x:Key="SurfaceAltBgBrush" Color="#ECEEF2" />
     <SolidColorBrush x:Key="TileBgBrush" Color="#EDEFF2" />
     <SolidColorBrush x:Key="TileHeaderBgBrush" Color="#D9FFFFFF" />
+    <SolidColorBrush x:Key="TileHeaderTextBrush" Color="#1A1A1A" />
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1A1A1A" />
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="#6B7280" />
     <SolidColorBrush x:Key="AccentBrush" Color="#0078D4" />

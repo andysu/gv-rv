@@ -78,6 +78,8 @@ public partial class MainWindow : Window
         Loc.Instance.LanguageChanged += (_, _) => RefreshLocalizedUi();
         ThemeManager.Instance.PropertyChanged += (_, _) =>
         {
+            ApplyThemeChrome();
+            ApplyLayoutGrid();
             UpdateThemeButtonText();
             RedrawDailyTimeline(force: true);
         };
@@ -103,6 +105,7 @@ public partial class MainWindow : Window
         _playbackTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _playbackTimer.Tick += PlaybackTimer_Tick;
 
+        ApplyThemeChrome();
         ApplyLayoutGrid();
         UpdateSpeedButtons();
         UpdateSaveClipButtonState();
@@ -368,10 +371,16 @@ public partial class MainWindow : Window
         PlaybackSlider.Minimum = 0;
         PlaybackSlider.Maximum = 180;
         PlaybackSlider.Value = 0;
+        ClassicPlaybackSlider.Minimum = 0;
+        ClassicPlaybackSlider.Maximum = 180;
+        ClassicPlaybackSlider.Value = 0;
         _isUpdatingSlider = false;
 
         CurrentTimeText.Text = "00:00:00";
         ClipProgressText.Text = "00:00 / 00:00";
+        ClassicLcdTimeText.Text = "00:00:00.000";
+        ClassicLcdDateText.Text = _controller.SelectedDate?.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) ?? "--.--.----";
+        ClassicClipProgressText.Text = "00:00 / 00:00";
         UpdateDayPlayhead(null);
     }
 
@@ -575,22 +584,65 @@ public partial class MainWindow : Window
         _tileLoadCts.Clear();
     }
 
+    private void ApplyThemeChrome()
+    {
+        var isClassic = ThemeManager.Instance.IsClassicViewLog;
+
+        TopMetroToolbar.Visibility = isClassic ? Visibility.Collapsed : Visibility.Visible;
+        MetroTransportGrid.Visibility = isClassic ? Visibility.Collapsed : Visibility.Visible;
+        ClassicTransportGrid.Visibility = isClassic ? Visibility.Visible : Visibility.Collapsed;
+        ClassicRightRail.Visibility = isClassic ? Visibility.Visible : Visibility.Collapsed;
+
+        MetroSidebarColumn.Width = isClassic ? new GridLength(0) : new GridLength(270);
+        ClassicSidebarColumn.Width = isClassic ? new GridLength(260) : new GridLength(0);
+        ClassicRightRailColumn.Width = isClassic ? new GridLength(74) : new GridLength(0);
+        Grid.SetColumn(SidebarBorder, isClassic ? 2 : 0);
+
+        VideoViewportFrame.Background = isClassic ? Brushes.Black : Brushes.Transparent;
+        VideoGrid.Margin = isClassic ? new Thickness(2) : new Thickness(10);
+    }
+
     private void ApplyLayoutGrid()
     {
+        VideoGrid.RowDefinitions.Clear();
+        VideoGrid.ColumnDefinitions.Clear();
+
+        var isClassic = ThemeManager.Instance.IsClassicViewLog;
+        var rows = 1;
+        var cols = 1;
+
         switch (_controller.LayoutMode)
         {
             case GridLayoutMode.Single:
-                VideoGrid.Rows = 1;
-                VideoGrid.Columns = 1;
+                rows = 1;
+                cols = 1;
                 break;
             case GridLayoutMode.Quad:
-                VideoGrid.Rows = 2;
-                VideoGrid.Columns = 2;
+                rows = 2;
+                cols = 2;
                 break;
             case GridLayoutMode.Octa:
-                VideoGrid.Rows = 2;
-                VideoGrid.Columns = 4;
+                if (isClassic)
+                {
+                    rows = 4;
+                    cols = 4;
+                }
+                else
+                {
+                    rows = 2;
+                    cols = 4;
+                }
                 break;
+        }
+
+        for (var r = 0; r < rows; r++)
+        {
+            VideoGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        }
+
+        for (var c = 0; c < cols; c++)
+        {
+            VideoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         }
 
         Layout1Button.Tag = _controller.LayoutMode == GridLayoutMode.Single ? "Active" : null;
@@ -598,19 +650,64 @@ public partial class MainWindow : Window
         Layout8Button.Tag = _controller.LayoutMode == GridLayoutMode.Octa ? "Active" : null;
 
         var visible = _controller.GetVisibleCameraIds();
+        ClassicLcdGridText.Text = $"{visible.Count}CH";
+
         for (var i = 0; i < _tiles.Count; i++)
         {
+            var tile = _tiles[i];
             if (i < visible.Count)
             {
-                _tiles[i].Visibility = Visibility.Visible;
+                tile.Visibility = Visibility.Visible;
+                PositionTileInGrid(tile, i, _controller.LayoutMode, isClassic, cols);
             }
             else
             {
-                CancelTileLoad(_tiles[i]);
-                _tiles[i].Clear(i + 1);
-                _tiles[i].Visibility = Visibility.Collapsed;
+                CancelTileLoad(tile);
+                tile.Clear(i + 1);
+                tile.Visibility = Visibility.Collapsed;
             }
         }
+    }
+
+    private static void PositionTileInGrid(
+        UIElement tile,
+        int index,
+        GridLayoutMode mode,
+        bool isClassic,
+        int cols)
+    {
+        if (mode == GridLayoutMode.Octa && isClassic)
+        {
+            // Classic ViewLog 1+7 layout: tile 0 occupies 3x3 top-left, 1..3 on right, 4..7 along bottom.
+            switch (index)
+            {
+                case 0:
+                    Grid.SetRow(tile, 0);
+                    Grid.SetColumn(tile, 0);
+                    Grid.SetRowSpan(tile, 3);
+                    Grid.SetColumnSpan(tile, 3);
+                    return;
+                case 1:
+                case 2:
+                case 3:
+                    Grid.SetRow(tile, index - 1);
+                    Grid.SetColumn(tile, 3);
+                    Grid.SetRowSpan(tile, 1);
+                    Grid.SetColumnSpan(tile, 1);
+                    return;
+                default:
+                    Grid.SetRow(tile, 3);
+                    Grid.SetColumn(tile, 7 - index);
+                    Grid.SetRowSpan(tile, 1);
+                    Grid.SetColumnSpan(tile, 1);
+                    return;
+            }
+        }
+
+        Grid.SetRow(tile, index / cols);
+        Grid.SetColumn(tile, index % cols);
+        Grid.SetRowSpan(tile, 1);
+        Grid.SetColumnSpan(tile, 1);
     }
 
     private bool IsTimelineZoomed() =>
@@ -835,10 +932,16 @@ public partial class MainWindow : Window
         PlaybackSlider.Minimum = 0;
         PlaybackSlider.Maximum = totalSeconds;
         PlaybackSlider.Value = currentSeconds;
+        ClassicPlaybackSlider.Minimum = 0;
+        ClassicPlaybackSlider.Maximum = totalSeconds;
+        ClassicPlaybackSlider.Value = currentSeconds;
         _isUpdatingSlider = false;
 
         CurrentTimeText.Text = wallClockTime.TimeOfDay.ToString(@"hh\:mm\:ss");
         ClipProgressText.Text = $"{FormatClipSpan(clipPos)} / {FormatClipSpan(clipDuration)}";
+        ClassicLcdDateText.Text = wallClockTime.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+        ClassicLcdTimeText.Text = wallClockTime.TimeOfDay.ToString(@"hh\:mm\:ss\.fff");
+        ClassicClipProgressText.Text = ClipProgressText.Text;
         UpdateDayPlayhead(wallClockTime.TimeOfDay);
     }
 
@@ -1191,6 +1294,7 @@ public partial class MainWindow : Window
         Speed2Button.Tag = Math.Abs(_controller.SpeedRatio - 2.0) < 0.01 ? "Active" : null;
         Speed4Button.Tag = Math.Abs(_controller.SpeedRatio - 4.0) < 0.01 ? "Active" : null;
         Speed8Button.Tag = Math.Abs(_controller.SpeedRatio - 8.0) < 0.01 ? "Active" : null;
+        ClassicLcdSpeedText.Text = $"x {_controller.SpeedRatio:0.##}";
     }
 
     private void CamerasListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1268,8 +1372,57 @@ public partial class MainWindow : Window
 
     private void ThemeToggleButton_Click(object sender, RoutedEventArgs e)
     {
-        ThemeManager.Instance.ToggleTheme();
-        SaveSettings(isDarkTheme: ThemeManager.Instance.IsDark);
+        ThemeManager.Instance.CycleTheme();
+        SaveSettings(themeMode: ThemeManager.Instance.CurrentTheme);
+    }
+
+    private void ClassicLayoutCycleButton_Click(object sender, RoutedEventArgs e)
+    {
+        var next = _controller.LayoutMode switch
+        {
+            GridLayoutMode.Single => GridLayoutMode.Quad,
+            GridLayoutMode.Quad => GridLayoutMode.Octa,
+            _ => GridLayoutMode.Single
+        };
+        SwitchLayout(next);
+    }
+
+    private void ClassicLanguageButton_Click(object sender, RoutedEventArgs e)
+    {
+        var next = Loc.Instance.CurrentLanguageCode == "uk" ? "en" : "uk";
+        _isInitializingLanguage = true;
+        LanguageComboBox.SelectedIndex = next == "uk" ? 1 : 0;
+        _isInitializingLanguage = false;
+        Loc.Instance.SetLanguage(next);
+        SaveSettings(language: next);
+    }
+
+    private void ClassicExitButton_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void ClassicSeekBackButton_Click(object sender, RoutedEventArgs e) =>
+        SeekRelative(TimeSpan.FromSeconds(-10));
+
+    private void ClassicSeekForwardButton_Click(object sender, RoutedEventArgs e) =>
+        SeekRelative(TimeSpan.FromSeconds(10));
+
+    private void ClassicSpeedSlowerButton_Click(object sender, RoutedEventArgs e)
+    {
+        double[] speeds = [0.5, 1.0, 2.0, 4.0, 8.0];
+        var idx = Array.IndexOf(speeds, _controller.SpeedRatio);
+        if (idx > 0)
+        {
+            ApplySpeedRatio(speeds[idx - 1]);
+        }
+    }
+
+    private void ClassicSpeedFasterButton_Click(object sender, RoutedEventArgs e)
+    {
+        double[] speeds = [0.5, 1.0, 2.0, 4.0, 8.0];
+        var idx = Array.IndexOf(speeds, _controller.SpeedRatio);
+        if (idx >= 0 && idx < speeds.Length - 1)
+        {
+            ApplySpeedRatio(speeds[idx + 1]);
+        }
     }
 
     private void VideoAdjustToggleButton_Click(object sender, RoutedEventArgs e)
@@ -1323,7 +1476,9 @@ public partial class MainWindow : Window
 
     private void UpdateSaveClipButtonState()
     {
-        SaveClipButton.IsEnabled = GetPrimaryTile()?.CurrentSegment is not null;
+        var hasActive = GetPrimaryTile()?.CurrentSegment is not null;
+        SaveClipButton.IsEnabled = hasActive;
+        ClassicSaveClipButton.IsEnabled = hasActive;
     }
 
     private async void SaveClipButton_Click(object sender, RoutedEventArgs e)
@@ -1390,16 +1545,22 @@ public partial class MainWindow : Window
         double? videoBrightness = null,
         double? videoContrast = null,
         double? videoSmoothness = null,
-        bool? autoCheckUpdates = null)
+        bool? autoCheckUpdates = null,
+        AppThemeMode? themeMode = null)
     {
+        var effectiveTheme = themeMode ?? (isDarkTheme.HasValue
+            ? (isDarkTheme.Value ? AppThemeMode.Dark : AppThemeMode.Light)
+            : ThemeManager.Instance.CurrentTheme);
+
         _settings = new AppSettings(
             Language: language ?? Loc.Instance.CurrentLanguageCode,
-            IsDarkTheme: isDarkTheme ?? ThemeManager.Instance.IsDark,
+            IsDarkTheme: effectiveTheme == AppThemeMode.Dark,
             ArchiveDirectory: archiveDirectory ?? _settings.ArchiveDirectory,
             VideoBrightness: videoBrightness ?? _settings.VideoBrightness,
             VideoContrast: videoContrast ?? _settings.VideoContrast,
             VideoSmoothness: videoSmoothness ?? _settings.VideoSmoothness,
-            AutoCheckUpdates: autoCheckUpdates ?? _settings.AutoCheckUpdates);
+            AutoCheckUpdates: autoCheckUpdates ?? _settings.AutoCheckUpdates,
+            ThemeMode: effectiveTheme);
         AppSettingsStore.Default.TrySave(_settings);
     }
 
@@ -1432,11 +1593,19 @@ public partial class MainWindow : Window
     private void UpdatePlayPauseButtonText()
     {
         PlayPauseButton.Content = Loc.Instance[_isPlaying ? "Pause" : "Play"];
+        ClassicPlayPauseGlyph.Text = _isPlaying ? "❚❚" : "▶";
     }
 
     private void UpdateThemeButtonText()
     {
-        ThemeToggleButton.Content = Loc.Instance[ThemeManager.Instance.IsDark ? "ThemeNight" : "ThemeDay"];
+        var key = ThemeManager.Instance.CurrentTheme switch
+        {
+            AppThemeMode.Dark => "ThemeNight",
+            AppThemeMode.ClassicViewLog => "ThemeClassic",
+            _ => "ThemeDay"
+        };
+        ThemeToggleButton.Content = Loc.Instance[key];
+        ClassicLanguageButton.Content = Loc.Instance.CurrentLanguageCode.ToUpperInvariant();
     }
 
     private void UpdateUpdatesButtonText()
@@ -1789,6 +1958,9 @@ public partial class MainWindow : Window
         var wall = primaryTile.CurrentSegment.StartTime + pos;
         CurrentTimeText.Text = wall.TimeOfDay.ToString(@"hh\:mm\:ss");
         ClipProgressText.Text = $"{FormatClipSpan(pos)} / {FormatClipSpan(dur)}";
+        ClassicLcdDateText.Text = wall.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+        ClassicLcdTimeText.Text = wall.TimeOfDay.ToString(@"hh\:mm\:ss\.fff");
+        ClassicClipProgressText.Text = ClipProgressText.Text;
         UpdateDayPlayhead(wall.TimeOfDay);
     }
 
@@ -1802,7 +1974,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        var pos = TimeSpan.FromSeconds(PlaybackSlider.Value);
+        var sliderValue = (sender as Slider)?.Value ?? PlaybackSlider.Value;
+        var pos = TimeSpan.FromSeconds(sliderValue);
         primaryTile.SeekWithinCurrent(pos);
 
         var targetWallTime = primaryTile.CurrentSegment.StartTime + pos;

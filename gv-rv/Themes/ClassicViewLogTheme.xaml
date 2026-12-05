@@ -1,0 +1,45 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Classic GeoVision ViewLog metallic silver & deep blue palette -->
+    <LinearGradientBrush x:Key="WindowBgBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#E6E9EE" Offset="0.0" />
+        <GradientStop Color="#BFC5CE" Offset="0.45" />
+        <GradientStop Color="#D7DCE2" Offset="1.0" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="SurfaceBgBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#F3F5F8" Offset="0.0" />
+        <GradientStop Color="#D0D5DD" Offset="0.5" />
+        <GradientStop Color="#E2E5EA" Offset="1.0" />
+    </LinearGradientBrush>
+
+    <SolidColorBrush x:Key="SurfaceAltBgBrush" Color="#ECEFF3" />
+    <SolidColorBrush x:Key="TileBgBrush" Color="#0000E6" />
+    <SolidColorBrush x:Key="TileHeaderBgBrush" Color="#FFF000" />
+    <SolidColorBrush x:Key="TileHeaderTextBrush" Color="#000000" />
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#14181F" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#47505E" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#2C7BE5" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#1B66C9" />
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="HoverBgBrush" Color="#DDE3EC" />
+    <SolidColorBrush x:Key="SelectedBgBrush" Color="#CFE0F7" />
+    <SolidColorBrush x:Key="HairlineBrush" Color="#8E96A3" />
+    <SolidColorBrush x:Key="TimelineTrackBrush" Color="#D6DBE2" />
+    <SolidColorBrush x:Key="TimelineSegmentBrush" Color="#107C10" />
+
+    <!-- Classic ViewLog LCD display & metallic panel brushes -->
+    <LinearGradientBrush x:Key="ClassicLcdScreenBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#73C5FF" Offset="0.0" />
+        <GradientStop Color="#3895EA" Offset="0.38" />
+        <GradientStop Color="#2179CE" Offset="0.65" />
+        <GradientStop Color="#66BDFD" Offset="1.0" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="ClassicConsolePanelBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#FFFFFF" Offset="0.0" />
+        <GradientStop Color="#EAECEF" Offset="0.25" />
+        <GradientStop Color="#C9CFD7" Offset="0.85" />
+        <GradientStop Color="#B3BAC4" Offset="1.0" />
+    </LinearGradientBrush>
+</ResourceDictionary>

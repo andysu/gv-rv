@@ -63,6 +63,23 @@ public sealed class AppSettingsStoreTests : IDisposable
         Assert.Equal(1.35, loaded.VideoContrast, 3);
         Assert.Equal(0.6, loaded.VideoSmoothness, 3);
         Assert.False(loaded.AutoCheckUpdates);
+        Assert.Equal(AppThemeMode.Dark, loaded.ResolveThemeMode());
+    }
+
+    [Fact]
+    public void Load_LegacyJsonWithoutThemeMode_MigratesFromIsDarkTheme_AndRoundTripsClassicTheme()
+    {
+        var path = Path.Combine(_tempDir, "legacy.settings.json");
+        File.WriteAllText(path, """{"Language":"uk","IsDarkTheme":true}""");
+        var store = new AppSettingsStore(path);
+
+        var migrated = store.Load();
+        Assert.Equal(AppThemeMode.Dark, migrated.ResolveThemeMode());
+
+        Assert.True(store.TrySave(migrated with { ThemeMode = AppThemeMode.ClassicViewLog }));
+        var classic = store.Load();
+        Assert.Equal(AppThemeMode.ClassicViewLog, classic.ResolveThemeMode());
+        Assert.False(classic.IsDarkTheme);
     }
 
     [Fact]
