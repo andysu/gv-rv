@@ -77,6 +77,9 @@
   - Погоджено: 2026-12-05
   - План: (1) задати `Visibility="Collapsed"` за замовчуванням у `MainWindow.xaml`; (2) перемикати `Visibility` в `UpdateMotionButtonsState()` у `MainWindow.xaml.cs`; (3) прогнати тести, зібрати `v1.0.25` (`build.ps1 -Bump Patch`) і випустити GitHub Release.
   - Перевірка: задано `Visibility="Collapsed"` для `NextMotionButton` і `ClassicNextMotionButton` у `MainWindow.xaml` та перемикання `Visibility` в `UpdateMotionButtonsState()` у `MainWindow.xaml.cs`; пройдено `59/59` тестів, зібрано `gv-rv-setup-v1.0.25-win-x86.exe` (`67.09 MB`) і `gv-rv-update-v1.0.25-win-x86.exe` (`2.47 MB`).
+- [ ] 29. **Очищення старих релізів на GitHub і автоочищення при випуску нових** — видалити всі старі GitHub Releases (`v1.0.10`..`v1.0.24`), залишивши лише `v1.0.25`, та додати в `build.ps1` параметр `-PublishRelease`, який при публікації нової версії автоматично видаляє попередні релізи.
+  - Погоджено: 2026-12-06
+  - План: (1) видалити старі релізи та їхні теги на GitHub через `gh release delete --yes --cleanup-tag`; (2) додати `-PublishRelease` у `build.ps1` та оновити `README.md`; (3) зафіксувати зміни в `TODO.md`, закомітити й запушити.
 
 ---
 
