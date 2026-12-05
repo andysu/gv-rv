@@ -4,11 +4,13 @@
 #ifndef PublishDir
   #error "PublishDir must be defined via /DPublishDir=..."
 #endif
-#ifndef DotNetInstaller
-  #error "DotNetInstaller must be defined via /DDotNetInstaller=..."
-#endif
-#ifndef VCRedist2008Installer
-  #error "VCRedist2008Installer must be defined via /DVCRedist2008Installer=..."
+#ifndef LiteInstaller
+  #ifndef DotNetInstaller
+    #error "DotNetInstaller must be defined via /DDotNetInstaller=..."
+  #endif
+  #ifndef VCRedist2008Installer
+    #error "VCRedist2008Installer must be defined via /DVCRedist2008Installer=..."
+  #endif
 #endif
 #ifndef OutputDir
   #define OutputDir "..\dist"
@@ -78,6 +80,7 @@ Name: "{app}"; Permissions: users-modify
 
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifndef LiteInstaller
 Source: "{#DotNetInstaller}"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsDotNet8X86
 Source: "{#VCRedist2008Installer}"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsVCRedist2008X86
 #ifdef CodecDir
@@ -91,6 +94,7 @@ Source: "{#CodecDir}\IntelHWCodecHEVC.dll"; DestDir: "{sys}"; Flags: onlyifdoesn
 Source: "{#CodecDir}\D3DX9_43.dll"; DestDir: "{sys}"; Flags: onlyifdoesntexist uninsneveruninstall; Check: NeedsGeoCodec
 Source: "{#CodecDir}\D3dx9d_43.dll"; DestDir: "{sys}"; Flags: onlyifdoesntexist uninsneveruninstall; Check: NeedsGeoCodec
 #endif
+#endif
 
 [Icons]
 Name: "{group}\gv-rv"; Filename: "{app}\gv-rv.exe"
@@ -98,6 +102,7 @@ Name: "{group}\{cm:UninstallProgram,gv-rv}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\gv-rv"; Filename: "{app}\gv-rv.exe"; Tasks: desktopicon
 
 [Run]
+#ifndef LiteInstaller
 Filename: "{tmp}\windowsdesktop-runtime-8-win-x86.exe"; Parameters: "/install /passive /norestart"; StatusMsg: "{cm:InstallingDotNet}"; Check: NeedsDotNet8X86
 Filename: "{tmp}\vcredist_2008_x86.exe"; Parameters: "/q"; StatusMsg: "{cm:InstallingVCRedist}"; Check: NeedsVCRedist2008X86
 #ifdef CodecDir
@@ -116,6 +121,7 @@ Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection Default
 Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\XVID.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
 Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\GeoADPCM.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
 Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\GeoAudioEx.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
+#endif
 #endif
 Filename: "{app}\gv-rv.exe"; Description: "{cm:LaunchProgram,gv-rv}"; Flags: nowait postinstall skipifsilent
 
