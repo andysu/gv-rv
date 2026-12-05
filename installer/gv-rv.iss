@@ -39,6 +39,7 @@ OutputBaseFilename={#OutputBaseFilename}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\gv-rv\Resources\gv-rv.ico
 UninstallDisplayIcon={app}\gv-rv.exe
 
 [Languages]

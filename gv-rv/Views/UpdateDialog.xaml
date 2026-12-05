@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:GvRv.Localization"
         Title="{Binding [UpdateAvailableTitle], Source={x:Static loc:Loc.Instance}}"
+        Icon="pack://application:,,,/Resources/gv-rv.ico"
         Width="520"
         Height="420"
         MinWidth="440"

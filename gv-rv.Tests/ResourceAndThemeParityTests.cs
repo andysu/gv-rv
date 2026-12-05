@@ -99,4 +99,23 @@ public class ResourceAndThemeParityTests
             Assert.NotNull(doc.Root);
         }
     }
+
+    [Fact]
+    public void ApplicationIcon_IsValidMultiSizeIcoWith256PxFrame()
+    {
+        var root = FindRepoRoot();
+        var icoPath = Path.Combine(root, "gv-rv", "Resources", "gv-rv.ico");
+        Assert.True(File.Exists(icoPath), $"Missing application icon at {icoPath}");
+
+        var bytes = File.ReadAllBytes(icoPath);
+        Assert.True(bytes.Length > 22);
+        Assert.Equal(0, BitConverter.ToUInt16(bytes, 0));
+        Assert.Equal(1, BitConverter.ToUInt16(bytes, 2)); // ICO type
+        var count = BitConverter.ToUInt16(bytes, 4);
+        Assert.True(count >= 4, $"Expected multi-size ICO (>=4 frames), got {count}");
+
+        // First entry (0 width byte = 256px)
+        Assert.Equal(0, bytes[6]);
+        Assert.Equal(0, bytes[7]);
+    }
 }
