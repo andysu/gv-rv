@@ -185,6 +185,8 @@
                             <Style TargetType="TreeViewItem">
                                 <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
                                 <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+                                <Setter Property="Focusable" Value="{Binding CanSelect}" />
+                                <Setter Property="IsHitTestVisible" Value="{Binding CanSelect}" />
                                 <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                 <Setter Property="Background" Value="Transparent" />
                                 <Setter Property="Padding" Value="2,3" />
@@ -225,6 +227,10 @@
                                                Padding="2,2" />
                                 </StackPanel>
                                 <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding CanSelect}" Value="False">
+                                        <Setter TargetName="SegmentText" Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                        <Setter TargetName="SegmentText" Property="Opacity" Value="0.6" />
+                                    </DataTrigger>
                                     <DataTrigger Binding="{Binding IsDamaged}" Value="True">
                                         <Setter TargetName="DamagedBadge" Property="Visibility" Value="Visible" />
                                     </DataTrigger>
