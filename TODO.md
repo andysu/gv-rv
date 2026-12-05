@@ -53,6 +53,9 @@
   - Погоджено: 2026-12-05
   - План: (1) додати обробник `MouseLeftButtonDown` на `VideoViewportFrame` у `MainWindow.xaml(.cs)` для перемикання паузи/відтворення при `GetPrimaryTile() is not null`; (2) додати перевірку в `ResourceAndThemeParityTests.cs` і опис у `README.md`; (3) перевірити `dotnet build`/`dotnet test` і зібрати новий setup через `build.ps1`.
   - Перевірка: додано `VideoViewportFrame_MouseLeftButtonDown` у `MainWindow.xaml(.cs)`, перевірку в `ResourceAndThemeParityTests.cs` та опис у `README.md`; пройдено `57/57` тестів і зібрано `gv-rv-setup-v1.0.18-win-x86.exe` (`Directory.Build.props` → `1.0.18`).
+- [ ] 23. **Компактні списки камер і фрагментів відео** — зменшити розмір шрифту та вертикальні відступи у списках камер і записів, щоб поміщалося більше фрагментів без прокрутки.
+  - Погоджено: 2026-12-05
+  - План: (1) у `MainWindow.xaml(.cs)` зменшити відступи/ширину бічної панелі, висоту блоку камер (`112`), шрифт і вертикальний padding у `DateTreeNode`/`SegmentTreeNode`/`TreeViewItem`; (2) у `MetroStyles.xaml` зробити компактний `ListBoxItem` (`Padding="8,2.5"`, `FontSize="12"`); (3) перевірити `dotnet build`/`dotnet test` і зібрати новий setup через `build.ps1`.
 
 ---
 
