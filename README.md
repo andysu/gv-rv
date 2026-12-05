@@ -114,6 +114,9 @@ gv-rv/
 .\build.ps1 -Bump Patch
 .\build.ps1 -Version 1.1.0
 
+# Збірка та публікація на GitHub Releases (автоматично видаляє старі релізи й залишає лише новий):
+.\build.ps1 -Bump Patch -PublishRelease
+
 # Або із явним шляхом до локальної теки GeoCodecReg:
 .\build.ps1 -CodecSource "D:\Installers\GeoCodecReg"
 ```

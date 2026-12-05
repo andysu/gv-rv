@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$OutputDir = '',
     [string]$Configuration = 'Release',
@@ -9,7 +9,9 @@ param(
     [switch]$SkipTests,
     [switch]$RefreshPrereqs,
     [switch]$RequireCodec,
-    [switch]$KeepStaging
+    [switch]$KeepStaging,
+    [switch]$PublishRelease,
+    [string]$ReleaseNotes = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -308,3 +310,33 @@ Write-Host "    Lite      : $updateExePath ($updateSizeMb MB)"
 Write-Host '    DotNet    : windowsdesktop-runtime-8-win-x86.exe (auto if missing, full only)'
 Write-Host '    VC++ 2008 : vcredist_2008_x86.exe (auto if missing, full only)'
 Write-Host "    Codecs    : $(if ($resolvedCodecDir) { "$resolvedCodecDir (silent INF install if missing, full only)" } else { 'none' })"
+
+if ($PublishRelease) {
+    $ghCmd = Get-Command gh -ErrorAction SilentlyContinue
+    $ghExe = if ($ghCmd) { $ghCmd.Source } elseif (Test-Path 'C:\Program Files\GitHub CLI\gh.exe') { 'C:\Program Files\GitHub CLI\gh.exe' } else { $null }
+    if (-not $ghExe) {
+        throw 'GitHub CLI (gh) not found. Install gh or publish release manually.'
+    }
+
+    $tagName = "v$resolvedVersion"
+    $existingTags = @(& $ghExe release list --limit 100 --json tagName --jq '.[].tagName' 2>$null | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    $notesText = if ([string]::IsNullOrWhiteSpace($ReleaseNotes)) {
+        "Повний інсталятор ($installerBaseName.exe) та легке оновлення ($liteInstallerBaseName.exe)."
+    } else {
+        $ReleaseNotes
+    }
+
+    Write-Host "==> Publishing GitHub Release $tagName..." -ForegroundColor Cyan
+    & $ghExe release create $tagName $setupExePath $updateExePath --title "gv-rv $tagName" --notes $notesText
+    if ($LASTEXITCODE -ne 0) {
+        throw "gh release create failed with exit code $LASTEXITCODE."
+    }
+
+    foreach ($oldTag in $existingTags) {
+        if ($oldTag -ne $tagName) {
+            Write-Host "    Removing old release $oldTag..." -ForegroundColor Yellow
+            & $ghExe release delete $oldTag --yes --cleanup-tag
+            git tag -d $oldTag 2>$null | Out-Null
+        }
+    }
+}
