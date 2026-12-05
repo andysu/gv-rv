@@ -25,6 +25,9 @@
   - Погоджено: 2026-12-05; уточнення 2026-12-05: реалізувати як третю тему поруч із `Metro Light` / `Metro Dark`, без додавання кнопки збереження скріншота (`BMP/PNG`), виконувати після пункту 14.
   - План: (1) `AppThemeMode` (`Light`, `Dark`, `ClassicViewLog`) у `AppSettings` (зі зворотною сумісністю `IsDarkTheme`) та `ThemeManager` + тести; (2) `ClassicViewLogTheme.xaml` (металеві градієнти, круглі кнопки, синій LCD-дисплей, жовто-чорний OSD у `CameraTileControl`); (3) адаптація макета `MainWindow` під режим `ClassicViewLog` із збереженням наявного функціоналу.
   - Перевірка: створено `AppThemeMode.cs`, `ClassicViewLogTheme.xaml`, додано стилі в `MetroStyles.xaml`, адаптовано `MainWindow.xaml(.cs)`, `CameraTileControl.xaml`, `ThemeManager.cs`, `AppSettingsStore.cs` та тест у `AppSettingsStoreTests.cs`; XML `.xaml`/`.resx` (9/9), паритет ключів EN/UK та паритет ключів тем валідні (`OK`); `dotnet test`/`dotnet build` потребують запуску на Windows.
+- [ ] 16. **Виправлення збірки WPF (`SeekRelative`) і автотести паритету ресурсів/тем** — усунути помилку компіляції `CS0103` у `MainWindow.xaml.cs` після коміту `463b63a` та закріпити перевірку `.resx`/темових словників у `gv-rv.Tests`.
+  - Погоджено: 2026-12-05
+  - План: (1) винести `SeekRelative(TimeSpan delta)` у `MainWindow.xaml.cs` для `ClassicSeekBackButton_Click`, `ClassicSeekForwardButton_Click` та `Key.Left`/`Key.Right`; (2) додати юніт-тести паритету ключів `Strings.resx` ↔ `Strings.uk.resx` і словників тем (`LightTheme`, `DarkTheme`, `ClassicViewLogTheme`) у `gv-rv.Tests`; (3) перевірити `dotnet build gv-rv.sln -c Release` і `dotnet test gv-rv.Tests/gv-rv.Tests.csproj`.
 
 ---
 
