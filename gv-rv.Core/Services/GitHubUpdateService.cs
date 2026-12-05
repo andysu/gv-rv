@@ -18,6 +18,7 @@ public sealed class GitHubUpdateService : IDisposable
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
     private readonly string _latestReleaseApiUrl;
+    private readonly string _releasesListApiUrl;
 
     public GitHubUpdateService(
         HttpClient? httpClient = null,
@@ -39,6 +40,7 @@ public sealed class GitHubUpdateService : IDisposable
         }
 
         _latestReleaseApiUrl = $"https://api.github.com/repos/{owner}/{repo}/releases/latest";
+        _releasesListApiUrl = $"https://api.github.com/repos/{owner}/{repo}/releases?per_page=10";
     }
 
     public static Version GetCurrentAppVersion(Assembly? assembly = null)
@@ -99,75 +101,132 @@ public sealed class GitHubUpdateService : IDisposable
         try
         {
             using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                return null;
-            }
-
-            if (!root.TryGetProperty("tag_name", out var tagProp) || tagProp.ValueKind != JsonValueKind.String)
-            {
-                return null;
-            }
-
-            var tagName = tagProp.GetString() ?? string.Empty;
-            var version = TryParseVersion(tagName);
-            if (version is null)
-            {
-                return null;
-            }
-
-            var htmlUrl = root.TryGetProperty("html_url", out var htmlProp) && htmlProp.ValueKind == JsonValueKind.String
-                ? htmlProp.GetString() ?? string.Empty
-                : string.Empty;
-
-            var body = root.TryGetProperty("body", out var bodyProp) && bodyProp.ValueKind == JsonValueKind.String
-                ? bodyProp.GetString() ?? string.Empty
-                : string.Empty;
-
-            GitHubReleaseAsset? installerAsset = null;
-            if (root.TryGetProperty("assets", out var assetsProp) && assetsProp.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var asset in assetsProp.EnumerateArray())
-                {
-                    if (asset.ValueKind != JsonValueKind.Object)
-                    {
-                        continue;
-                    }
-
-                    var name = asset.TryGetProperty("name", out var nameProp) && nameProp.ValueKind == JsonValueKind.String
-                        ? nameProp.GetString() ?? string.Empty
-                        : string.Empty;
-
-                    if (!IsWindowsX86InstallerAsset(name))
-                    {
-                        continue;
-                    }
-
-                    var downloadUrl = asset.TryGetProperty("browser_download_url", out var urlProp) && urlProp.ValueKind == JsonValueKind.String
-                        ? urlProp.GetString() ?? string.Empty
-                        : string.Empty;
-
-                    if (string.IsNullOrWhiteSpace(downloadUrl))
-                    {
-                        continue;
-                    }
-
-                    var size = asset.TryGetProperty("size", out var sizeProp) && sizeProp.TryGetInt64(out var parsedSize)
-                        ? Math.Max(0, parsedSize)
-                        : 0L;
-
-                    installerAsset = new GitHubReleaseAsset(name, downloadUrl, size);
-                    break;
-                }
-            }
-
-            return new GitHubReleaseInfo(tagName, version, htmlUrl, body, installerAsset);
+            return ParseReleaseElement(doc.RootElement);
         }
         catch (JsonException)
         {
             return null;
         }
+    }
+
+    public static GitHubReleaseInfo? ParseLatestFromReleasesListJson(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            GitHubReleaseInfo? bestStable = null;
+            GitHubReleaseInfo? bestAny = null;
+
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                var parsed = ParseReleaseElement(item);
+                if (parsed is null)
+                {
+                    continue;
+                }
+
+                var isPreRelease = item.TryGetProperty("prerelease", out var preProp)
+                    && preProp.ValueKind == JsonValueKind.True;
+
+                if (!isPreRelease && (bestStable is null || parsed.Version > bestStable.Version))
+                {
+                    bestStable = parsed;
+                }
+
+                if (bestAny is null || parsed.Version > bestAny.Version)
+                {
+                    bestAny = parsed;
+                }
+            }
+
+            return bestStable ?? bestAny;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static GitHubReleaseInfo? ParseReleaseElement(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        if (root.TryGetProperty("draft", out var draftProp) && draftProp.ValueKind == JsonValueKind.True)
+        {
+            return null;
+        }
+
+        if (!root.TryGetProperty("tag_name", out var tagProp) || tagProp.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        var tagName = tagProp.GetString() ?? string.Empty;
+        var version = TryParseVersion(tagName);
+        if (version is null)
+        {
+            return null;
+        }
+
+        var htmlUrl = root.TryGetProperty("html_url", out var htmlProp) && htmlProp.ValueKind == JsonValueKind.String
+            ? htmlProp.GetString() ?? string.Empty
+            : string.Empty;
+
+        var body = root.TryGetProperty("body", out var bodyProp) && bodyProp.ValueKind == JsonValueKind.String
+            ? bodyProp.GetString() ?? string.Empty
+            : string.Empty;
+
+        GitHubReleaseAsset? installerAsset = null;
+        if (root.TryGetProperty("assets", out var assetsProp) && assetsProp.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var asset in assetsProp.EnumerateArray())
+            {
+                if (asset.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                var name = asset.TryGetProperty("name", out var nameProp) && nameProp.ValueKind == JsonValueKind.String
+                    ? nameProp.GetString() ?? string.Empty
+                    : string.Empty;
+
+                if (!IsWindowsX86InstallerAsset(name))
+                {
+                    continue;
+                }
+
+                var downloadUrl = asset.TryGetProperty("browser_download_url", out var urlProp) && urlProp.ValueKind == JsonValueKind.String
+                    ? urlProp.GetString() ?? string.Empty
+                    : string.Empty;
+
+                if (string.IsNullOrWhiteSpace(downloadUrl))
+                {
+                    continue;
+                }
+
+                var size = asset.TryGetProperty("size", out var sizeProp) && sizeProp.TryGetInt64(out var parsedSize)
+                    ? Math.Max(0, parsedSize)
+                    : 0L;
+
+                installerAsset = new GitHubReleaseAsset(name, downloadUrl, size);
+                break;
+            }
+        }
+
+        return new GitHubReleaseInfo(tagName, version, htmlUrl, body, installerAsset);
     }
 
     public async Task<UpdateCheckResult> CheckForUpdatesAsync(
@@ -178,11 +237,12 @@ public sealed class GitHubUpdateService : IDisposable
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, _latestReleaseApiUrl);
-            request.Headers.UserAgent.Add(new ProductInfoHeaderValue("gv-rv", normalizedCurrent.ToString(3)));
-            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+            using var response = await SendGitHubGetAsync(_latestReleaseApiUrl, normalizedCurrent, cancellationToken);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                return await CheckReleasesListFallbackAsync(normalizedCurrent, cancellationToken);
+            }
 
-            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
                 return new UpdateCheckResult(
@@ -218,6 +278,45 @@ public sealed class GitHubUpdateService : IDisposable
                 LatestRelease: null,
                 ErrorMessage: ex.Message);
         }
+    }
+
+    private async Task<UpdateCheckResult> CheckReleasesListFallbackAsync(
+        Version normalizedCurrent,
+        CancellationToken cancellationToken)
+    {
+        using var response = await SendGitHubGetAsync(_releasesListApiUrl, normalizedCurrent, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return new UpdateCheckResult(
+                IsUpdateAvailable: false,
+                CurrentVersion: normalizedCurrent,
+                LatestRelease: null,
+                ErrorMessage: $"HTTP {(int)response.StatusCode} ({response.ReasonPhrase})");
+        }
+
+        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var release = ParseLatestFromReleasesListJson(json);
+        if (release is null)
+        {
+            return new UpdateCheckResult(
+                IsUpdateAvailable: false,
+                CurrentVersion: normalizedCurrent,
+                LatestRelease: null);
+        }
+
+        var isNewer = release.Version > normalizedCurrent;
+        return new UpdateCheckResult(isNewer, normalizedCurrent, release);
+    }
+
+    private Task<HttpResponseMessage> SendGitHubGetAsync(
+        string url,
+        Version normalizedCurrent,
+        CancellationToken cancellationToken)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.UserAgent.Add(new ProductInfoHeaderValue("gv-rv", normalizedCurrent.ToString(3)));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        return _httpClient.SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
     }
 
     public async Task<string> DownloadInstallerAsync(
