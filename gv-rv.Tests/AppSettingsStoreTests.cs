@@ -50,7 +50,8 @@ public sealed class AppSettingsStoreTests : IDisposable
             ArchiveDirectory: @"  \\Mac\Home\Downloads\Record  ",
             VideoBrightness: 0.15,
             VideoContrast: 1.35,
-            VideoSmoothness: 0.6);
+            VideoSmoothness: 0.6,
+            AutoCheckUpdates: false);
         Assert.True(store.TrySave(input));
         Assert.True(File.Exists(path));
 
@@ -61,6 +62,7 @@ public sealed class AppSettingsStoreTests : IDisposable
         Assert.Equal(0.15, loaded.VideoBrightness, 3);
         Assert.Equal(1.35, loaded.VideoContrast, 3);
         Assert.Equal(0.6, loaded.VideoSmoothness, 3);
+        Assert.False(loaded.AutoCheckUpdates);
     }
 
     [Fact]

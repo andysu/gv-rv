@@ -142,4 +142,52 @@
   <data name="TimelineResetZoomToolTip" xml:space="preserve">
     <value>Скинути масштаб таймлайну на весь день (або подвійний клік)</value>
   </data>
+  <data name="CheckUpdates" xml:space="preserve">
+    <value>Оновлення</value>
+  </data>
+  <data name="CheckUpdatesAvailableFormat" xml:space="preserve">
+    <value>Оновити до v{0}</value>
+  </data>
+  <data name="CheckUpdatesToolTip" xml:space="preserve">
+    <value>Перевірити наявність оновлень на GitHub Releases</value>
+  </data>
+  <data name="UpdateAvailableTitle" xml:space="preserve">
+    <value>Оновлення програми</value>
+  </data>
+  <data name="UpdateAvailableHeaderFormat" xml:space="preserve">
+    <value>Доступна нова версія {0} (встановлено: {1})</value>
+  </data>
+  <data name="UpdateUpToDateTitle" xml:space="preserve">
+    <value>Оновлення</value>
+  </data>
+  <data name="UpdateUpToDateMessageFormat" xml:space="preserve">
+    <value>Ви використовуєте найновішу версію ({0}).</value>
+  </data>
+  <data name="UpdateCheckFailedFormat" xml:space="preserve">
+    <value>Не вдалося перевірити оновлення: {0}</value>
+  </data>
+  <data name="UpdateDownloadAndInstall" xml:space="preserve">
+    <value>Завантажити й оновити</value>
+  </data>
+  <data name="UpdateOpenReleasesPage" xml:space="preserve">
+    <value>Сторінка релізів</value>
+  </data>
+  <data name="UpdateLater" xml:space="preserve">
+    <value>Пізніше</value>
+  </data>
+  <data name="UpdateCancel" xml:space="preserve">
+    <value>Скасувати</value>
+  </data>
+  <data name="UpdateDownloadingFormat" xml:space="preserve">
+    <value>Завантаження інсталятора... {0:0}%</value>
+  </data>
+  <data name="UpdateDownloadFailedFormat" xml:space="preserve">
+    <value>Помилка завантаження інсталятора: {0}</value>
+  </data>
+  <data name="UpdateNoInstallerAsset" xml:space="preserve">
+    <value>У цьому релізі не знайдено інсталятор Windows x86. Ви можете завантажити його вручну зі сторінки релізів.</value>
+  </data>
+  <data name="UpdateAutoCheckLabel" xml:space="preserve">
+    <value>Перевіряти оновлення при запуску</value>
+  </data>
 </root>

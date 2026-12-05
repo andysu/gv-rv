@@ -9,4 +9,5 @@ public sealed record AppSettings(
     string? ArchiveDirectory = null,
     double VideoBrightness = 0.0,
     double VideoContrast = 1.0,
-    double VideoSmoothness = 0.0);
+    double VideoSmoothness = 0.0,
+    bool AutoCheckUpdates = true);

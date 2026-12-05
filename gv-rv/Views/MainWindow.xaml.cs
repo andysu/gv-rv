@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private readonly ArchiveIndexer _indexer = new();
     private readonly AviRepairService _aviRepairService = new();
     private readonly ArchiveSessionController _controller = new();
+    private readonly GitHubUpdateService _updateService = new();
     private readonly List<CameraTileControl> _tiles = new(8);
     private readonly Dictionary<CameraTileControl, CancellationTokenSource> _tileLoadCts = new();
     private readonly ConcurrentDictionary<string, AviRepairService.AviInspectionResult> _aviInspectionCache = new(StringComparer.OrdinalIgnoreCase);
@@ -37,6 +38,7 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _indexCts;
     private CancellationTokenSource? _treeInspectCts;
     private ArchiveIndexResult? _lastIndexResult;
+    private UpdateCheckResult? _latestUpdateCheck;
     private IReadOnlyList<DailyTimelineHelper.ProjectedSegment> _projectedTimelineSegments = Array.Empty<DailyTimelineHelper.ProjectedSegment>();
     private Rectangle? _dayPlayheadRect;
     private Rectangle? _dayHoverLine;
@@ -111,6 +113,11 @@ public partial class MainWindow : Window
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         Loaded -= MainWindow_Loaded;
+        if (_settings.AutoCheckUpdates)
+        {
+            _ = CheckForUpdatesSilentlyAsync();
+        }
+
         var savedDir = _settings.ArchiveDirectory;
         if (!string.IsNullOrWhiteSpace(savedDir) && Directory.Exists(savedDir))
         {
@@ -1382,7 +1389,8 @@ public partial class MainWindow : Window
         string? archiveDirectory = null,
         double? videoBrightness = null,
         double? videoContrast = null,
-        double? videoSmoothness = null)
+        double? videoSmoothness = null,
+        bool? autoCheckUpdates = null)
     {
         _settings = new AppSettings(
             Language: language ?? Loc.Instance.CurrentLanguageCode,
@@ -1390,7 +1398,8 @@ public partial class MainWindow : Window
             ArchiveDirectory: archiveDirectory ?? _settings.ArchiveDirectory,
             VideoBrightness: videoBrightness ?? _settings.VideoBrightness,
             VideoContrast: videoContrast ?? _settings.VideoContrast,
-            VideoSmoothness: videoSmoothness ?? _settings.VideoSmoothness);
+            VideoSmoothness: videoSmoothness ?? _settings.VideoSmoothness,
+            AutoCheckUpdates: autoCheckUpdates ?? _settings.AutoCheckUpdates);
         AppSettingsStore.Default.TrySave(_settings);
     }
 
@@ -1399,6 +1408,7 @@ public partial class MainWindow : Window
         UpdateArchiveStatusText();
         UpdatePlayPauseButtonText();
         UpdateThemeButtonText();
+        UpdateUpdatesButtonText();
         RefreshCameraList(selectFirst: false);
     }
 
@@ -1427,6 +1437,98 @@ public partial class MainWindow : Window
     private void UpdateThemeButtonText()
     {
         ThemeToggleButton.Content = Loc.Instance[ThemeManager.Instance.IsDark ? "ThemeNight" : "ThemeDay"];
+    }
+
+    private void UpdateUpdatesButtonText()
+    {
+        if (_latestUpdateCheck is { IsUpdateAvailable: true, LatestRelease: not null })
+        {
+            CheckUpdatesButton.Content = Loc.Instance.Format(
+                "CheckUpdatesAvailableFormat",
+                _latestUpdateCheck.LatestRelease.Version.ToString(3));
+            CheckUpdatesButton.SetResourceReference(BackgroundProperty, "AccentBrush");
+            CheckUpdatesButton.SetResourceReference(ForegroundProperty, "AccentTextBrush");
+        }
+        else
+        {
+            CheckUpdatesButton.Content = Loc.Instance["CheckUpdates"];
+            CheckUpdatesButton.SetResourceReference(BackgroundProperty, "SurfaceAltBgBrush");
+            CheckUpdatesButton.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
+        }
+    }
+
+    private async Task CheckForUpdatesSilentlyAsync()
+    {
+        try
+        {
+            var result = await _updateService.CheckForUpdatesAsync();
+            if (result.IsUpdateAvailable)
+            {
+                _latestUpdateCheck = result;
+                UpdateUpdatesButtonText();
+            }
+        }
+        catch
+        {
+            // Ignore background startup update check failures.
+        }
+    }
+
+    private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesButton.IsEnabled = false;
+        try
+        {
+            var result = await _updateService.CheckForUpdatesAsync();
+            _latestUpdateCheck = result;
+            UpdateUpdatesButtonText();
+
+            if (!string.IsNullOrWhiteSpace(result.ErrorMessage))
+            {
+                MessageBox.Show(
+                    this,
+                    Loc.Instance.Format("UpdateCheckFailedFormat", result.ErrorMessage),
+                    Loc.Instance["UpdateUpToDateTitle"],
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            if (!result.IsUpdateAvailable || result.LatestRelease is null)
+            {
+                MessageBox.Show(
+                    this,
+                    Loc.Instance.Format("UpdateUpToDateMessageFormat", result.CurrentVersion.ToString(3)),
+                    Loc.Instance["UpdateUpToDateTitle"],
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            var dialog = new UpdateDialog(
+                _updateService,
+                result.CurrentVersion,
+                result.LatestRelease,
+                _settings.AutoCheckUpdates)
+            {
+                Owner = this
+            };
+            dialog.ShowDialog();
+
+            if (dialog.AutoCheckUpdates != _settings.AutoCheckUpdates)
+            {
+                SaveSettings(autoCheckUpdates: dialog.AutoCheckUpdates);
+            }
+
+            if (dialog.InstallerLaunched)
+            {
+                Application.Current.Shutdown();
+            }
+        }
+        finally
+        {
+            CheckUpdatesButton.IsEnabled = true;
+        }
     }
 
     private void TimelineSegmentsCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => RedrawDailyTimeline(force: true);
@@ -1788,6 +1890,7 @@ public partial class MainWindow : Window
         CancelAllTileLoads();
         _playbackTimer.Stop();
         _aviRepairService.ClearCache();
+        _updateService.Dispose();
         base.OnClosed(e);
     }
 }
