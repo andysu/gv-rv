@@ -12,6 +12,7 @@ using System.Windows.Threading;
 using GvRv.Core.Models;
 using GvRv.Core.Services;
 using GvRv.Localization;
+using GvRv.Services;
 using GvRv.Themes;
 using GvRv.ViewModels;
 using Microsoft.Win32;
@@ -27,6 +28,7 @@ public partial class MainWindow : Window
     private readonly AviRepairService _aviRepairService = new();
     private readonly ArchiveSessionController _controller = new();
     private readonly GitHubUpdateService _updateService = new();
+    private readonly CodecDialogSuppressor _codecDialogSuppressor = new();
     private readonly List<CameraTileControl> _tiles = new(8);
     private readonly Dictionary<CameraTileControl, CancellationTokenSource> _tileLoadCts = new();
     private readonly ConcurrentDictionary<string, AviRepairService.AviInspectionResult> _aviInspectionCache = new(StringComparer.OrdinalIgnoreCase);
@@ -2127,6 +2129,7 @@ public partial class MainWindow : Window
         _playbackTimer.Stop();
         _aviRepairService.ClearCache();
         _updateService.Dispose();
+        _codecDialogSuppressor.Dispose();
         base.OnClosed(e);
     }
 }
