@@ -230,6 +230,7 @@ public partial class MainWindow : Window
 
     private void PopulateRecordingsTreeForPrimaryCamera()
     {
+        UpdateClassicLcdCameraText();
         CancelTreeInspection();
         CancelMotionAnalysis();
         _treeInspectCts = new CancellationTokenSource();
@@ -690,7 +691,7 @@ public partial class MainWindow : Window
         Layout8Button.Tag = _controller.LayoutMode == GridLayoutMode.Octa ? "Active" : null;
 
         var visible = _controller.GetVisibleCameraIds();
-        ClassicLcdGridText.Text = $"{visible.Count}CH";
+        UpdateClassicLcdCameraText();
 
         for (var i = 0; i < _tiles.Count; i++)
         {
@@ -707,6 +708,12 @@ public partial class MainWindow : Window
                 tile.Visibility = Visibility.Collapsed;
             }
         }
+    }
+
+    private void UpdateClassicLcdCameraText()
+    {
+        var camId = _controller.PrimaryCameraId;
+        ClassicLcdGridText.Text = camId > 0 ? $"CH{camId}" : "--CH";
     }
 
     private static void PositionTileInGrid(
