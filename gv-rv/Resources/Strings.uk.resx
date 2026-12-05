@@ -97,6 +97,33 @@
   <data name="ThemeNight" xml:space="preserve">
     <value>☾ Ніч</value>
   </data>
+  <data name="ThemeClassic" xml:space="preserve">
+    <value>▣ ViewLog</value>
+  </data>
+  <data name="ClassicExitToolTip" xml:space="preserve">
+    <value>Вийти з gv-rv</value>
+  </data>
+  <data name="ClassicSwitchLayoutToolTip" xml:space="preserve">
+    <value>Перемкнути сітку камер (1 / 4 / 8)</value>
+  </data>
+  <data name="ClassicSeekBackToolTip" xml:space="preserve">
+    <value>Назад на 10 секунд</value>
+  </data>
+  <data name="ClassicSeekForwardToolTip" xml:space="preserve">
+    <value>Вперед на 10 секунд</value>
+  </data>
+  <data name="ClassicSpeedSlowerToolTip" xml:space="preserve">
+    <value>Зменшити швидкість</value>
+  </data>
+  <data name="ClassicSpeedFasterToolTip" xml:space="preserve">
+    <value>Збільшити швидкість</value>
+  </data>
+  <data name="ClassicSwitchThemeToolTip" xml:space="preserve">
+    <value>Перемкнути тему (День / Ніч / ViewLog Класика)</value>
+  </data>
+  <data name="ClassicSwitchLanguageToolTip" xml:space="preserve">
+    <value>Перемкнути мову (EN / UK)</value>
+  </data>
   <data name="UnhandledUiErrorFormat" xml:space="preserve">
     <value>Непередбачена помилка інтерфейсу: {0}</value>
   </data>

@@ -29,12 +29,12 @@
         <Border Background="{DynamicResource TileHeaderBgBrush}"
                 HorizontalAlignment="Left"
                 VerticalAlignment="Top"
-                Padding="8,4"
-                Margin="6"
+                Padding="5,2"
+                Margin="4"
                 IsHitTestVisible="False">
             <TextBlock x:Name="HeaderText"
-                       Foreground="{DynamicResource TextPrimaryBrush}"
-                       FontSize="12"
+                       Foreground="{DynamicResource TileHeaderTextBrush}"
+                       FontSize="11.5"
                        FontWeight="SemiBold"
                        Text="{Binding [CameraHeaderPlaceholder], Source={x:Static loc:Loc.Instance}}" />
         </Border>
@@ -43,14 +43,14 @@
                 Background="{DynamicResource TileHeaderBgBrush}"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Top"
-                Padding="8,4"
-                Margin="6"
+                Padding="5,2"
+                Margin="4"
                 Visibility="Collapsed"
                 IsHitTestVisible="False">
             <TextBlock x:Name="TimestampText"
-                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       Foreground="{DynamicResource TileHeaderTextBrush}"
                        FontFamily="Consolas"
-                       FontSize="12"
+                       FontSize="11.5"
                        FontWeight="SemiBold" />
         </Border>
 

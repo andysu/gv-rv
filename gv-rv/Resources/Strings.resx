@@ -97,6 +97,33 @@
   <data name="ThemeNight" xml:space="preserve">
     <value>☾ Night</value>
   </data>
+  <data name="ThemeClassic" xml:space="preserve">
+    <value>▣ ViewLog</value>
+  </data>
+  <data name="ClassicExitToolTip" xml:space="preserve">
+    <value>Exit gv-rv</value>
+  </data>
+  <data name="ClassicSwitchLayoutToolTip" xml:space="preserve">
+    <value>Switch camera grid (1 / 4 / 8)</value>
+  </data>
+  <data name="ClassicSeekBackToolTip" xml:space="preserve">
+    <value>Seek backward 10 seconds</value>
+  </data>
+  <data name="ClassicSeekForwardToolTip" xml:space="preserve">
+    <value>Seek forward 10 seconds</value>
+  </data>
+  <data name="ClassicSpeedSlowerToolTip" xml:space="preserve">
+    <value>Decrease playback speed</value>
+  </data>
+  <data name="ClassicSpeedFasterToolTip" xml:space="preserve">
+    <value>Increase playback speed</value>
+  </data>
+  <data name="ClassicSwitchThemeToolTip" xml:space="preserve">
+    <value>Switch UI theme (Day / Night / ViewLog Classic)</value>
+  </data>
+  <data name="ClassicSwitchLanguageToolTip" xml:space="preserve">
+    <value>Switch language (EN / UK)</value>
+  </data>
   <data name="UnhandledUiErrorFormat" xml:space="preserve">
     <value>Unexpected UI error: {0}</value>
   </data>

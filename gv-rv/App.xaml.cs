@@ -37,7 +37,7 @@ public partial class App : Application
 
         var settings = AppSettingsStore.Default.Load(Loc.Instance.CurrentLanguageCode);
         Loc.Instance.SetLanguage(settings.Language);
-        ThemeManager.Instance.ApplyTheme(settings.IsDarkTheme);
+        ThemeManager.Instance.ApplyTheme(settings.ResolveThemeMode());
 
         base.OnStartup(e);
     }

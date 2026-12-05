@@ -44,7 +44,7 @@
 - **Швидкість відтворення:** **`1/2x`**, **`1x`**, **`2x`**, **`4x`**, **`8x`**.
 - **Корекція зображення на GPU (`VideoAdjust.ps` / `VideoAdjustmentEffect`):** вбудований HLSL pixel shader (`ps_2_0`) + `BitmapScalingMode="Fant"` для регулювання **Яскравості**, **Контрасту** та **Згладжування** без додаткового навантаження на CPU (при стандартних налаштуваннях шейдер автоматично вимикається).
 - **Збереження активного кліпу:** кнопка **«Зберегти...»** (`Save Clip...`) експортує поточний активний фрагмент у локальний `.avi` файл (з авто-відновленням індексу при потребі).
-- **Теми, мови та оновлення:** Metro Dark / Light теми, живе перемикання **EN / UK**, збереження налаштувань користувача, перевірка та завантаження оновлень із **GitHub Releases**.
+- **Теми, мови та оновлення:** Metro Dark / Light та класичний скін **ViewLog Classic** (зі сріблястим корпусом, синім LCD-дисплеєм і розкладкою `1+7`), живе перемикання **EN / UK**, збереження налаштувань користувача, перевірка та завантаження оновлень із **GitHub Releases**.
 
 ---
 
@@ -62,7 +62,7 @@ gv-rv/
 │   ├── dotnet/                         # .NET 8 Desktop Runtime (x86)
 │   └── vcredist/                       # VC++ 2008 Redistributable (x86)
 ├── gv-rv.Core/                         # Ядро (net8.0): моделі та сервіси
-│   ├── Models/                         # ArchiveSegment, AppSettings, GridLayoutMode тощо
+│   ├── Models/                         # ArchiveSegment, AppSettings, AppThemeMode, GridLayoutMode тощо
 │   └── Services/
 │       ├── AppSettingsStore.cs         # Збереження налаштувань
 │       ├── ArchiveIndexer.cs           # Швидке багатопотокове сканування архіву
@@ -79,7 +79,7 @@ gv-rv/
 │   ├── Shaders/VideoAdjust.hlsl(.ps)   # Скомпільований HLSL pixel shader (ps_2_0)
 │   ├── Localization/Loc.cs             # Перемикач локалізації (EN / UK)
 │   ├── Resources/Strings(.uk).resx     # Ресурси рядків EN / UK
-│   ├── Themes/                         # DarkTheme / LightTheme / MetroStyles / ThemeManager
+│   ├── Themes/                         # DarkTheme / LightTheme / ClassicViewLogTheme / MetroStyles / ThemeManager
 │   ├── ViewModels/ArchiveTreeNodes.cs  # Вузли дерева дат і сегментів ((?), !, тривалість)
 │   └── Views/
 │       ├── CameraTileControl.xaml(.cs) # Плитка камери, OSD, preload і GPU-шейдер

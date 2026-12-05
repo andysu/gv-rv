@@ -54,14 +54,21 @@ public sealed class AppSettingsStore
                 ? null
                 : parsed.ArchiveDirectory.Trim();
 
+            var resolvedTheme = parsed.ResolveThemeMode();
+            if (!Enum.IsDefined(resolvedTheme))
+            {
+                resolvedTheme = parsed.IsDarkTheme ? AppThemeMode.Dark : AppThemeMode.Light;
+            }
+
             return new AppSettings(
                 lang,
-                parsed.IsDarkTheme,
+                resolvedTheme == AppThemeMode.Dark,
                 dir,
                 ClampFinite(parsed.VideoBrightness, -0.5, 0.5, 0.0),
                 ClampFinite(parsed.VideoContrast, 0.5, 2.0, 1.0),
                 ClampFinite(parsed.VideoSmoothness, 0.0, 1.0, 0.0),
-                parsed.AutoCheckUpdates);
+                parsed.AutoCheckUpdates,
+                resolvedTheme);
         }
         catch (IOException)
         {
@@ -81,14 +88,21 @@ public sealed class AppSettingsStore
     {
         ArgumentNullException.ThrowIfNull(settings);
 
+        var resolvedTheme = settings.ResolveThemeMode();
+        if (!Enum.IsDefined(resolvedTheme))
+        {
+            resolvedTheme = AppThemeMode.Light;
+        }
+
         var normalized = new AppSettings(
             NormalizeLanguage(settings.Language),
-            settings.IsDarkTheme,
+            resolvedTheme == AppThemeMode.Dark,
             string.IsNullOrWhiteSpace(settings.ArchiveDirectory) ? null : settings.ArchiveDirectory.Trim(),
             ClampFinite(settings.VideoBrightness, -0.5, 0.5, 0.0),
             ClampFinite(settings.VideoContrast, 0.5, 2.0, 1.0),
             ClampFinite(settings.VideoSmoothness, 0.0, 1.0, 0.0),
-            settings.AutoCheckUpdates);
+            settings.AutoCheckUpdates,
+            resolvedTheme);
 
         try
         {

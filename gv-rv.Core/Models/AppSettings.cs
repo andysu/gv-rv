@@ -10,4 +10,9 @@ public sealed record AppSettings(
     double VideoBrightness = 0.0,
     double VideoContrast = 1.0,
     double VideoSmoothness = 0.0,
-    bool AutoCheckUpdates = true);
+    bool AutoCheckUpdates = true,
+    AppThemeMode? ThemeMode = null)
+{
+    public AppThemeMode ResolveThemeMode() =>
+        ThemeMode ?? (IsDarkTheme ? AppThemeMode.Dark : AppThemeMode.Light);
+}
