@@ -250,4 +250,55 @@
   <data name="MotionCompletedFormat" xml:space="preserve">
     <value>Motion search completed. Segments with motion: {0} of {1}.</value>
   </data>
+  <data name="HelpButtonText" xml:space="preserve">
+    <value>?</value>
+  </data>
+  <data name="HelpButtonTooltip" xml:space="preserve">
+    <value>Help: controls and hotkeys (F1)</value>
+  </data>
+  <data name="HelpTitle" xml:space="preserve">
+    <value>gv-rv — Controls &amp; Hotkeys</value>
+  </data>
+  <data name="HelpIntro" xml:space="preserve">
+    <value>Quick reference for toolbar buttons, archive navigation, timeline, and keyboard shortcuts.</value>
+  </data>
+  <data name="HelpClose" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="HelpBody" xml:space="preserve">
+    <value>TOP / SIDE TOOLBAR
+• Open Archive — select a local GeoVision archive folder (Cam01..CamN / YYYYMMDD).
+• Save Clip — export the currently playing video fragment to a file.
+• Grid 1 / 4 / 8 — switch camera layout (1 full-screen tile, 2x2 grid, or 8-camera grid).
+• Video Adjust — open sliders for Brightness, Contrast, and Smoothness.
+• Motion Search — scan all segments of the selected camera and date for motion; segments turn black (no motion) or orange (motion found) as they finish.
+• Next Motion — jump to the next detected motion interval on the timeline.
+• Language (EN / UK) — switch interface language.
+• Theme (Day / Night / Classic) — switch between Light, Dark, and Classic ViewLog themes.
+• Updates — check GitHub Releases for a newer version and install it.
+• ? (Help) — open this reference window (shortcut: F1).
+
+ARCHIVE TREE (LEFT PANEL)
+• Cameras list — select the active camera.
+• Dates &amp; segments — grey items are still measuring duration and cannot be selected yet; black items are ready; orange items contain detected motion; [!] marks damaged AVI headers.
+
+VIDEO &amp; PLAYBACK
+• Left-click on video — toggle Play / Pause.
+• Play / Pause &amp; Stop — start, pause, or stop playback and return to the start.
+• Playback slider — scrub across the selected day.
+• Speed (1/2x, 1x, 2x, 4x, 8x) — change playback speed.
+
+TIMELINE
+• Mouse wheel — zoom in / out around the cursor.
+• Right mouse button drag — pan left / right along the zoomed timeline.
+• Double-click or Reset Zoom — reset timeline zoom back to 24 hours.
+• Green bars — available recordings; orange markers — motion intervals.
+
+HOTKEYS
+• Space — Play / Pause
+• Left / Right — seek -10s / +10s (Shift + Left / Right — -60s / +60s)
+• Up / Down — increase / decrease playback speed
+• 1 / 4 / 8 — switch camera grid layout
+• F1 — open Help</value>
+  </data>
 </root>
