@@ -69,6 +69,9 @@
   - Погоджено: 2026-12-05
   - План: (1) додати ключі довідки в `Strings.resx` / `Strings.uk.resx`; (2) створити `HelpDialog.xaml(.cs)` із підтримкою тем; (3) додати `HelpButton`, `ClassicHelpButton` і гарячу клавішу `F1` у `MainWindow.xaml(.cs)`; (4) оновити `README.md`, зібрати `v1.0.23` (`build.ps1 -Bump Patch`), прогнати тести й випустити GitHub Release з обома інсталяторами.
   - Перевірка: додано ключі довідки (`Help*`) у `Strings.resx` / `Strings.uk.resx`, створено `HelpDialog.xaml(.cs)`, додано `HelpButton`, `ClassicHelpButton` та `Key.F1` у `MainWindow.xaml(.cs)`, оновлено `README.md`; пройдено `59/59` тестів, зібрано `gv-rv-setup-v1.0.23-win-x86.exe` (`67.09 MB`) і `gv-rv-update-v1.0.23-win-x86.exe` (`2.47 MB`).
+- [ ] 27. **Відображення номера активної камери (`CH1`, `CH2`, `CH3`) у синьому LCD-дисплеї** — замінити статичне `{count}CH` у `ClassicLcdGridText` на номер поточної камери (`CH{номер}`) та оновлювати його при виборі камери й запуску відтворення.
+  - Погоджено: 2026-12-05
+  - План: (1) додати `UpdateClassicLcdCameraText()` у `MainWindow.xaml.cs` і викликати при перебудові сітки, зміні камери та відтворенні; (2) прогнати тести, зібрати `v1.0.24` (`build.ps1 -Bump Patch`) і випустити GitHub Release.
 
 ---
 
