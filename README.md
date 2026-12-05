@@ -82,7 +82,9 @@ gv-rv/
 │   ├── Effects/VideoAdjustmentEffect.cs# WPF ShaderEffect (яскравість, контраст, згладжування)
 │   ├── Shaders/VideoAdjust.hlsl(.ps)   # Скомпільований HLSL pixel shader (ps_2_0)
 │   ├── Localization/Loc.cs             # Перемикач локалізації (EN / UK)
-│   ├── Resources/Strings(.uk).resx     # Ресурси рядків EN / UK
+│   ├── Resources/
+│   │   ├── gv-rv.ico                   # Іконка застосунку й інсталятора (256/48/32/16)
+│   │   └── Strings(.uk).resx           # Ресурси рядків EN / UK
 │   ├── Services/CodecDialogSuppressor.cs # Автозакриття модального діалогу кодека (ID 2106)
 │   ├── Themes/                         # DarkTheme / LightTheme / ClassicViewLogTheme / MetroStyles / ThemeManager
 │   ├── ViewModels/ArchiveTreeNodes.cs  # Вузли дерева дат і сегментів ((?), !, тривалість)

@@ -4,6 +4,7 @@
         xmlns:loc="clr-namespace:GvRv.Localization"
         xmlns:vm="clr-namespace:GvRv.ViewModels"
         Title="{Binding [AppTitle], Source={x:Static loc:Loc.Instance}}"
+        Icon="pack://application:,,,/Resources/gv-rv.ico"
         Width="1360"
         Height="820"
         MinWidth="960"

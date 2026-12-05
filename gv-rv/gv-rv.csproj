@@ -7,6 +7,7 @@
     <NeutralLanguage>en</NeutralLanguage>
     <SatelliteResourceLanguages>en;uk</SatelliteResourceLanguages>
     <UseWPF>true</UseWPF>
+    <ApplicationIcon>Resources\gv-rv.ico</ApplicationIcon>
     <PlatformTarget>x86</PlatformTarget>
     <Platforms>x86</Platforms>
     <RuntimeIdentifier>win-x86</RuntimeIdentifier>
@@ -23,6 +24,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Shaders\VideoAdjust.ps" />
+    <Resource Include="Resources\gv-rv.ico" />
   </ItemGroup>
 
 </Project>
