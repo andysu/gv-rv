@@ -29,9 +29,10 @@
   - Погоджено: 2026-12-05
   - План: (1) винести `SeekRelative(TimeSpan delta)` у `MainWindow.xaml.cs` для `ClassicSeekBackButton_Click`, `ClassicSeekForwardButton_Click` та `Key.Left`/`Key.Right`; (2) додати юніт-тести паритету ключів `Strings.resx` ↔ `Strings.uk.resx` і словників тем (`LightTheme`, `DarkTheme`, `ClassicViewLogTheme`) у `gv-rv.Tests`; (3) перевірити `dotnet build gv-rv.sln -c Release` і `dotnet test gv-rv.Tests/gv-rv.Tests.csproj`.
   - Перевірка: виправлено `SeekRelative` у `MainWindow.xaml.cs`, додано `ResourceAndThemeParityTests.cs`, пройдено `dotnet build gv-rv.sln -c Release` (0 помилок) та `dotnet test` (47/47), зібрано `gv-rv-setup-v1.0.11-win-x86.exe` (`Directory.Build.props` → `1.0.11`).
-- [ ] 17. **Фолбек `/releases` при `HTTP 404` в `GitHubUpdateService` та явний вибір 3 тем у Metro і `ClassicViewLog`** — прибирати помилку `HTTP 404` при pre-release/відсутності stable-релізу та зробити перемикання `День / Ніч / ViewLog` і повернення з `ClassicViewLog` очевидним у 1 клік.
+- [x] 17. **Фолбек `/releases` при `HTTP 404` в `GitHubUpdateService` та явний вибір 3 тем у Metro і `ClassicViewLog`** — прибирати помилку `HTTP 404` при pre-release/відсутності stable-релізу та зробити перемикання `День / Ніч / ViewLog` і повернення з `ClassicViewLog` очевидним у 1 клік.
   - Погоджено: 2026-12-05
   - План: (1) у `GitHubUpdateService` при `404` на `/releases/latest` робити фолбек на `/releases?per_page=10` (найновіший non-draft реліз; якщо релізів ще немає — повертати `IsUpdateAvailable = false` без помилки `HTTP 404`) + тести в `GitHubUpdateServiceTests`; (2) у `TopMetroToolbar` замінити кнопку `ThemeToggleButton` на `ComboBox` вибору теми (`День` / `Ніч` / `ViewLog`), а на правій панелі `ClassicRightRail` додати меню вибору теми (`День` / `Ніч` / `ViewLog`) по кліку на круглу кнопку теми; (3) оновити `README.md`, перевірити `dotnet build`, `dotnet test` і зібрати новий інсталятор через `build.ps1`.
+  - Перевірка: додано фолбек `/releases?per_page=10` у `GitHubUpdateService.cs` + тест у `GitHubUpdateServiceTests.cs`, додано `ThemeComboBox` і `ClassicThemeButton` меню в `MainWindow.xaml(.cs)`, `ThemeLabel` у `Strings(.uk).resx`, оновлено `README.md`; пройдено `48/48` тестів і зібрано `gv-rv-setup-v1.0.12-win-x86.exe` (`Directory.Build.props` → `1.0.12`).
 
 ---
 

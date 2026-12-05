@@ -105,6 +105,65 @@ public sealed class GitHubUpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task CheckForUpdatesAsync_FallsBackToReleasesListOn404ForPreReleaseOrEmptyReleases()
+    {
+        const string preReleaseListJson = """
+        [
+          {
+            "tag_name": "v1.0.12",
+            "prerelease": true,
+            "draft": false,
+            "html_url": "https://github.com/andysu/gv-rv/releases/tag/v1.0.12",
+            "body": "Pre-release build",
+            "assets": []
+          }
+        ]
+        """;
+
+        using var preReleaseClient = new HttpClient(new StubHttpHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath.EndsWith("/releases/latest", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.NotFound) { ReasonPhrase = "Not Found" };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(preReleaseListJson, Encoding.UTF8, "application/json")
+            };
+        }));
+        using var service = new GitHubUpdateService(preReleaseClient);
+
+        var newer = await service.CheckForUpdatesAsync(new Version(1, 0, 11, 0));
+        Assert.True(newer.IsUpdateAvailable);
+        Assert.Null(newer.ErrorMessage);
+        Assert.Equal("v1.0.12", newer.LatestRelease?.TagName);
+
+        var current = await service.CheckForUpdatesAsync(new Version(1, 0, 12, 0));
+        Assert.False(current.IsUpdateAvailable);
+        Assert.Null(current.ErrorMessage);
+
+        using var emptyClient = new HttpClient(new StubHttpHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath.EndsWith("/releases/latest", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.NotFound) { ReasonPhrase = "Not Found" };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("[]", Encoding.UTF8, "application/json")
+            };
+        }));
+        using var emptyService = new GitHubUpdateService(emptyClient);
+
+        var emptyResult = await emptyService.CheckForUpdatesAsync(new Version(1, 0, 11, 0));
+        Assert.False(emptyResult.IsUpdateAvailable);
+        Assert.Null(emptyResult.LatestRelease);
+        Assert.Null(emptyResult.ErrorMessage);
+    }
+
+    [Fact]
     public async Task DownloadInstallerAsync_SavesFileAndReportsProgress()
     {
         var payload = Encoding.ASCII.GetBytes("MZ-TEST-INSTALLER-PAYLOAD");

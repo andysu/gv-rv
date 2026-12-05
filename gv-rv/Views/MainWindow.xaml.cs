@@ -61,6 +61,7 @@ public partial class MainWindow : Window
     private bool _isDraggingSlider;
     private bool _isRefreshingCameras;
     private bool _isInitializingLanguage;
+    private bool _isInitializingTheme;
     private bool _isInitializingVideoAdjustments;
 
     public MainWindow()
@@ -74,6 +75,7 @@ public partial class MainWindow : Window
         _isInitializingLanguage = true;
         LanguageComboBox.SelectedIndex = Loc.Instance.CurrentLanguageCode == "uk" ? 1 : 0;
         _isInitializingLanguage = false;
+        SyncThemeSelectors();
 
         Loc.Instance.LanguageChanged += (_, _) => RefreshLocalizedUi();
         ThemeManager.Instance.PropertyChanged += (_, _) =>
@@ -1370,10 +1372,57 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ThemeToggleButton_Click(object sender, RoutedEventArgs e)
+    private void SelectTheme(AppThemeMode mode)
     {
-        ThemeManager.Instance.CycleTheme();
+        ThemeManager.Instance.ApplyTheme(mode);
         SaveSettings(themeMode: ThemeManager.Instance.CurrentTheme);
+    }
+
+    private void ThemeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializingTheme)
+        {
+            return;
+        }
+
+        if (ThemeComboBox.SelectedItem is ComboBoxItem item &&
+            item.Tag is string tag &&
+            Enum.TryParse<AppThemeMode>(tag, out var mode))
+        {
+            SelectTheme(mode);
+        }
+    }
+
+    private void ClassicThemeButton_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu
+        {
+            PlacementTarget = ClassicThemeButton,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Left
+        };
+
+        (AppThemeMode Mode, string Key)[] items =
+        [
+            (AppThemeMode.Light, "ThemeDay"),
+            (AppThemeMode.Dark, "ThemeNight"),
+            (AppThemeMode.ClassicViewLog, "ThemeClassic")
+        ];
+
+        foreach (var (mode, key) in items)
+        {
+            var menuItem = new MenuItem
+            {
+                Header = Loc.Instance[key],
+                IsCheckable = true,
+                IsChecked = ThemeManager.Instance.CurrentTheme == mode
+            };
+            var selectedMode = mode;
+            menuItem.Click += (_, _) => SelectTheme(selectedMode);
+            menu.Items.Add(menuItem);
+        }
+
+        ClassicThemeButton.ContextMenu = menu;
+        menu.IsOpen = true;
     }
 
     private void ClassicLayoutCycleButton_Click(object sender, RoutedEventArgs e)
@@ -1609,15 +1658,21 @@ public partial class MainWindow : Window
         ClassicPlayPauseGlyph.Text = _isPlaying ? "❚❚" : "▶";
     }
 
+    private void SyncThemeSelectors()
+    {
+        _isInitializingTheme = true;
+        ThemeComboBox.SelectedIndex = ThemeManager.Instance.CurrentTheme switch
+        {
+            AppThemeMode.Dark => 1,
+            AppThemeMode.ClassicViewLog => 2,
+            _ => 0
+        };
+        _isInitializingTheme = false;
+    }
+
     private void UpdateThemeButtonText()
     {
-        var key = ThemeManager.Instance.CurrentTheme switch
-        {
-            AppThemeMode.Dark => "ThemeNight",
-            AppThemeMode.ClassicViewLog => "ThemeClassic",
-            _ => "ThemeDay"
-        };
-        ThemeToggleButton.Content = Loc.Instance[key];
+        SyncThemeSelectors();
         ClassicLanguageButton.Content = Loc.Instance.CurrentLanguageCode.ToUpperInvariant();
     }
 
@@ -1659,6 +1714,7 @@ public partial class MainWindow : Window
     private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
     {
         CheckUpdatesButton.IsEnabled = false;
+        ClassicCheckUpdatesButton.IsEnabled = false;
         try
         {
             var result = await _updateService.CheckForUpdatesAsync();
@@ -1710,6 +1766,7 @@ public partial class MainWindow : Window
         finally
         {
             CheckUpdatesButton.IsEnabled = true;
+            ClassicCheckUpdatesButton.IsEnabled = true;
         }
     }
 

@@ -91,6 +91,9 @@
   <data name="Stop" xml:space="preserve">
     <value>■ Stop</value>
   </data>
+  <data name="ThemeLabel" xml:space="preserve">
+    <value>Theme</value>
+  </data>
   <data name="ThemeDay" xml:space="preserve">
     <value>☀ Day</value>
   </data>
