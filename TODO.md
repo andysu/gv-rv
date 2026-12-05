@@ -45,6 +45,9 @@
   - Погоджено: 2026-12-05
   - План: (1) згенерувати іконку (камера/монітор GeoVision на фоні українського прапора) та зібрати багаторозмірний `gv-rv/Resources/gv-rv.ico` (`256, 48, 32, 16`); (2) підключити `ApplicationIcon` і `Resource` у `gv-rv.csproj`, `Icon` у `MainWindow.xaml` та `UpdateDialog.xaml`, `SetupIconFile` у `installer/gv-rv.iss`; (3) додати тест валідності `gv-rv.ico`, перевірити `dotnet build`/`dotnet test` і зібрати новий setup через `build.ps1`.
   - Перевірка: створено `gv-rv/Resources/gv-rv.ico` (`256/48/32/16` RGBA), підключено в `gv-rv.csproj`, `MainWindow.xaml`, `UpdateDialog.xaml` і `installer/gv-rv.iss`, додано тест у `ResourceAndThemeParityTests.cs`; пройдено `56/56` тестів і зібрано `gv-rv-setup-v1.0.16-win-x86.exe` (`Directory.Build.props` → `1.0.16`).
+- [ ] 21. **Прогресивне завантаження тривалості й блокування неготових фрагментів у списку** — візуально позначати недозавантажені фрагменти сірим кольором, блокувати їх вибір до появи реальної тривалості та оновлювати список порціями.
+  - Погоджено: 2026-12-05
+  - План: (1) додати `IsInspected` і `CanSelect` у `SegmentTreeNode` (для `DateTreeNode` вибір завжди дозволений); (2) у `MainWindow.xaml(.cs)` показувати неготові фрагменти сірим, блокувати їх вибір у `TreeView` (`Focusable`/`IsHitTestVisible` та перевірка в `SelectedItemChanged`/`MouseDoubleClick`), а в `InspectNodesInBackgroundAsync` оновлювати UI порціями в міру перевірки файлів; (3) додати юніт-тест, перевірити `dotnet build`/`dotnet test` і зібрати новий setup через `build.ps1`.
 
 ---
 
