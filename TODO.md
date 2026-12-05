@@ -61,6 +61,9 @@
   - Погоджено: 2026-12-05; уточнення 2026-12-05: робити фрагменти доступними одразу після обробки кожного, не чекаючи завершення всього дня; після закінчення показувати кількість знайдених фрагментів із рухом.
   - План: (1) додати `IsMotionPending` у `SegmentTreeNode` і тригер сірого кольору у `MainWindow.xaml` (без `MotionSidebarOverlay`); (2) додати перевірку вибору камери/дня, діалог підтвердження (`Strings(.uk).resx`), поетапне оновлення кожного фрагмента по ходу `AnalyzeMotionButton_Click` по всьому вибраному дню та підсумок знайдених фрагментів у `MainWindow.xaml.cs`; (3) оновити `README.md`, перевірити `dotnet build`/`dotnet test` і зібрати новий setup через `build.ps1`.
   - Перевірка: додано `IsMotionPending` у `ArchiveTreeNodes.cs`, прибрано `MotionSidebarOverlay` у `MainWindow.xaml`, додано підтвердження, поетапне відкриття кожного фрагмента і підсумок (`MotionCompletedFormat`) у `MainWindow.xaml.cs` та `Strings(.uk).resx`, оновлено `README.md`; пройдено `57/57` тестів і зібрано `gv-rv-setup-v1.0.21-win-x86.exe` (`Directory.Build.props` → `1.0.21`).
+- [ ] 25. **Два варіанти інсталятора (повний і легкий) та пріоритет легкого оновлення у програмі** — збирати й публікувати на GitHub Releases два інсталятори (`gv-rv-setup-v*-win-x86.exe` з рантаймами/кодеками та `gv-rv-update-v*-win-x86.exe` лише з оновленням застосунку), а автооновлення в програмі налаштувати на пріоритетний пошук легкого пакета з резервом на повний.
+  - Погоджено: 2026-12-05
+  - План: (1) додати в `installer/gv-rv.iss` прапорець `LiteInstaller` (пропуск `.NET 8`, `VC++ 2008`, `GeoCodecReg`) і налаштувати `build.ps1` на генерацію обох `.exe` у `dist/`; (2) оновити `GitHubUpdateService` (`DefaultLiteInstallerPrefix = "gv-rv-update-"`, пріоритет легкого пакета над `gv-rv-setup-`) і додати тести в `GitHubUpdateServiceTests`; (3) оновити `README.md`, зібрати реліз `v1.0.22`, перевірити тести та викласти обидва `.exe` у GitHub Release.
 
 ---
 
