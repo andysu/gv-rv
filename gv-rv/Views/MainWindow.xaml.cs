@@ -26,12 +26,15 @@ public partial class MainWindow : Window
 {
     private readonly ArchiveIndexer _indexer = new();
     private readonly AviRepairService _aviRepairService = new();
+    private readonly AviMotionAnalyzer _motionAnalyzer;
     private readonly ArchiveSessionController _controller = new();
     private readonly GitHubUpdateService _updateService = new();
     private readonly CodecDialogSuppressor _codecDialogSuppressor = new();
     private readonly List<CameraTileControl> _tiles = new(8);
     private readonly Dictionary<CameraTileControl, CancellationTokenSource> _tileLoadCts = new();
     private readonly ConcurrentDictionary<string, AviRepairService.AviInspectionResult> _aviInspectionCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, SegmentMotionResult> _motionCacheByFile = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<MotionInterval> _currentDayMotionIntervals = new();
     private readonly ObservableCollection<DateTreeNode> _treeNodes = new();
     private readonly DispatcherTimer _playbackTimer;
 
@@ -39,6 +42,10 @@ public partial class MainWindow : Window
     private IArchiveSource? _archiveSource;
     private CancellationTokenSource? _indexCts;
     private CancellationTokenSource? _treeInspectCts;
+    private CancellationTokenSource? _motionCts;
+    private bool _isAnalyzingMotion;
+    private int _motionDoneCount;
+    private int _motionTotalCount;
     private ArchiveIndexResult? _lastIndexResult;
     private UpdateCheckResult? _latestUpdateCheck;
     private IReadOnlyList<DailyTimelineHelper.ProjectedSegment> _projectedTimelineSegments = Array.Empty<DailyTimelineHelper.ProjectedSegment>();
@@ -69,6 +76,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _motionAnalyzer = new AviMotionAnalyzer(_aviRepairService);
         _settings = AppSettingsStore.Default.Load(Loc.Instance.CurrentLanguageCode);
         RecordingsTreeView.ItemsSource = _treeNodes;
 
@@ -223,12 +231,14 @@ public partial class MainWindow : Window
     private void PopulateRecordingsTreeForPrimaryCamera()
     {
         CancelTreeInspection();
+        CancelMotionAnalysis();
         _treeInspectCts = new CancellationTokenSource();
         _treeNodes.Clear();
 
         var dates = _controller.GetAvailableDatesForPrimaryCamera();
         if (dates.Count == 0)
         {
+            RebuildCurrentDayMotionIntervals();
             RedrawDailyTimeline(force: true);
             return;
         }
@@ -243,6 +253,14 @@ public partial class MainWindow : Window
             var date = orderedDates[i];
             var segments = _controller.GetSegmentsForPrimaryCameraOnDate(date);
             var dateNode = new DateTreeNode(date, segments, expandInitially: i == 0);
+            foreach (var child in dateNode.Children)
+            {
+                if (!child.IsPlaceholder && child.Segment is not null &&
+                    _motionCacheByFile.TryGetValue(child.Segment.FilePath, out var cachedMotion))
+                {
+                    child.HasMotion = cachedMotion.HasMotion;
+                }
+            }
             dateNode.PropertyChanged += DateTreeNode_PropertyChanged;
             _treeNodes.Add(dateNode);
 
@@ -252,6 +270,7 @@ public partial class MainWindow : Window
             }
         }
 
+        RebuildCurrentDayMotionIntervals();
         RedrawDailyTimeline(force: true);
         QueueTreeHealthInspection(inspectNodes, _treeInspectCts.Token);
     }
@@ -827,6 +846,38 @@ public partial class MainWindow : Window
             TimelineSegmentsCanvas.Children.Add(path);
         }
 
+        if (_currentDayMotionIntervals.Count > 0 && height > 0)
+        {
+            var motionSpans = DailyTimelineHelper.ProjectMotionIntervals(
+                _currentDayMotionIntervals,
+                currentDate.Value,
+                _timelineViewStartSec,
+                _timelineViewEndSec,
+                width);
+
+            if (motionSpans.Count > 0)
+            {
+                var motionHeight = Math.Max(4.0, height * 0.55);
+                var motionGeo = new StreamGeometry();
+                using (var ctx = motionGeo.Open())
+                {
+                    foreach (var (sx, ex) in motionSpans)
+                    {
+                        EmitTimelineSpan(ctx, sx, ex, motionHeight);
+                    }
+                }
+
+                motionGeo.Freeze();
+                var motionPath = new System.Windows.Shapes.Path
+                {
+                    Data = motionGeo,
+                    Fill = new SolidColorBrush(Color.FromRgb(245, 158, 11)),
+                    IsHitTestVisible = false
+                };
+                TimelineSegmentsCanvas.Children.Add(motionPath);
+            }
+        }
+
         _dayHoverLine = new Rectangle
         {
             Width = 1,
@@ -1318,14 +1369,23 @@ public partial class MainWindow : Window
 
     private void RecordingsTreeView_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
-        if (e.NewValue is DateTreeNode dateNode)
+        DateOnly? newDate = e.NewValue switch
         {
-            _controller.SelectDate(dateNode.Date);
-            RedrawDailyTimeline();
+            DateTreeNode dateNode => dateNode.Date,
+            SegmentTreeNode segNode when !segNode.IsPlaceholder => segNode.Date,
+            _ => null
+        };
+
+        if (newDate.HasValue && newDate != _controller.SelectedDate)
+        {
+            CancelMotionAnalysis();
+            _controller.SelectDate(newDate.Value);
+            RebuildCurrentDayMotionIntervals();
+            RedrawDailyTimeline(force: true);
         }
-        else if (e.NewValue is SegmentTreeNode segNode && !segNode.IsPlaceholder)
+        else if (newDate.HasValue)
         {
-            _controller.SelectDate(segNode.Date);
+            _controller.SelectDate(newDate.Value);
             RedrawDailyTimeline();
         }
     }
@@ -1634,6 +1694,7 @@ public partial class MainWindow : Window
         UpdatePlayPauseButtonText();
         UpdateThemeButtonText();
         UpdateUpdatesButtonText();
+        UpdateMotionButtonsState();
         RefreshCameraList(selectFirst: false);
     }
 
@@ -1769,6 +1830,158 @@ public partial class MainWindow : Window
         {
             CheckUpdatesButton.IsEnabled = true;
             ClassicCheckUpdatesButton.IsEnabled = true;
+        }
+    }
+
+    private async void AnalyzeMotionButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isAnalyzingMotion)
+        {
+            CancelMotionAnalysis();
+            return;
+        }
+
+        if (_controller.SelectedDate is null)
+        {
+            return;
+        }
+
+        var targetCameraId = _controller.PrimaryCameraId;
+        var targetDate = _controller.SelectedDate.Value;
+        var daySegments = DailyTimelineHelper.FilterSegmentsInView(
+            _controller.GetPrimaryDaySegments(),
+            targetDate,
+            _timelineViewStartSec,
+            _timelineViewEndSec,
+            GetInspectedSegmentDuration);
+        if (daySegments.Count == 0)
+        {
+            return;
+        }
+
+        CancelMotionAnalysis();
+        _motionCts = new CancellationTokenSource();
+        var token = _motionCts.Token;
+
+        _isAnalyzingMotion = true;
+        _motionDoneCount = 0;
+        _motionTotalCount = daySegments.Count;
+        UpdateMotionButtonsState();
+
+        try
+        {
+            foreach (var seg in daySegments)
+            {
+                token.ThrowIfCancellationRequested();
+                var inspectedDuration = GetInspectedSegmentDuration(seg);
+                var effectiveEnd = inspectedDuration.HasValue && inspectedDuration.Value > TimeSpan.Zero
+                    ? seg.StartTime + inspectedDuration.Value
+                    : seg.EndTime;
+
+                var result = await _motionAnalyzer.AnalyzeSegmentAsync(seg, effectiveEnd, cancellationToken: token);
+                _motionCacheByFile[seg.FilePath] = result;
+                _motionDoneCount++;
+
+                if (_controller.PrimaryCameraId == targetCameraId && _controller.SelectedDate == targetDate)
+                {
+                    MarkTreeNodeMotion(seg.FilePath, result.HasMotion);
+                    if (result.HasMotion)
+                    {
+                        RebuildCurrentDayMotionIntervals();
+                        RedrawDailyTimeline(force: true);
+                    }
+                    UpdateMotionButtonsState();
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Expected on user cancel or camera/date switch.
+        }
+        finally
+        {
+            _isAnalyzingMotion = false;
+            UpdateMotionButtonsState();
+        }
+    }
+
+    private void NextMotionButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_controller.SelectedDate is null || _currentDayMotionIntervals.Count == 0)
+        {
+            return;
+        }
+
+        var after = _lastObservedTimeOfDay ?? _controller.SelectedDate.Value.ToDateTime(TimeOnly.MinValue).AddSeconds(-1);
+        var next = DailyTimelineHelper.FindNextMotionStart(_currentDayMotionIntervals, after);
+        if (next.HasValue)
+        {
+            SeekToTime(next.Value);
+        }
+    }
+
+    private void CancelMotionAnalysis()
+    {
+        _motionCts?.Cancel();
+        _motionCts?.Dispose();
+        _motionCts = null;
+        _isAnalyzingMotion = false;
+        UpdateMotionButtonsState();
+    }
+
+    private void RebuildCurrentDayMotionIntervals()
+    {
+        _currentDayMotionIntervals.Clear();
+        if (_controller.SelectedDate is not null)
+        {
+            foreach (var seg in _controller.GetPrimaryDaySegments())
+            {
+                if (_motionCacheByFile.TryGetValue(seg.FilePath, out var result) && result.HasMotion)
+                {
+                    _currentDayMotionIntervals.AddRange(result.Intervals);
+                }
+            }
+        }
+
+        UpdateMotionButtonsState();
+    }
+
+    private void MarkTreeNodeMotion(string filePath, bool hasMotion)
+    {
+        foreach (var dateNode in _treeNodes)
+        {
+            foreach (var child in dateNode.Children)
+            {
+                if (!child.IsPlaceholder &&
+                    child.Segment is not null &&
+                    string.Equals(child.Segment.FilePath, filePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    child.HasMotion = hasMotion;
+                    return;
+                }
+            }
+        }
+    }
+
+    private void UpdateMotionButtonsState()
+    {
+        var hasAnyMotion = _currentDayMotionIntervals.Count > 0;
+        NextMotionButton.IsEnabled = hasAnyMotion;
+        ClassicNextMotionButton.IsEnabled = hasAnyMotion;
+
+        if (_isAnalyzingMotion)
+        {
+            var progressText = Loc.Instance.Format("AnalyzeMotionProgressFormat", _motionDoneCount, _motionTotalCount);
+            AnalyzeMotionButton.Content = progressText;
+            AnalyzeMotionButton.Tag = "Active";
+            MotionOverlayText.Text = progressText;
+            MotionSidebarOverlay.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            AnalyzeMotionButton.Content = Loc.Instance["AnalyzeMotion"];
+            AnalyzeMotionButton.Tag = null;
+            MotionSidebarOverlay.Visibility = Visibility.Collapsed;
         }
     }
 
@@ -2125,6 +2338,7 @@ public partial class MainWindow : Window
         _indexCts?.Cancel();
         _indexCts?.Dispose();
         CancelTreeInspection();
+        CancelMotionAnalysis();
         CancelAllTileLoads();
         _playbackTimer.Stop();
         _aviRepairService.ClearCache();

@@ -220,4 +220,22 @@
   <data name="UpdateAutoCheckLabel" xml:space="preserve">
     <value>Перевіряти оновлення при запуску</value>
   </data>
+  <data name="AnalyzeMotion" xml:space="preserve">
+    <value>Пошук руху</value>
+  </data>
+  <data name="AnalyzeMotionToolTip" xml:space="preserve">
+    <value>Проаналізувати відкриту камеру/дату на реальний рух</value>
+  </data>
+  <data name="AnalyzeMotionProgressFormat" xml:space="preserve">
+    <value>Рух {0}/{1}</value>
+  </data>
+  <data name="NextMotion" xml:space="preserve">
+    <value>⏭ Рух</value>
+  </data>
+  <data name="NextMotionToolTip" xml:space="preserve">
+    <value>Перейти до наступного виявленого руху</value>
+  </data>
+  <data name="MotionDetectedSuffix" xml:space="preserve">
+    <value>Є рух</value>
+  </data>
 </root>

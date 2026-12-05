@@ -72,8 +72,27 @@
                             Width="Auto"
                             Padding="10,0"
                             Content="{Binding [VideoAdjust], Source={x:Static loc:Loc.Instance}}"
-                            Margin="0,0,14,0"
+                            Margin="0,0,8,0"
                             Click="VideoAdjustToggleButton_Click" />
+
+                    <Button x:Name="AnalyzeMotionButton"
+                            Style="{StaticResource MetroLayoutButtonStyle}"
+                            Width="Auto"
+                            Padding="10,0"
+                            Content="{Binding [AnalyzeMotion], Source={x:Static loc:Loc.Instance}}"
+                            ToolTip="{Binding [AnalyzeMotionToolTip], Source={x:Static loc:Loc.Instance}}"
+                            Margin="0,0,4,0"
+                            Click="AnalyzeMotionButton_Click" />
+
+                    <Button x:Name="NextMotionButton"
+                            Style="{StaticResource MetroLayoutButtonStyle}"
+                            Width="Auto"
+                            Padding="8,0"
+                            Content="{Binding [NextMotion], Source={x:Static loc:Loc.Instance}}"
+                            ToolTip="{Binding [NextMotionToolTip], Source={x:Static loc:Loc.Instance}}"
+                            IsEnabled="False"
+                            Margin="0,0,14,0"
+                            Click="NextMotionButton_Click" />
 
                     <TextBlock Text="{Binding [LanguageLabel], Source={x:Static loc:Loc.Instance}}"
                                VerticalAlignment="Center"
@@ -189,7 +208,17 @@
                                                Margin="0,0,5,0"
                                                Padding="2,2,0,2"
                                                Visibility="Collapsed" />
-                                    <TextBlock Text="{Binding DisplayText}"
+                                    <TextBlock x:Name="MotionBadge"
+                                               Text="●"
+                                               FontFamily="Consolas"
+                                               FontSize="13"
+                                               FontWeight="Bold"
+                                               Foreground="#F59E0B"
+                                               Margin="0,0,5,0"
+                                               Padding="1,1,0,1"
+                                               Visibility="Collapsed" />
+                                    <TextBlock x:Name="SegmentText"
+                                               Text="{Binding DisplayText}"
                                                FontFamily="Consolas"
                                                FontSize="12.5"
                                                Padding="2,2" />
@@ -198,10 +227,36 @@
                                     <DataTrigger Binding="{Binding IsDamaged}" Value="True">
                                         <Setter TargetName="DamagedBadge" Property="Visibility" Value="Visible" />
                                     </DataTrigger>
+                                    <DataTrigger Binding="{Binding HasMotion}" Value="True">
+                                        <Setter TargetName="MotionBadge" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="SegmentText" Property="FontWeight" Value="SemiBold" />
+                                        <Setter TargetName="SegmentText" Property="Foreground" Value="#D97706" />
+                                    </DataTrigger>
                                 </DataTemplate.Triggers>
                             </DataTemplate>
                         </TreeView.Resources>
                     </TreeView>
+
+                    <Border x:Name="MotionSidebarOverlay"
+                            Grid.Row="0"
+                            Grid.RowSpan="4"
+                            Background="#77000000"
+                            Visibility="Collapsed"
+                            IsHitTestVisible="True"
+                            Margin="-12,-8,-12,-12">
+                        <Border Background="{DynamicResource SurfaceBgBrush}"
+                                BorderBrush="{DynamicResource HairlineBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="14,10"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center">
+                            <TextBlock x:Name="MotionOverlayText"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                        </Border>
+                    </Border>
                 </Grid>
             </Border>
 
@@ -261,6 +316,27 @@
                             <TextBlock Text="AVI" FontSize="7" FontWeight="Bold" Foreground="#14181F"
                                        HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,1" />
                         </Grid>
+                    </Button>
+
+                    <!-- Motion Analysis -->
+                    <Button x:Name="ClassicAnalyzeMotionButton"
+                            Style="{StaticResource ClassicRoundButtonStyle}"
+                            ToolTip="{Binding [AnalyzeMotionToolTip], Source={x:Static loc:Loc.Instance}}"
+                            Click="AnalyzeMotionButton_Click">
+                        <Path Data="M4,15 A7,7 0 0,1 16,15 M10,11 L15,6 M10,15 A1.5,1.5 0 1,1 10,12 A1.5,1.5 0 1,1 10,15 Z"
+                              Stroke="#B45309" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Width="20" Height="20" Stretch="Uniform" />
+                    </Button>
+
+                    <!-- Next Motion -->
+                    <Button x:Name="ClassicNextMotionButton"
+                            Style="{StaticResource ClassicRoundButtonStyle}"
+                            ToolTip="{Binding [NextMotionToolTip], Source={x:Static loc:Loc.Instance}}"
+                            IsEnabled="False"
+                            Click="NextMotionButton_Click">
+                        <Path Data="M4,5 L11,10 L4,15 Z M11,5 L17,10 L11,15 Z M17,5 V15"
+                              Stroke="#B45309" StrokeThickness="1.5" Fill="#D97706"
+                              Width="18" Height="18" Stretch="Uniform" />
                     </Button>
 
                     <!-- Check GitHub Updates -->
