@@ -1800,6 +1800,20 @@ public partial class MainWindow : Window
         }
     }
 
+    private void HelpButton_Click(object sender, RoutedEventArgs e)
+    {
+        OpenHelpDialog();
+    }
+
+    private void OpenHelpDialog()
+    {
+        var dialog = new HelpDialog
+        {
+            Owner = this
+        };
+        dialog.ShowDialog();
+    }
+
     private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
     {
         CheckUpdatesButton.IsEnabled = false;
@@ -2407,6 +2421,11 @@ public partial class MainWindow : Window
             case Key.D8:
             case Key.NumPad8:
                 SwitchLayout(GridLayoutMode.Octa);
+                e.Handled = true;
+                break;
+
+            case Key.F1:
+                OpenHelpDialog();
                 e.Handled = true;
                 break;
 

@@ -131,6 +131,16 @@
                             Padding="10,5"
                             ToolTip="{Binding [CheckUpdatesToolTip], Source={x:Static loc:Loc.Instance}}"
                             Click="CheckUpdatesButton_Click" />
+
+                    <Button x:Name="HelpButton"
+                            Style="{StaticResource MetroFlatButtonStyle}"
+                            Background="{DynamicResource SurfaceAltBgBrush}"
+                            Padding="10,5"
+                            Margin="6,0,0,0"
+                            FontWeight="SemiBold"
+                            Content="{Binding [HelpButtonText], Source={x:Static loc:Loc.Instance}}"
+                            ToolTip="{Binding [HelpButtonTooltip], Source={x:Static loc:Loc.Instance}}"
+                            Click="HelpButton_Click" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -356,6 +366,15 @@
                               Stroke="#2D333B" StrokeThickness="1.5" Fill="#47505E"
                               Width="18" Height="18" Stretch="Uniform" />
                     </Button>
+
+                    <!-- Help -->
+                    <Button x:Name="ClassicHelpButton"
+                            Style="{StaticResource ClassicRoundButtonStyle}"
+                            Content="?"
+                            FontSize="14"
+                            FontWeight="Bold"
+                            ToolTip="{Binding [HelpButtonTooltip], Source={x:Static loc:Loc.Instance}}"
+                            Click="HelpButton_Click" />
 
                     <!-- Exit -->
                     <Button Style="{StaticResource ClassicRoundButtonStyle}"

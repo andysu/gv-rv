@@ -1,0 +1,55 @@
+<Window x:Class="GvRv.Views.HelpDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:GvRv.Localization"
+        Title="{Binding [HelpTitle], Source={x:Static loc:Loc.Instance}}"
+        Icon="pack://application:,,,/Resources/gv-rv.ico"
+        Width="600"
+        Height="540"
+        MinWidth="460"
+        MinHeight="380"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResizeWithGrip"
+        Background="{DynamicResource WindowBgBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="Segoe UI">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0"
+                   Text="{Binding [HelpIntro], Source={x:Static loc:Loc.Instance}}"
+                   FontSize="13"
+                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,12" />
+
+        <Border Grid.Row="1"
+                Background="{DynamicResource SurfaceBgBrush}"
+                BorderBrush="{DynamicResource HairlineBrush}"
+                BorderThickness="1"
+                CornerRadius="4"
+                Padding="2"
+                Margin="0,0,0,14">
+            <TextBox IsReadOnly="True"
+                     Text="{Binding [HelpBody], Source={x:Static loc:Loc.Instance}, Mode=OneWay}"
+                     TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto"
+                     Background="Transparent"
+                     Foreground="{DynamicResource TextPrimaryBrush}"
+                     BorderThickness="0"
+                     Padding="10"
+                     FontSize="12.5" />
+        </Border>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Style="{StaticResource MetroAccentButtonStyle}"
+                    IsCancel="True"
+                    Content="{Binding [HelpClose], Source={x:Static loc:Loc.Instance}}"
+                    Click="CloseButton_Click" />
+        </StackPanel>
+    </Grid>
+</Window>
