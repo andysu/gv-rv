@@ -118,4 +118,14 @@ public class ResourceAndThemeParityTests
         Assert.Equal(0, bytes[6]);
         Assert.Equal(0, bytes[7]);
     }
+
+    [Fact]
+    public void MainWindowXaml_BindsTreeItemSelectionToCanSelect()
+    {
+        var root = FindRepoRoot();
+        var xaml = File.ReadAllText(Path.Combine(root, "gv-rv", "Views", "MainWindow.xaml"));
+        Assert.Contains("Focusable\" Value=\"{Binding CanSelect}\"", xaml);
+        Assert.Contains("IsHitTestVisible\" Value=\"{Binding CanSelect}\"", xaml);
+        Assert.Contains("Binding=\"{Binding CanSelect}\" Value=\"False\"", xaml);
+    }
 }

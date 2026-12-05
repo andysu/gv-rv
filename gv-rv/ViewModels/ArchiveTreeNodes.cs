@@ -18,6 +18,7 @@ public sealed class SegmentTreeNode : INotifyPropertyChanged
     private bool _isSelected;
     private bool _isDamaged;
     private bool _hasMotion;
+    private bool _isInspected;
 
     private SegmentTreeNode()
     {
@@ -54,7 +55,37 @@ public sealed class SegmentTreeNode : INotifyPropertyChanged
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ActualDuration)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DisplayText)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ToolTipText)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanSelect)));
         }
+    }
+
+    public bool IsInspected
+    {
+        get => _isInspected;
+        set
+        {
+            if (_isInspected == value)
+            {
+                return;
+            }
+
+            _isInspected = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsInspected)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanSelect)));
+        }
+    }
+
+    public bool CanSelect =>
+        !IsPlaceholder &&
+        IsInspected &&
+        ActualDuration.HasValue &&
+        ActualDuration.Value > TimeSpan.Zero;
+
+    public void ApplyInspectionResult(bool isDamaged, TimeSpan? duration)
+    {
+        IsDamaged = isDamaged;
+        ActualDuration = duration;
+        IsInspected = true;
     }
 
     public string DisplayText
@@ -187,6 +218,8 @@ public sealed class DateTreeNode : INotifyPropertyChanged
     public DateOnly Date { get; }
 
     public string DisplayText { get; }
+
+    public bool CanSelect => true;
 
     public ObservableCollection<SegmentTreeNode> Children { get; }
 

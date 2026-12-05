@@ -299,8 +299,7 @@ public partial class MainWindow : Window
             var key = $"{node.Segment.FilePath}|{node.Segment.FileSizeBytes}";
             if (_aviInspectionCache.TryGetValue(key, out var inspected))
             {
-                node.IsDamaged = !inspected.IsHealthy;
-                node.ActualDuration = inspected.Duration;
+                node.ApplyInspectionResult(!inspected.IsHealthy, inspected.Duration);
             }
             else
             {
@@ -319,7 +318,7 @@ public partial class MainWindow : Window
         try
         {
             var completed = new ConcurrentQueue<(SegmentTreeNode Node, AviRepairService.AviInspectionResult Result)>();
-            await Task.Run(() =>
+            var workerTask = Task.Run(() =>
             {
                 Parallel.ForEach(
                     nodes,
@@ -337,14 +336,18 @@ public partial class MainWindow : Window
                     });
             }, cancellationToken);
 
-            if (!cancellationToken.IsCancellationRequested && !completed.IsEmpty)
+            while (!workerTask.IsCompleted)
             {
-                while (completed.TryDequeue(out var item))
+                await Task.Delay(120, cancellationToken);
+                if (ApplyInspectionBatch(completed, maxItems: 64))
                 {
-                    item.Node.IsDamaged = !item.Result.IsHealthy;
-                    item.Node.ActualDuration = item.Result.Duration;
+                    RedrawDailyTimeline(force: true);
                 }
+            }
 
+            await workerTask;
+            if (!cancellationToken.IsCancellationRequested && ApplyInspectionBatch(completed, maxItems: int.MaxValue))
+            {
                 RedrawDailyTimeline(force: true);
             }
         }
@@ -352,6 +355,20 @@ public partial class MainWindow : Window
         {
             // Expected when switching cameras or loading a different archive.
         }
+    }
+
+    private static bool ApplyInspectionBatch(
+        ConcurrentQueue<(SegmentTreeNode Node, AviRepairService.AviInspectionResult Result)> completed,
+        int maxItems)
+    {
+        var applied = 0;
+        while (applied < maxItems && completed.TryDequeue(out var item))
+        {
+            item.Node.ApplyInspectionResult(!item.Result.IsHealthy, item.Result.Duration);
+            applied++;
+        }
+
+        return applied > 0;
     }
 
     private void CancelTreeInspection()
@@ -1372,7 +1389,7 @@ public partial class MainWindow : Window
         DateOnly? newDate = e.NewValue switch
         {
             DateTreeNode dateNode => dateNode.Date,
-            SegmentTreeNode segNode when !segNode.IsPlaceholder => segNode.Date,
+            SegmentTreeNode segNode when segNode.CanSelect => segNode.Date,
             _ => null
         };
 
@@ -1398,7 +1415,7 @@ public partial class MainWindow : Window
         }
 
         var item = FindVisualParent<TreeViewItem>(source);
-        if (item?.DataContext is SegmentTreeNode segNode && !segNode.IsPlaceholder)
+        if (item?.DataContext is SegmentTreeNode segNode && segNode.CanSelect)
         {
             PlayFromSegment(segNode.Segment, segNode.Date);
             e.Handled = true;
