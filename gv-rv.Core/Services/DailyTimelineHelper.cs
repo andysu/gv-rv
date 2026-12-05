@@ -303,4 +303,121 @@ public static class DailyTimelineHelper
             HitSegment: null,
             HitSegmentEndTime: null);
     }
+
+    public static IReadOnlyList<(double StartX, double EndX)> ProjectMotionIntervals(
+        IReadOnlyList<MotionInterval> intervals,
+        DateOnly date,
+        double viewStartSec,
+        double viewEndSec,
+        double pixelWidth)
+    {
+        var span = viewEndSec - viewStartSec;
+        if (intervals.Count == 0 || span <= 0 || pixelWidth <= 0)
+        {
+            return Array.Empty<(double, double)>();
+        }
+
+        var dayStart = date.ToDateTime(TimeOnly.MinValue);
+        var projected = new List<(double, double)>(intervals.Count);
+
+        foreach (var interval in intervals)
+        {
+            var startSec = Math.Max(0.0, (interval.StartTime - dayStart).TotalSeconds);
+            var endSec = Math.Min(FullDaySeconds, (interval.EndTime - dayStart).TotalSeconds);
+            if (endSec <= startSec)
+            {
+                endSec = Math.Min(FullDaySeconds, startSec + 1.0);
+            }
+
+            if (endSec < viewStartSec || startSec > viewEndSec)
+            {
+                continue;
+            }
+
+            var clampedStart = Math.Max(viewStartSec, startSec);
+            var clampedEnd = Math.Min(viewEndSec, endSec);
+            var x1 = ((clampedStart - viewStartSec) / span) * pixelWidth;
+            var rawX2 = ((clampedEnd - viewStartSec) / span) * pixelWidth;
+            var x2 = Math.Min(pixelWidth, Math.Max(x1 + 3.0, rawX2));
+            if (x2 < x1 + 3.0 && pixelWidth >= 3.0)
+            {
+                x1 = Math.Max(0.0, x2 - 3.0);
+            }
+
+            projected.Add((x1, x2));
+        }
+
+        return projected;
+    }
+
+    public static DateTime? FindNextMotionStart(
+        IReadOnlyList<MotionInterval> intervals,
+        DateTime afterTime)
+    {
+        if (intervals.Count == 0)
+        {
+            return null;
+        }
+
+        DateTime? earliest = null;
+        DateTime? next = null;
+
+        foreach (var interval in intervals)
+        {
+            if (earliest is null || interval.StartTime < earliest.Value)
+            {
+                earliest = interval.StartTime;
+            }
+
+            if (interval.StartTime > afterTime.AddMilliseconds(500) &&
+                (next is null || interval.StartTime < next.Value))
+            {
+                next = interval.StartTime;
+            }
+        }
+
+        return next ?? earliest;
+    }
+
+    public static IReadOnlyList<ArchiveSegment> FilterSegmentsInView(
+        IReadOnlyList<ArchiveSegment> daySegments,
+        DateOnly date,
+        double viewStartSec,
+        double viewEndSec,
+        Func<ArchiveSegment, TimeSpan?>? durationOverride = null)
+    {
+        if (daySegments.Count == 0 || viewEndSec <= viewStartSec)
+        {
+            return Array.Empty<ArchiveSegment>();
+        }
+
+        var dayStart = date.ToDateTime(TimeOnly.MinValue);
+        var filtered = new List<ArchiveSegment>(daySegments.Count);
+
+        foreach (var seg in daySegments)
+        {
+            var effectiveDuration = durationOverride?.Invoke(seg);
+            var duration = effectiveDuration.HasValue && effectiveDuration.Value > TimeSpan.Zero
+                ? effectiveDuration.Value
+                : seg.Duration;
+            if (duration <= TimeSpan.Zero)
+            {
+                duration = TimeSpan.FromSeconds(1);
+            }
+
+            var startSec = Math.Max(0.0, (seg.StartTime - dayStart).TotalSeconds);
+            var endSec = Math.Min(FullDaySeconds, (seg.StartTime + duration - dayStart).TotalSeconds);
+            if (endSec <= startSec)
+            {
+                endSec = Math.Min(FullDaySeconds, startSec + 1.0);
+            }
+
+            if (endSec >= viewStartSec && startSec <= viewEndSec)
+            {
+                filtered.Add(seg);
+            }
+        }
+
+        return filtered;
+    }
 }

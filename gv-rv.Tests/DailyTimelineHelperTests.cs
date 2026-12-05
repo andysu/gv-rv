@@ -80,4 +80,33 @@ public sealed class DailyTimelineHelperTests
         Assert.False(emptyHit.IsOnGreenSegment);
         Assert.Null(emptyHit.HitSegment);
     }
+
+    [Fact]
+    public void ProjectMotionIntervalsAndFindNextMotionStart_ProjectsAndWraps()
+    {
+        var date = new DateOnly(2026, 12, 4);
+        var m1 = new MotionInterval(new DateTime(2026, 12, 4, 2, 0, 0), new DateTime(2026, 12, 4, 2, 0, 5), 0.12);
+        var m2 = new MotionInterval(new DateTime(2026, 12, 4, 14, 0, 0), new DateTime(2026, 12, 4, 14, 0, 8), 0.25);
+
+        var spans = DailyTimelineHelper.ProjectMotionIntervals([m1, m2], date, 0, DailyTimelineHelper.FullDaySeconds, 1200);
+        Assert.Equal(2, spans.Count);
+        Assert.True(spans[0].EndX - spans[0].StartX >= 2.99);
+
+        Assert.Equal(m2.StartTime, DailyTimelineHelper.FindNextMotionStart([m1, m2], new DateTime(2026, 12, 4, 2, 0, 1)));
+        Assert.Equal(m1.StartTime, DailyTimelineHelper.FindNextMotionStart([m1, m2], new DateTime(2026, 12, 4, 15, 0, 0)));
+    }
+
+    [Fact]
+    public void FilterSegmentsInView_ReturnsOnlySegmentsIntersectingViewWindow()
+    {
+        var date = new DateOnly(2026, 12, 4);
+        var s1 = new ArchiveSegment(1, new DateTime(2026, 12, 4, 1, 0, 0), new DateTime(2026, 12, 4, 1, 3, 0), "a.avi", 100);
+        var s2 = new ArchiveSegment(1, new DateTime(2026, 12, 4, 8, 30, 0), new DateTime(2026, 12, 4, 8, 33, 0), "b.avi", 100);
+        var s3 = new ArchiveSegment(1, new DateTime(2026, 12, 4, 14, 0, 0), new DateTime(2026, 12, 4, 14, 3, 0), "c.avi", 100);
+
+        // Window 08:00..09:00 -> only s2
+        var filtered = DailyTimelineHelper.FilterSegmentsInView([s1, s2, s3], date, 8 * 3600, 9 * 3600);
+        var match = Assert.Single(filtered);
+        Assert.Same(s2, match);
+    }
 }

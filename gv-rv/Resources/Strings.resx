@@ -220,4 +220,22 @@
   <data name="UpdateAutoCheckLabel" xml:space="preserve">
     <value>Check for updates on startup</value>
   </data>
+  <data name="AnalyzeMotion" xml:space="preserve">
+    <value>Motion</value>
+  </data>
+  <data name="AnalyzeMotionToolTip" xml:space="preserve">
+    <value>Analyze open camera/date for real motion</value>
+  </data>
+  <data name="AnalyzeMotionProgressFormat" xml:space="preserve">
+    <value>Motion {0}/{1}</value>
+  </data>
+  <data name="NextMotion" xml:space="preserve">
+    <value>⏭ Motion</value>
+  </data>
+  <data name="NextMotionToolTip" xml:space="preserve">
+    <value>Jump to next detected motion</value>
+  </data>
+  <data name="MotionDetectedSuffix" xml:space="preserve">
+    <value>Motion</value>
+  </data>
 </root>

@@ -17,6 +17,7 @@ public sealed class SegmentTreeNode : INotifyPropertyChanged
     private TimeSpan? _actualDuration;
     private bool _isSelected;
     private bool _isDamaged;
+    private bool _hasMotion;
 
     private SegmentTreeNode()
     {
@@ -69,6 +70,23 @@ public sealed class SegmentTreeNode : INotifyPropertyChanged
         }
     }
 
+    public bool HasMotion
+    {
+        get => _hasMotion;
+        set
+        {
+            if (_hasMotion == value)
+            {
+                return;
+            }
+
+            _hasMotion = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasMotion)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DisplayText)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ToolTipText)));
+        }
+    }
+
     public bool IsDamaged
     {
         get => _isDamaged;
@@ -95,6 +113,10 @@ public sealed class SegmentTreeNode : INotifyPropertyChanged
             }
 
             var baseText = $"{_fileNameOnly} | {Segment.StartTime:yyyy-MM-dd HH:mm:ss} | {FormatDurationText(_actualDuration)}";
+            if (HasMotion)
+            {
+                baseText = $"{baseText} | ● {Loc.Instance["MotionDetectedSuffix"]}";
+            }
             return IsDamaged
                 ? $"{baseText} | ! {Loc.Instance["InvalidAvi"]}"
                 : baseText;
