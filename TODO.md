@@ -73,6 +73,9 @@
   - Погоджено: 2026-12-05
   - План: (1) додати `UpdateClassicLcdCameraText()` у `MainWindow.xaml.cs` і викликати при перебудові сітки, зміні камери та відтворенні; (2) прогнати тести, зібрати `v1.0.24` (`build.ps1 -Bump Patch`) і випустити GitHub Release.
   - Перевірка: додано `UpdateClassicLcdCameraText()` у `MainWindow.xaml.cs` з викликами в `PopulateRecordingsTreeForPrimaryCamera()` і `RebuildVideoGrid()`; пройдено `59/59` тестів, зібрано `gv-rv-setup-v1.0.24-win-x86.exe` (`67.09 MB`) і `gv-rv-update-v1.0.24-win-x86.exe` (`2.47 MB`).
+- [ ] 28. **Автоматичне приховування кнопки «Наступний рух» коли немає інтервалів руху** — прибирати (`Visibility.Collapsed`) кнопки `NextMotionButton` і `ClassicNextMotionButton`, коли за вибраний день немає знайдених інтервалів руху, щоб сусідні кнопки зсувалися, і показувати лише тоді, коли кнопка активна.
+  - Погоджено: 2026-12-05
+  - План: (1) задати `Visibility="Collapsed"` за замовчуванням у `MainWindow.xaml`; (2) перемикати `Visibility` в `UpdateMotionButtonsState()` у `MainWindow.xaml.cs`; (3) прогнати тести, зібрати `v1.0.25` (`build.ps1 -Bump Patch`) і випустити GitHub Release.
 
 ---
 
