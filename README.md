@@ -58,7 +58,8 @@ gv-rv/
 ├── build.ps1                           # Тести, publish (win-x86, EN/UK) та Inno Setup інсталятор
 ├── docs/
 │   ├── archive-format.md               # Формат локального архіву GeoVision 8.9.1
-│   └── remote-http-ws-protocol.md      # Специфікація HTTP + WebSocket протоколу (порт 80)
+│   ├── remote-http-ws-protocol.md      # Специфікація HTTP + WebSocket протоколу (порт 80)
+│   └── remote-viewlog-protocol.md      # Дослідження протоколу Remote ViewLog (порт 5552)
 ├── installer/
 │   └── gv-rv.iss                       # Конфігурація Inno Setup 6
 ├── prereqs/                            # Кеш залежностей для офлайн-інсталятора (gitignored)
@@ -97,6 +98,7 @@ gv-rv/
 │       ├── MainWindow.xaml(.cs)        # Головне вікно, таймлайн, панель відеоконтролів
 │       └── UpdateDialog.xaml(.cs)      # Діалог перевірки й завантаження оновлень з GitHub
 ├── gv-rv.Tests/                        # Юніт-тести (net8.0, xUnit)
+├── gv-rv.Probe/                        # Окремий дослідницький CLI для протоколів (80 / 5552)
 ├── TODO.md                             # План та журнал змін
 └── README.md                           # Документація проєкту
 ```
