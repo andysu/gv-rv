@@ -79,8 +79,11 @@ gv-rv/
 │       ├── DailyTimelineHelper.cs      # Динамічна шкала, zoom/pan, hit-test зелених сегментів
 │       ├── GeoVisionFileNameParser.cs  # Парсинг камер і міток часу з шляхів GeoVision
 │       ├── GitHubUpdateService.cs      # Перевірка релізів на GitHub та завантаження інсталятора
+│       ├── IocpFrameCodec.cs           # Фреймінг IOCPLink, заголовок GVNetHeader і SYSTEMTIME
 │       ├── LocalDirectoryArchiveSource.cs # Читання локальних/SMB архівів
 │       ├── MotionDetector.cs           # Сітка яскравості, ігнорування OSD та інтервали руху
+│       ├── RemoteHttpArchiveClient.cs  # HTTP-клієнт індексу GeoHttpServer (/webcam_login, PlayBack)
+│       ├── RemoteViewLogArchiveSource.cs # Реалізація IArchiveSource для віддаленого сервера
 │       └── TimelineService.cs          # Швидкий пошук сегментів за часом O(log N)
 ├── gv-rv/                              # WPF-клієнт (net8.0-windows, win-x86, EN/UK)
 │   ├── Effects/VideoAdjustmentEffect.cs# WPF ShaderEffect (яскравість, контраст, згладжування)

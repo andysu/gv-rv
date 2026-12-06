@@ -119,9 +119,10 @@
   - Запит списку записів (сегментів, подій, міток часу початку/закінчення) за камеру та дату.
   - Протокол отримання відеопотоку / експорту `.avi`-фрагмента за часовим інтервалом.
   - Зафіксувати структуру кадрів, коди команд і hex-фікстури в `docs/remote-viewlog-protocol.md`.
-- [ ] 11. **TCP-клієнт `RemoteViewLogClient` та `RemoteViewLogArchiveSource` у `gv-rv.Core`:**
+- [x] 11. **TCP-клієнт `RemoteViewLogClient` та `RemoteViewLogArchiveSource` у `gv-rv.Core`:**
   - Погоджено: 2026-12-06
   - План: (1) реалізувати `IocpFrameCodec` (`[0x00, uint32 len]` із захистом максимальної довжини), `GvNetHeader`/`SYSTEMTIME` та `RemoteHttpArchiveClient` (`webcam_login`, `GetCameraList()`, пагінація `PlayBack.htm`); (2) реалізувати `RemoteViewLogArchiveSource : IArchiveSource` для побудови `ArchiveIndexResult`; (3) додати юніт-тести на hex-фікстурах та HTML/JSON-відповідях у `gv-rv.Tests`.
+  - Перевірка: створено `IocpFrameCodec.cs`, `RemoteHttpArchiveClient.cs`, `RemoteViewLogArchiveSource.cs` у `gv-rv.Core` та `IocpFrameCodecTests.cs`, `RemoteHttpArchiveClientTests.cs` у `gv-rv.Tests`; збірка `gv-rv.sln` (`0 Warning(s)`), пройдено `63/63` тестів.
   - Асинхронний клієнт (`TcpClient` / `NetworkStream`) з `CancellationToken`, таймаутами та перевіркою максимальної довжини кадру (захист від пошкоджених або нескінченних заголовків).
   - Побудова `ArchiveIndexResult` із даних сервера для прозорої роботи з `TimelineService` та `ArchiveSessionController`.
   - Юніт-тести парсера/серіалізатора пакетів на записаних hex-фікстурах без залежності від мережі.
