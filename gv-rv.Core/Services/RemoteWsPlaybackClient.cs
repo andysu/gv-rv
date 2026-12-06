@@ -64,17 +64,22 @@ public sealed class RemoteWsPlaybackClient
         while (true)
         {
             using var idleCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            idleCts.CancelAfter(frames.Count == 0 ? TimeSpan.FromSeconds(8) : TimeSpan.FromMilliseconds(1500));
+            idleCts.CancelAfter(frames.Count == 0 ? TimeSpan.FromSeconds(25) : TimeSpan.FromSeconds(5));
 
             byte[] pkt;
             try
             {
                 pkt = await ReceiveMessageAsync(ws, recvBuf, idleCts.Token).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && frames.Count > 0)
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                // End of segment stream idle timeout after frames were received.
-                break;
+                if (frames.Count > 0)
+                {
+                    // End of segment stream idle timeout after frames were received.
+                    break;
+                }
+
+                throw new TimeoutException($"Timed out waiting for video frames from /rpb for Cam{cameraOneBased:D2}.");
             }
 
             if (pkt.Length == 0)

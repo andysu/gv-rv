@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using GvRv.Core.Models;
 using GvRv.Effects;
 using GvRv.Localization;
@@ -61,6 +63,7 @@ public partial class CameraTileControl : UserControl
         CameraId = cameraId;
         _speedRatio = speedRatio;
         _autoPlay = autoPlay;
+        HideLoading();
 
         if (segment is null)
         {
@@ -163,6 +166,7 @@ public partial class CameraTileControl : UserControl
 
     public void Clear(int cameraId, string statusResourceKey = "")
     {
+        HideLoading();
         CameraId = cameraId;
         CurrentSegment = null;
         _pendingSeekOffset = TimeSpan.Zero;
@@ -284,8 +288,37 @@ public partial class CameraTileControl : UserControl
         }
     }
 
+    public void ShowLoading(int cameraId)
+    {
+        CameraId = cameraId;
+        _statusKey = string.Empty;
+        _statusDetail = null;
+        StatusText.Visibility = Visibility.Collapsed;
+        HeaderText.Text = Loc.Instance.Format("CameraItemFormat", cameraId);
+
+        if (LoadingOverlay.Visibility != Visibility.Visible)
+        {
+            LoadingOverlay.Visibility = Visibility.Visible;
+            var anim = new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(900))
+            {
+                RepeatBehavior = RepeatBehavior.Forever
+            };
+            SpinnerRotate.BeginAnimation(RotateTransform.AngleProperty, anim);
+        }
+    }
+
+    public void HideLoading()
+    {
+        if (LoadingOverlay.Visibility != Visibility.Collapsed)
+        {
+            SpinnerRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+            LoadingOverlay.Visibility = Visibility.Collapsed;
+        }
+    }
+
     public void FailCurrentSegment(ArchiveSegment segment, string statusResourceKey, string? detail = null)
     {
+        HideLoading();
         CurrentSegment = segment;
         _lastOverlaySecondStamp = -1;
         _activePlayer.Stop();

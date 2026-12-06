@@ -54,9 +54,31 @@
                        FontWeight="SemiBold" />
         </Border>
 
+        <StackPanel x:Name="LoadingOverlay"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Visibility="Collapsed"
+                    IsHitTestVisible="False">
+            <Grid Width="44" Height="44" HorizontalAlignment="Center">
+                <Ellipse Stroke="#44FFFFFF" StrokeThickness="4" />
+                <Path Data="M 22,2 A 20,20 0 1 1 2,22"
+                      Stroke="{DynamicResource AccentBrush}"
+                      StrokeThickness="4"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round"
+                      RenderTransformOrigin="0.5,0.5">
+                    <Path.RenderTransform>
+                        <RotateTransform x:Name="SpinnerRotate" Angle="0" />
+                    </Path.RenderTransform>
+                </Path>
+            </Grid>
+        </StackPanel>
+
         <TextBlock x:Name="StatusText"
                    Foreground="{DynamicResource TextSecondaryBrush}"
                    FontSize="13"
+                   Margin="16"
+                   TextWrapping="Wrap"
                    HorizontalAlignment="Center"
                    VerticalAlignment="Center"
                    TextAlignment="Center"

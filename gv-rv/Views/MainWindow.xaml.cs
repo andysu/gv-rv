@@ -768,37 +768,59 @@ public partial class MainWindow : Window
         bool autoPlay,
         CancellationToken cancellationToken)
     {
-        var (playablePath, isValid) = await MaterializeAndValidateAsync(source, segment, cancellationToken);
-        if (cancellationToken.IsCancellationRequested)
+        if (segment.IsRemote)
         {
-            return;
+            tile.ShowLoading(cameraId);
         }
 
-        if (!isValid)
+        try
         {
-            tile.FailCurrentSegment(segment, "InvalidAvi");
-            return;
+            var (playablePath, isValid, errorDetail) = await MaterializeAndValidateAsync(source, segment, cancellationToken);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                tile.HideLoading();
+                return;
+            }
+
+            if (!isValid)
+            {
+                tile.FailCurrentSegment(segment, "InvalidAvi", errorDetail);
+                if (!string.IsNullOrWhiteSpace(errorDetail))
+                {
+                    ArchiveStatusText.Text = errorDetail;
+                }
+                return;
+            }
+
+            var enableDecoderPreload = _controller.LayoutMode == GridLayoutMode.Single;
+            tile.LoadSegment(cameraId, segment, offset, _controller.SpeedRatio, autoPlay && _isPlaying, playablePath);
+            UpdateSaveClipButtonState();
+
+            var nextSegment = _controller.GetNextSegmentInDay(segment, activeDate);
+            if (nextSegment is null)
+            {
+                tile.PreloadNext(null);
+                return;
+            }
+
+            var (nextPlayablePath, nextValid, _) = await MaterializeAndValidateAsync(source, nextSegment, cancellationToken);
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                tile.PreloadNext(nextValid ? nextSegment : null, nextPlayablePath, enableDecoderPreload);
+            }
         }
-
-        var enableDecoderPreload = _controller.LayoutMode == GridLayoutMode.Single;
-        tile.LoadSegment(cameraId, segment, offset, _controller.SpeedRatio, autoPlay && _isPlaying, playablePath);
-        UpdateSaveClipButtonState();
-
-        var nextSegment = _controller.GetNextSegmentInDay(segment, activeDate);
-        if (nextSegment is null)
+        catch (OperationCanceledException)
         {
-            tile.PreloadNext(null);
-            return;
+            tile.HideLoading();
         }
-
-        var (nextPlayablePath, nextValid) = await MaterializeAndValidateAsync(source, nextSegment, cancellationToken);
-        if (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex)
         {
-            tile.PreloadNext(nextValid ? nextSegment : null, nextPlayablePath, enableDecoderPreload);
+            tile.FailCurrentSegment(segment, "InvalidAvi", ex.Message);
+            ArchiveStatusText.Text = ex.Message;
         }
     }
 
-    private static async Task<(string PlayablePath, bool IsValid)> MaterializeAndValidateAsync(
+    private static async Task<(string PlayablePath, bool IsValid, string? ErrorDetail)> MaterializeAndValidateAsync(
         IArchiveSource source,
         ArchiveSegment segment,
         CancellationToken cancellationToken)
@@ -812,13 +834,13 @@ public partial class MainWindow : Window
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            playablePath = segment.FilePath;
+            return (segment.FilePath, false, ex.Message);
         }
 
         var isValid = await Task.Run(() => AviHeaderValidator.IsValidAviFile(playablePath), cancellationToken);
-        return (playablePath, isValid);
+        return (playablePath, isValid, null);
     }
 
     private void CancelTileLoad(CameraTileControl tile)
@@ -1337,7 +1359,7 @@ public partial class MainWindow : Window
 
                 if (source is not null)
                 {
-                    var (path, valid) = await MaterializeAndValidateAsync(source, candidate, cancellationToken);
+                    var (path, valid, _) = await MaterializeAndValidateAsync(source, candidate, cancellationToken);
                     if (valid)
                     {
                         matched = candidate;
@@ -1394,7 +1416,7 @@ public partial class MainWindow : Window
         {
             if (source is not null)
             {
-                var (nextPath, nextValid) = await MaterializeAndValidateAsync(source, upcoming, cancellationToken);
+                var (nextPath, nextValid, _) = await MaterializeAndValidateAsync(source, upcoming, cancellationToken);
                 if (!cancellationToken.IsCancellationRequested)
                 {
                     tile.PreloadNext(nextValid ? upcoming : null, nextPath, enableDecoderPreload);
