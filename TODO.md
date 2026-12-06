@@ -101,6 +101,9 @@
   - Погоджено: 2026-12-06
   - План: (1) перевірити `LiveView.htm` / `live.worker.js` та розібрати в `GvClientModule.wasm` бінарні команди `check_user`, `seek`, `play`, `start_video` й формат відео/аудіо пакетів; (2) додати команди `ws-rpb` і `ws-live` у `gv-rv.Probe` та перевірити отримання реальних кадрів із `192.0.2.10`; (3) зафіксувати у `docs/remote-http-ws-protocol.md` та `TODO.md`.
   - Перевірка: через `GvClientModule.wasm` + `MiniWebSocket` отримано реальний архівний відеопотік із `ws://192.0.2.10:80/rpb` (`check_user` `163 B` → `SERVER-NAME`, `seek` `149 B` → `704x576 GMP4`, `play` `89 B` → кадри `0x00/0x07`: key `37357 B` + delta `~24 KB`); для живого потоку зафіксовано, що `ws://80/live` дає `404`, натомість відкрито нативні порти `4550` (`FC-21-00-00` = `8700`) і `5550`; оновлено `docs/remote-http-ws-protocol.md` і `gv-rv.Probe`.
+- [ ] 34. **Завантаження та відтворення віддалених фрагментів (`/rpb` → тимчасовий `.avi`-кеш)** — реалізувати динамічне кодування `check_user`, завантаження кадрів фрагмента через `ws://<host>:<httpPort>/rpb`, збірку валідного `.avi` (`AviMuxer`) у `%TEMP%\gv-rv-remote-cache\` та підключення до `RemoteViewLogArchiveSource.MaterializeSegmentAsync`.
+  - Погоджено: 2026-12-06
+  - План: (1) розібрати кодування `check_user` (`0x04/0x04`) і заголовок кадру `0x00/0x07` із `GvClientModule.wasm`; (2) реалізувати `RemoteWsPlaybackClient`, `AviMuxer` та кешування в `RemoteViewLogArchiveSource`; (3) додати тести у `gv-rv.Tests`, перевірити на живому сервері та випустити `v1.0.27`.
 
 ---
 
