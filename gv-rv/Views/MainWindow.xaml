@@ -31,6 +31,14 @@
                         Margin="0,0,8,0"
                         Click="OpenArchiveButton_Click" />
 
+                <Button x:Name="OpenRemoteButton"
+                        Style="{StaticResource MetroFlatButtonStyle}"
+                        Background="{DynamicResource SurfaceAltBgBrush}"
+                        Content="{Binding [OpenRemoteServer], Source={x:Static loc:Loc.Instance}}"
+                        ToolTip="{Binding [OpenRemoteServerToolTip], Source={x:Static loc:Loc.Instance}}"
+                        Margin="0,0,8,0"
+                        Click="OpenRemoteButton_Click" />
+
                 <Button x:Name="SaveClipButton"
                         Style="{StaticResource MetroFlatButtonStyle}"
                         Background="{DynamicResource SurfaceAltBgBrush}"
@@ -282,6 +290,16 @@
                         <Path Data="M2,4 L9,4 L11,6 L20,6 L20,17 L2,17 Z"
                               Stroke="#2D333B" StrokeThickness="1.6" Fill="#D4DCE8"
                               Width="22" Height="20" Stretch="Uniform" />
+                    </Button>
+
+                    <!-- Connect Remote Server -->
+                    <Button x:Name="ClassicOpenRemoteButton"
+                            Style="{StaticResource ClassicRoundButtonStyle}"
+                            ToolTip="{Binding [OpenRemoteServerToolTip], Source={x:Static loc:Loc.Instance}}"
+                            Click="OpenRemoteButton_Click">
+                        <Path Data="M3,4 H17 V8 H3 Z M3,11 H17 V15 H3 Z M6,6 H7 M6,13 H7 M10,15 V18 M5,18 H15"
+                              Stroke="#2D333B" StrokeThickness="1.5" Fill="#D4DCE8"
+                              Width="20" Height="20" Stretch="Uniform" />
                     </Button>
 
                     <Separator Margin="6,8" Background="{DynamicResource HairlineBrush}" />

@@ -126,9 +126,10 @@
   - Асинхронний клієнт (`TcpClient` / `NetworkStream`) з `CancellationToken`, таймаутами та перевіркою максимальної довжини кадру (захист від пошкоджених або нескінченних заголовків).
   - Побудова `ArchiveIndexResult` із даних сервера для прозорої роботи з `TimelineService` та `ArchiveSessionController`.
   - Юніт-тести парсера/серіалізатора пакетів на записаних hex-фікстурах без залежності від мережі.
-- [ ] 12. **Підвантаження віддалених фрагментів і діалог підключення в WPF UI:**
+- [x] 12. **Підвантаження віддалених фрагментів і діалог підключення в WPF UI:**
   - Погоджено: 2026-12-06
   - План: (1) додати ресурси `EN/UK` і створити `RemoteConnectDialog.xaml(.cs)` (Host/IP, HTTP порт `80`, порт `5552`, логін, пароль, кількість днів, тест з'єднання); (2) додати кнопку підключення до сервера у Metro та Classic панелях `MainWindow.xaml(.cs)` та підключити `RemoteViewLogArchiveSource` до `ArchiveSessionController` і дерева сегментів; (3) перевірити `dotnet build` і `dotnet test` та оновити `TODO.md`/`README.md`.
+  - Перевірка: додано ключі локалізації у `Strings.resx` / `Strings.uk.resx`, створено `RemoteConnectDialog.xaml(.cs)`, додано `OpenRemoteButton`, `ClassicOpenRemoteButton` і `LoadArchiveSourceAsync` у `MainWindow.xaml(.cs)`, у `QueueTreeHealthInspection` забезпечено показ тривалості віддалених сегментів (`IsRemote`); збірка `gv-rv.sln` (`0 Warning(s)`), пройдено `63/63` тестів (включно з паритетом ресурсів).
   - Діалог/панель «Підключити сервер Remote ViewLog» (IP/хост, порт `5552`, логін, пароль, тест з'єднання).
   - Локальний тимчасовий кеш завантажених/попередньо завантажених `.avi`-фрагментів із автоочищенням для відтворення в `CameraTileControl`.
 - [ ] 13. **Інтеграційна перевірка на живому сервері GeoVision та випуск релізу:**

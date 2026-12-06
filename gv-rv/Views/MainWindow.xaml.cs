@@ -161,20 +161,48 @@ public partial class MainWindow : Window
         await LoadArchiveDirectoryAsync(dialog.FolderName, showErrorDialog: true);
     }
 
-    private async Task LoadArchiveDirectoryAsync(string folderPath, bool showErrorDialog)
+    private async void OpenRemoteButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new RemoteConnectDialog
+        {
+            Owner = this
+        };
+        if (dialog.ShowDialog() != true || dialog.ConnectionOptions is null)
+        {
+            return;
+        }
+
+        var end = DateTime.Today.AddDays(1).AddSeconds(-1);
+        var start = DateTime.Today.AddDays(-(dialog.DaysToLoad - 1));
+        var source = new RemoteViewLogArchiveSource(
+            dialog.ConnectionOptions,
+            httpPort: dialog.HttpPort,
+            rangeStart: start,
+            rangeEnd: end);
+
+        await LoadArchiveSourceAsync(source, saveArchiveDirectory: null, showErrorDialog: true);
+    }
+
+    private Task LoadArchiveDirectoryAsync(string folderPath, bool showErrorDialog)
+    {
+        var source = new LocalDirectoryArchiveSource(folderPath, _indexer, _aviRepairService);
+        return LoadArchiveSourceAsync(source, saveArchiveDirectory: folderPath, showErrorDialog: showErrorDialog);
+    }
+
+    private async Task LoadArchiveSourceAsync(IArchiveSource source, string? saveArchiveDirectory, bool showErrorDialog)
     {
         _indexCts?.Cancel();
         _indexCts?.Dispose();
         _indexCts = new CancellationTokenSource();
 
         OpenArchiveButton.IsEnabled = false;
+        OpenRemoteButton.IsEnabled = false;
         _lastIndexResult = null;
         _archiveStatusKey = "IndexingArchive";
         UpdateArchiveStatusText();
 
         try
         {
-            var source = new LocalDirectoryArchiveSource(folderPath, _indexer, _aviRepairService);
             var result = await source.LoadIndexAsync(_indexCts.Token);
             _archiveSource = source;
             _aviInspectionCache.Clear();
@@ -183,7 +211,10 @@ public partial class MainWindow : Window
             _archiveStatusKey = "ArchiveStatsFormat";
             UpdateArchiveStatusText();
 
-            SaveSettings(archiveDirectory: folderPath);
+            if (!string.IsNullOrWhiteSpace(saveArchiveDirectory))
+            {
+                SaveSettings(archiveDirectory: saveArchiveDirectory);
+            }
 
             ClearAllTiles();
             RefreshCameraList(selectFirst: true);
@@ -208,6 +239,7 @@ public partial class MainWindow : Window
         finally
         {
             OpenArchiveButton.IsEnabled = true;
+            OpenRemoteButton.IsEnabled = true;
         }
     }
 
@@ -292,8 +324,14 @@ public partial class MainWindow : Window
         var pending = new List<SegmentTreeNode>();
         foreach (var node in candidates)
         {
-            if (node.IsPlaceholder || node.Segment is null || node.Segment.IsRemote)
+            if (node.IsPlaceholder || node.Segment is null)
             {
+                continue;
+            }
+
+            if (node.Segment.IsRemote)
+            {
+                node.ApplyInspectionResult(node.Segment.IsDamaged, node.Segment.Duration);
                 continue;
             }
 

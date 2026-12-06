@@ -301,4 +301,49 @@
 • 1 / 4 / 8 — перемикання сітки камер
 • F1 — відкрити довідку</value>
   </data>
+  <data name="OpenRemoteServer" xml:space="preserve">
+    <value>Сервер</value>
+  </data>
+  <data name="OpenRemoteServerToolTip" xml:space="preserve">
+    <value>Підключитися до сервера GeoVision (HTTP / Remote ViewLog)</value>
+  </data>
+  <data name="RemoteConnectTitle" xml:space="preserve">
+    <value>Підключення до сервера GeoVision</value>
+  </data>
+  <data name="RemoteHostLabel" xml:space="preserve">
+    <value>Хост / IP:</value>
+  </data>
+  <data name="RemoteHttpPortLabel" xml:space="preserve">
+    <value>HTTP-порт:</value>
+  </data>
+  <data name="RemoteViewLogPortLabel" xml:space="preserve">
+    <value>Порт ViewLog:</value>
+  </data>
+  <data name="RemoteUserLabel" xml:space="preserve">
+    <value>Логін:</value>
+  </data>
+  <data name="RemotePasswordLabel" xml:space="preserve">
+    <value>Пароль:</value>
+  </data>
+  <data name="RemoteDaysLabel" xml:space="preserve">
+    <value>Днів архіву:</value>
+  </data>
+  <data name="RemoteTestButton" xml:space="preserve">
+    <value>Перевірити</value>
+  </data>
+  <data name="RemoteConnectButton" xml:space="preserve">
+    <value>Підключити</value>
+  </data>
+  <data name="RemoteCancelButton" xml:space="preserve">
+    <value>Скасувати</value>
+  </data>
+  <data name="RemoteTestOkFormat" xml:space="preserve">
+    <value>Успішно! Знайдено камер: {0}.</value>
+  </data>
+  <data name="RemoteTestFailFormat" xml:space="preserve">
+    <value>Помилка підключення: {0}</value>
+  </data>
+  <data name="RemoteValidationError" xml:space="preserve">
+    <value>Вкажіть коректний хост/IP, порти (1–65535) та кількість днів (1–90).</value>
+  </data>
 </root>

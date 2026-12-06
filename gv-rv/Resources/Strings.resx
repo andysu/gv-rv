@@ -301,4 +301,49 @@ HOTKEYS
 • 1 / 4 / 8 — switch camera grid layout
 • F1 — open Help</value>
   </data>
+  <data name="OpenRemoteServer" xml:space="preserve">
+    <value>Server</value>
+  </data>
+  <data name="OpenRemoteServerToolTip" xml:space="preserve">
+    <value>Connect to GeoVision Server (HTTP / Remote ViewLog)</value>
+  </data>
+  <data name="RemoteConnectTitle" xml:space="preserve">
+    <value>Connect to GeoVision Server</value>
+  </data>
+  <data name="RemoteHostLabel" xml:space="preserve">
+    <value>Host / IP:</value>
+  </data>
+  <data name="RemoteHttpPortLabel" xml:space="preserve">
+    <value>HTTP Port:</value>
+  </data>
+  <data name="RemoteViewLogPortLabel" xml:space="preserve">
+    <value>ViewLog Port:</value>
+  </data>
+  <data name="RemoteUserLabel" xml:space="preserve">
+    <value>Username:</value>
+  </data>
+  <data name="RemotePasswordLabel" xml:space="preserve">
+    <value>Password:</value>
+  </data>
+  <data name="RemoteDaysLabel" xml:space="preserve">
+    <value>Days to load:</value>
+  </data>
+  <data name="RemoteTestButton" xml:space="preserve">
+    <value>Test Connection</value>
+  </data>
+  <data name="RemoteConnectButton" xml:space="preserve">
+    <value>Connect</value>
+  </data>
+  <data name="RemoteCancelButton" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="RemoteTestOkFormat" xml:space="preserve">
+    <value>Connected! Cameras found: {0}.</value>
+  </data>
+  <data name="RemoteTestFailFormat" xml:space="preserve">
+    <value>Connection failed: {0}</value>
+  </data>
+  <data name="RemoteValidationError" xml:space="preserve">
+    <value>Enter a valid host/IP, port (1–65535), and days (1–90).</value>
+  </data>
 </root>
