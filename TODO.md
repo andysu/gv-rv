@@ -113,6 +113,9 @@
   - Погоджено: 2026-12-06
   - План: (1) збільшити таймаути (25 с перший кадр, 5 с між кадрами) і кидати `TimeoutException` у `RemoteWsPlaybackClient`; (2) додати анімований спінер (`ShowLoading` / `HideLoading`) у `CameraTileControl.xaml(.cs)`; (3) показувати спінер у `MaterializeAndLoadTileAsync` та виводити помилку замість тихого падіння в `MainWindow.xaml.cs`; (4) перевірити тести та випустити `v1.0.29`.
   - Перевірка: збільшено таймаути (25 с / 5 с) і додано `TimeoutException` у `RemoteWsPlaybackClient.cs`, додано `LoadingOverlay` (`ShowLoading`/`HideLoading`) у `CameraTileControl.xaml(.cs)`, оброблено винятки в `MaterializeAndLoadTileAsync` (`MainWindow.xaml.cs`); пройдено `67/67` тестів, зібрано `gv-rv-setup-v1.0.29-win-x86.exe` (`67.11 MB`) та `gv-rv-update-v1.0.29-win-x86.exe` (`2.49 MB`).
+- [ ] 37. **Вимірювання пінгу до сервера та адаптивне коригування таймаутів** — при старті (якщо збережено логін/хост) і при підключенні вимірювати RTT (ICMP Ping з резервним TCP connect RTT) та автоматично підбирати таймаути для HTTP-індексації та `/rpb`-потоку.
+  - Погоджено: 2026-12-06
+  - План: (1) створити `RemoteTimeoutProfile` та `RemoteLatencyProbe` у `gv-rv.Core`; (2) передавати `RemoteTimeoutProfile` у `RemoteHttpArchiveClient`, `RemoteWsPlaybackClient` і `RemoteViewLogArchiveSource`; (3) виконувати замір пінгу у фоні при `MainWindow_Loaded` (за наявності збережених даних) та під час тесту/підключення в `RemoteConnectDialog` і `OpenRemoteButton_Click`; (4) додати юніт-тести та випустити оновлення.
 
 ---
 
