@@ -141,7 +141,7 @@ public partial class MainWindow : Window
 
         if (!string.IsNullOrWhiteSpace(_settings.RemoteHost) && !string.IsNullOrWhiteSpace(_settings.RemoteUsername))
         {
-            _ = ProbeSavedRemoteLatencyAsync(_settings.RemoteHost, _settings.RemoteHttpPort ?? 80);
+            _ = ProbeSavedRemoteLatencyAsync(_settings.RemoteHost, _settings.RemoteViewLogPort ?? 5552);
         }
     }
 
@@ -204,7 +204,7 @@ public partial class MainWindow : Window
             }
             else
             {
-                timeoutProfile = await RemoteLatencyProbe.MeasureAsync(dialog.ConnectionOptions.Host, dialog.HttpPort);
+                timeoutProfile = await RemoteLatencyProbe.MeasureAsync(dialog.ConnectionOptions.Host, dialog.ConnectionOptions.Port);
                 _remoteTimeoutProfile = timeoutProfile;
                 _remoteTimeoutHost = dialog.ConnectionOptions.Host;
             }
@@ -219,7 +219,6 @@ public partial class MainWindow : Window
         var start = DateTime.Today.AddDays(-(dialog.DaysToLoad - 1));
         var source = new RemoteViewLogArchiveSource(
             dialog.ConnectionOptions,
-            httpPort: dialog.HttpPort,
             rangeStart: start,
             rangeEnd: end,
             timeoutProfile: timeoutProfile);
@@ -228,14 +227,13 @@ public partial class MainWindow : Window
             source,
             saveArchiveDirectory: null,
             showErrorDialog: true,
-            onFirstSuccess: () => SaveRemoteConnectionSettings(dialog.ConnectionOptions, dialog.HttpPort, dialog.DaysToLoad));
+            onFirstSuccess: () => SaveRemoteConnectionSettings(dialog.ConnectionOptions, dialog.DaysToLoad));
     }
 
-    private void SaveRemoteConnectionSettings(RemoteViewLogConnectionOptions options, int httpPort, int daysToLoad)
+    private void SaveRemoteConnectionSettings(RemoteViewLogConnectionOptions options, int daysToLoad)
     {
         SaveSettings(
             remoteHost: options.Host,
-            remoteHttpPort: httpPort,
             remoteViewLogPort: options.Port,
             remoteDaysToLoad: daysToLoad,
             remoteUsername: options.Username,
@@ -261,6 +259,7 @@ public partial class MainWindow : Window
 
         OpenArchiveButton.IsEnabled = false;
         OpenRemoteButton.IsEnabled = false;
+        (_archiveSource as IDisposable)?.Dispose();
         _archiveSource = null;
         _aviInspectionCache.Clear();
         _lastIndexResult = null;

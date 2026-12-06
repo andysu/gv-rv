@@ -268,7 +268,7 @@
   <data name="HelpBody" xml:space="preserve">
     <value>ПАНЕЛЬ КЕРУВАННЯ
 • Відкрити архів — вибір локальної теки архіву GeoVision (Cam01..CamN / РРРРММДД).
-• Сервер — підключення до віддаленого сервера GeoVision (HTTP / Remote ViewLog) і завантаження індексу камер та записів.
+• Сервер — підключення до віддаленого сервера GeoVision (Remote ViewLog, порт 5552) і завантаження індексу камер та записів.
 • Зберегти кліп — експорт поточного відеофрагмента у файл.
 • Сітка 1 / 4 / 8 — перемикання кількості камер на екрані (1, 4 або 8).
 • Корекція відео — панель налаштування яскравості, контрасту та згладжування.
@@ -306,7 +306,7 @@
     <value>Сервер</value>
   </data>
   <data name="OpenRemoteServerToolTip" xml:space="preserve">
-    <value>Підключитися до сервера GeoVision (HTTP / Remote ViewLog)</value>
+    <value>Підключитися до сервера GeoVision (Remote ViewLog, порт 5552)</value>
   </data>
   <data name="RemoteConnectTitle" xml:space="preserve">
     <value>Підключення до сервера GeoVision</value>

@@ -4,18 +4,22 @@ using GvRv.Core.Models;
 namespace GvRv.Core.Services;
 
 /// <summary>
-/// Archive source backed by a remote GeoVision server (HTTP/WebSocket index + remote AVI cache).
+/// Archive source backed by a remote GeoVision Remote ViewLog server (TCP port 5552 by default).
+/// Also retains optional HTTP client injection for legacy unit tests.
 /// </summary>
-public sealed class RemoteViewLogArchiveSource : IArchiveSource
+public sealed class RemoteViewLogArchiveSource : IArchiveSource, IDisposable
 {
+    private const int MaxRemoteCameras = 16;
+
     private readonly RemoteViewLogConnectionOptions _options;
-    private readonly RemoteHttpArchiveClient _httpClient;
-    private readonly RemoteWsPlaybackClient _wsClient;
+    private readonly RemoteHttpArchiveClient? _legacyHttpClient;
+    private readonly RemoteWsPlaybackClient? _legacyWsClient;
+    private readonly RemoteViewLogClient? _tcpClient;
     private readonly int _httpPort;
     private readonly DateTime? _rangeStart;
     private readonly DateTime? _rangeEnd;
     private readonly string _cacheRoot;
-    private RemoteTimeoutProfile _timeoutProfile;
+    private readonly RemoteTimeoutProfile _timeoutProfile;
 
     public RemoteViewLogArchiveSource(
         RemoteViewLogConnectionOptions options,
@@ -37,11 +41,25 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource
         _rangeStart = rangeStart;
         _rangeEnd = rangeEnd;
         _timeoutProfile = timeoutProfile ?? RemoteTimeoutProfile.Default;
-        _httpClient = httpClient ?? new RemoteHttpArchiveClient(requestTimeout: _timeoutProfile.HttpRequestTimeout);
-        _wsClient = wsClient ?? new RemoteWsPlaybackClient();
+
+        if (httpClient is not null)
+        {
+            _legacyHttpClient = httpClient;
+            _legacyWsClient = wsClient ?? new RemoteWsPlaybackClient();
+        }
+        else
+        {
+            _tcpClient = new RemoteViewLogClient(
+                _options.Host,
+                _options.Port,
+                _options.Username,
+                _options.Password,
+                _timeoutProfile);
+        }
 
         var safeHost = string.Concat(_options.Host.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
-        _cacheRoot = cacheDirectory ?? Path.Combine(Path.GetTempPath(), "gv-rv-remote-cache", $"{safeHost}_{_httpPort}");
+        var cachePort = _tcpClient is not null ? _options.Port : _httpPort;
+        _cacheRoot = cacheDirectory ?? Path.Combine(Path.GetTempPath(), "gv-rv-remote-cache", $"{safeHost}_{cachePort}");
     }
 
     public ArchiveSourceKind Kind => ArchiveSourceKind.RemoteViewLogServer;
@@ -55,11 +73,142 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource
         IProgress<ArchiveIndexResult>? progress,
         CancellationToken cancellationToken = default)
     {
+        if (_legacyHttpClient is not null)
+        {
+            return await LoadLegacyHttpIndexAsync(progress, cancellationToken).ConfigureAwait(false);
+        }
+
+        var sw = Stopwatch.StartNew();
+        await _tcpClient!.ConnectAndLoginAsync(cancellationToken).ConfigureAwait(false);
+
+        var end = _rangeEnd ?? DateTime.Today.AddDays(1).AddSeconds(-1);
+        var start = _rangeStart ?? DateTime.Today.AddDays(-6);
+        if (end < start)
+        {
+            (start, end) = (end, start);
+        }
+
+        var startDate = DateOnly.FromDateTime(start);
+        var endDate = DateOnly.FromDateTime(end);
+
+        var allSegments = new List<ArchiveSegment>();
+        var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var isFirstBatch = true;
+
+        var cameras = new List<Remote5552Camera>();
+        for (var camId = 1; camId <= MaxRemoteCameras; camId++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var cam = await _tcpClient.GetCameraInfoAsync(camId, cancellationToken).ConfigureAwait(false);
+            if (cam is not null)
+            {
+                cameras.Add(cam);
+            }
+        }
+
+        var orderedCameras = cameras
+            .OrderBy(static c => c.CameraId == 1 ? 0 : 1)
+            .ThenBy(static c => c.CameraId)
+            .ToList();
+
+        foreach (var cam in orderedCameras)
+        {
+            var datesInRange = cam.AvailableDates
+                .Where(d => d >= startDate && d <= endDate)
+                .OrderByDescending(static d => d)
+                .ToList();
+
+            if (datesInRange.Count == 0)
+            {
+                continue;
+            }
+
+            foreach (var day in datesInRange)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var segments = await _tcpClient.GetDaySegmentsAsync(cam, day, cancellationToken).ConfigureAwait(false);
+
+                var added = 0;
+                foreach (var seg in segments)
+                {
+                    var key = !string.IsNullOrWhiteSpace(seg.RemoteRecordId)
+                        ? $"{seg.CameraId}:{seg.RemoteRecordId}"
+                        : $"{seg.CameraId}:{seg.StartTime.Ticks}";
+                    if (seenKeys.Add(key))
+                    {
+                        allSegments.Add(seg);
+                        added++;
+                    }
+                }
+
+                if (progress is not null && (isFirstBatch || added > 0))
+                {
+                    var snapshot = allSegments.ToList();
+                    snapshot.Sort(CompareSegments);
+                    progress.Report(new ArchiveIndexResult(snapshot, Array.Empty<string>(), sw.Elapsed));
+                }
+
+                isFirstBatch = false;
+            }
+        }
+
+        allSegments.Sort(CompareSegments);
+        sw.Stop();
+        return new ArchiveIndexResult(allSegments, Array.Empty<string>(), sw.Elapsed);
+    }
+
+    public async Task<string> MaterializeSegmentAsync(ArchiveSegment segment, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(segment);
+        if (!segment.IsRemote && !string.IsNullOrWhiteSpace(segment.FilePath) && File.Exists(segment.FilePath))
+        {
+            return segment.FilePath;
+        }
+
+        var recordId = !string.IsNullOrWhiteSpace(segment.RemoteRecordId)
+            ? segment.RemoteRecordId
+            : $"{segment.StartTime:yyyyMMddHHmmss}{segment.CameraId:D3}";
+        var cachedAvi = Path.Combine(_cacheRoot, $"cam{segment.CameraId:D2}", $"{recordId}.avi");
+
+        if (File.Exists(cachedAvi) && AviHeaderValidator.IsValidAviFile(cachedAvi))
+        {
+            return cachedAvi;
+        }
+
+        if (_tcpClient is not null)
+        {
+            await _tcpClient.DownloadSegmentToAviAsync(
+                segment.CameraId,
+                segment.StartTime,
+                cachedAvi,
+                cancellationToken).ConfigureAwait(false);
+            return cachedAvi;
+        }
+
+        await _legacyWsClient!.DownloadSegmentToAviAsync(
+            _options.Host,
+            _httpPort,
+            _options.Username,
+            _options.Password,
+            segment.CameraId,
+            segment.StartTime,
+            segment.EndTime,
+            cachedAvi,
+            cancellationToken,
+            _timeoutProfile).ConfigureAwait(false);
+
+        return cachedAvi;
+    }
+
+    private async Task<ArchiveIndexResult> LoadLegacyHttpIndexAsync(
+        IProgress<ArchiveIndexResult>? progress,
+        CancellationToken cancellationToken)
+    {
         var sw = Stopwatch.StartNew();
         var baseUri = new Uri($"http://{_options.Host}:{_httpPort}");
-        var idKey = await _httpClient.LoginAsync(baseUri, _options.Username, _options.Password, cancellationToken)
+        var idKey = await _legacyHttpClient!.LoginAsync(baseUri, _options.Username, _options.Password, cancellationToken)
             .ConfigureAwait(false);
-        var cameras = await _httpClient.GetCamerasAsync(baseUri, idKey, cancellationToken).ConfigureAwait(false);
+        var cameras = await _legacyHttpClient.GetCamerasAsync(baseUri, idKey, cancellationToken).ConfigureAwait(false);
 
         var end = _rangeEnd ?? DateTime.Today.AddDays(1).AddSeconds(-1);
         var start = _rangeStart ?? DateTime.Today.AddDays(-6);
@@ -84,7 +233,7 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var segments = await _httpClient.GetSegmentsAsync(
+                var segments = await _legacyHttpClient.GetSegmentsAsync(
                     baseUri,
                     idKey,
                     cam.ZeroBasedIndex,
@@ -143,36 +292,8 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource
         return cmp != 0 ? cmp : a.StartTime.CompareTo(b.StartTime);
     }
 
-    public async Task<string> MaterializeSegmentAsync(ArchiveSegment segment, CancellationToken cancellationToken = default)
+    public void Dispose()
     {
-        ArgumentNullException.ThrowIfNull(segment);
-        if (!segment.IsRemote && !string.IsNullOrWhiteSpace(segment.FilePath) && File.Exists(segment.FilePath))
-        {
-            return segment.FilePath;
-        }
-
-        var recordId = !string.IsNullOrWhiteSpace(segment.RemoteRecordId)
-            ? segment.RemoteRecordId
-            : $"{segment.StartTime:yyyyMMddHHmmss}{segment.CameraId:D3}";
-        var cachedAvi = Path.Combine(_cacheRoot, $"cam{segment.CameraId:D2}", $"{recordId}.avi");
-
-        if (File.Exists(cachedAvi) && AviHeaderValidator.IsValidAviFile(cachedAvi))
-        {
-            return cachedAvi;
-        }
-
-        await _wsClient.DownloadSegmentToAviAsync(
-            _options.Host,
-            _httpPort,
-            _options.Username,
-            _options.Password,
-            segment.CameraId,
-            segment.StartTime,
-            segment.EndTime,
-            cachedAvi,
-            cancellationToken,
-            _timeoutProfile).ConfigureAwait(false);
-
-        return cachedAvi;
+        _tcpClient?.Dispose();
     }
 }

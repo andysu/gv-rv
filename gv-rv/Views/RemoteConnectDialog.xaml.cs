@@ -6,15 +6,15 @@ using GvRv.Localization;
 namespace GvRv.Views;
 
 /// <summary>
-/// Prompts for remote GeoVision server connection details and tests HTTP/ViewLog connectivity.
+/// Prompts for remote GeoVision Remote ViewLog (port 5552) connection details and tests connectivity.
 /// </summary>
 public partial class RemoteConnectDialog : Window
 {
-    private readonly Action<RemoteViewLogConnectionOptions, int, int>? _onConnectionTestedSuccess;
+    private readonly Action<RemoteViewLogConnectionOptions, int>? _onConnectionTestedSuccess;
 
     public RemoteConnectDialog(
         AppSettings? savedSettings = null,
-        Action<RemoteViewLogConnectionOptions, int, int>? onConnectionTestedSuccess = null)
+        Action<RemoteViewLogConnectionOptions, int>? onConnectionTestedSuccess = null)
     {
         InitializeComponent();
         _onConnectionTestedSuccess = onConnectionTestedSuccess;
@@ -29,11 +29,6 @@ public partial class RemoteConnectDialog : Window
         if (!string.IsNullOrWhiteSpace(settings.RemoteHost))
         {
             HostTextBox.Text = settings.RemoteHost;
-        }
-
-        if (settings.RemoteHttpPort is >= 1 and <= 65535)
-        {
-            HttpPortTextBox.Text = settings.RemoteHttpPort.Value.ToString();
         }
 
         if (settings.RemoteViewLogPort is >= 1 and <= 65535)
@@ -60,21 +55,17 @@ public partial class RemoteConnectDialog : Window
 
     public RemoteViewLogConnectionOptions? ConnectionOptions { get; private set; }
 
-    public int HttpPort { get; private set; } = 80;
-
     public int DaysToLoad { get; private set; } = 2;
 
     public RemoteTimeoutProfile? MeasuredTimeoutProfile { get; private set; }
 
-    private bool TryBuildInputs(out RemoteViewLogConnectionOptions? options, out int httpPort, out int days)
+    private bool TryBuildInputs(out RemoteViewLogConnectionOptions? options, out int days)
     {
         options = null;
-        httpPort = 80;
         days = 2;
 
         var host = HostTextBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(host) ||
-            !int.TryParse(HttpPortTextBox.Text.Trim(), out httpPort) || httpPort is < 1 or > 65535 ||
             !int.TryParse(ViewLogPortTextBox.Text.Trim(), out var vlPort) || vlPort is < 1 or > 65535 ||
             !int.TryParse(DaysTextBox.Text.Trim(), out days) || days is < 1 or > 90)
         {
@@ -92,7 +83,7 @@ public partial class RemoteConnectDialog : Window
 
     private async void TestButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!TryBuildInputs(out var options, out var httpPort, out var days) || options is null)
+        if (!TryBuildInputs(out var options, out var days) || options is null)
         {
             return;
         }
@@ -102,15 +93,24 @@ public partial class RemoteConnectDialog : Window
         StatusText.Text = "...";
         try
         {
-            var profile = await RemoteLatencyProbe.MeasureAsync(options.Host, httpPort);
+            var profile = await RemoteLatencyProbe.MeasureAsync(options.Host, options.Port);
             MeasuredTimeoutProfile = profile;
-            using var client = new RemoteHttpArchiveClient(requestTimeout: profile.HttpRequestTimeout);
-            var baseUri = new Uri($"http://{options.Host}:{httpPort}");
-            var idKey = await client.LoginAsync(baseUri, options.Username, options.Password);
-            var cameras = await client.GetCamerasAsync(baseUri, idKey);
-            _onConnectionTestedSuccess?.Invoke(options, httpPort, days);
+
+            using var client = new RemoteViewLogClient(options.Host, options.Port, options.Username, options.Password, profile);
+            await client.ConnectAndLoginAsync();
+
+            var camCount = 0;
+            for (var camId = 1; camId <= 16; camId++)
+            {
+                if (await client.GetCameraInfoAsync(camId) is not null)
+                {
+                    camCount++;
+                }
+            }
+
+            _onConnectionTestedSuccess?.Invoke(options, days);
             var pingText = profile.MeasuredRttMs.HasValue ? $" | Ping: {profile.MeasuredRttMs.Value} ms" : string.Empty;
-            StatusText.Text = Loc.Instance.Format("RemoteTestOkFormat", cameras.Count) + pingText;
+            StatusText.Text = Loc.Instance.Format("RemoteTestOkFormat", camCount) + pingText;
         }
         catch (Exception ex)
         {
@@ -125,13 +125,12 @@ public partial class RemoteConnectDialog : Window
 
     private void ConnectButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!TryBuildInputs(out var options, out var httpPort, out var days) || options is null)
+        if (!TryBuildInputs(out var options, out var days) || options is null)
         {
             return;
         }
 
         ConnectionOptions = options;
-        HttpPort = httpPort;
         DaysToLoad = days;
         DialogResult = true;
     }

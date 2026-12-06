@@ -20,7 +20,6 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="130" />
@@ -33,34 +32,29 @@
                  Text="192.0.2.10" />
 
         <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,10"
-                   Text="{Binding [RemoteHttpPortLabel], Source={x:Static loc:Loc.Instance}}" />
-        <TextBox x:Name="HttpPortTextBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,10" Padding="6,4"
-                 Text="80" />
-
-        <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,10"
                    Text="{Binding [RemoteViewLogPortLabel], Source={x:Static loc:Loc.Instance}}" />
-        <TextBox x:Name="ViewLogPortTextBox" Grid.Row="2" Grid.Column="1" Margin="0,0,0,10" Padding="6,4"
+        <TextBox x:Name="ViewLogPortTextBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,10" Padding="6,4"
                  Text="5552" />
 
-        <TextBlock Grid.Row="3" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,10"
+        <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,10"
                    Text="{Binding [RemoteUserLabel], Source={x:Static loc:Loc.Instance}}" />
-        <TextBox x:Name="UserTextBox" Grid.Row="3" Grid.Column="1" Margin="0,0,0,10" Padding="6,4"
+        <TextBox x:Name="UserTextBox" Grid.Row="2" Grid.Column="1" Margin="0,0,0,10" Padding="6,4"
                  Text="" />
 
-        <TextBlock Grid.Row="4" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,10"
+        <TextBlock Grid.Row="3" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,10"
                    Text="{Binding [RemotePasswordLabel], Source={x:Static loc:Loc.Instance}}" />
-        <PasswordBox x:Name="PasswordInput" Grid.Row="4" Grid.Column="1" Margin="0,0,0,10" Padding="6,4" />
+        <PasswordBox x:Name="PasswordInput" Grid.Row="3" Grid.Column="1" Margin="0,0,0,10" Padding="6,4" />
 
-        <TextBlock Grid.Row="5" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,10"
+        <TextBlock Grid.Row="4" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,10"
                    Text="{Binding [RemoteDaysLabel], Source={x:Static loc:Loc.Instance}}" />
-        <TextBox x:Name="DaysTextBox" Grid.Row="5" Grid.Column="1" Margin="0,0,0,10" Padding="6,4"
+        <TextBox x:Name="DaysTextBox" Grid.Row="4" Grid.Column="1" Margin="0,0,0,10" Padding="6,4"
                  Text="2" />
 
-        <TextBlock x:Name="StatusText" Grid.Row="6" Grid.ColumnSpan="2"
+        <TextBlock x:Name="StatusText" Grid.Row="5" Grid.ColumnSpan="2"
                    FontSize="12" TextWrapping="Wrap" Margin="0,2,0,12"
                    Foreground="{DynamicResource TextSecondaryBrush}" />
 
-        <DockPanel Grid.Row="7" Grid.ColumnSpan="2" LastChildFill="False">
+        <DockPanel Grid.Row="6" Grid.ColumnSpan="2" LastChildFill="False">
             <Button x:Name="TestButton"
                     Style="{StaticResource MetroFlatButtonStyle}"
                     Background="{DynamicResource SurfaceAltBgBrush}"

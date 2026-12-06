@@ -124,8 +124,9 @@
 - [x] 39. **Нативний TCP-клієнт `RemoteViewLogClient` у `gv-rv.Core`** — реалізувати асинхронний клієнт поверх `TcpClient` + `IocpFrameCodec` (RSA-логін, камери/дати, сегменти, читання AVI-кадрів через `AviMuxer`, адаптивні таймаути `RemoteTimeoutProfile`) та покрити тестами на hex-фікстурах.
   - Погоджено: 2026-12-06
   - Перевірка: створено `RemoteViewLogClient.cs` у `gv-rv.Core` та `RemoteViewLogClientTests.cs` (4 тести на hex-фікстурах `0x05/0x11`, `0x05/0x02`, `0x05/0x08`, `0x00/0x12`, RSA LE); пройдено `72/72` тестів.
-- [ ] 40. **Перемикання `RemoteViewLogArchiveSource` і UI повністю на порт `5552`** — перевести `RemoteViewLogArchiveSource` на `RemoteViewLogClient` (із порційним lazy loading та `.avi`-кешем), прибрати поле HTTP-порту `80` з `RemoteConnectDialog`, оновити замір пінгу на порт `5552`, довідку, `README.md`, тести й випустити реліз.
+- [x] 40. **Перемикання `RemoteViewLogArchiveSource` і UI повністю на порт `5552`** — перевести `RemoteViewLogArchiveSource` на `RemoteViewLogClient` (із порційним lazy loading та `.avi`-кешем), прибрати поле HTTP-порту `80` з `RemoteConnectDialog`, оновити замір пінгу на порт `5552`, довідку, `README.md`, тести й випустити реліз.
   - Погоджено: 2026-12-06
+  - Перевірка: переведено `RemoteViewLogArchiveSource.cs` на `RemoteViewLogClient` (TCP `5552`, із порційним lazy loading і `.avi`-кешем), прибрано `HttpPortTextBox` із `RemoteConnectDialog.xaml(.cs)`, оновлено замір пінгу на порт `5552` у `MainWindow.xaml.cs` і довідку в `Strings(.uk).resx` та `README.md`; пройдено `72/72` тестів, зібрано `gv-rv-setup-v1.0.31-win-x86.exe` (`67.12 MB`) та `gv-rv-update-v1.0.31-win-x86.exe` (`2.5 MB`).
 
 ---
 

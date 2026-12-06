@@ -105,7 +105,7 @@ gv-rv/
 │       ├── CameraTileControl.xaml(.cs) # Плитка камери, OSD, preload і GPU-шейдер
 │       ├── HelpDialog.xaml(.cs)        # Вікно довідки по кнопках, таймлайну й гарячих клавішах
 │       ├── MainWindow.xaml(.cs)        # Головне вікно, таймлайн, панель відеоконтролів
-│       ├── RemoteConnectDialog.xaml(.cs) # Діалог підключення до сервера GeoVision (HTTP / ViewLog)
+│       ├── RemoteConnectDialog.xaml(.cs) # Діалог підключення до сервера GeoVision (Remote ViewLog, порт 5552)
 │       └── UpdateDialog.xaml(.cs)      # Діалог перевірки й завантаження оновлень з GitHub
 ├── gv-rv.Tests/                        # Юніт-тести (net8.0, xUnit)
 ├── gv-rv.Probe/                        # Окремий дослідницький CLI для протоколів (80 / 5552)
