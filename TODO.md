@@ -104,9 +104,10 @@
   - `ArchiveSourceKind` (`LocalDirectory`, `RemoteViewLogServer`), `RemoteViewLogConnectionOptions` (`Host`, `Port = 5552`, `Username`, `Password`, таймаути), підтримка віддалених сегментів у `ArchiveSegment`.
   - Інтерфейс `IArchiveSource` (`LoadIndexAsync`, `MaterializeSegmentAsync`) та реалізація `LocalDirectoryArchiveSource` поверх `ArchiveIndexer`.
   - Юніт-тести контрактів і валідації параметрів підключення (`ArchiveSourceTests`).
-- [ ] 10. **Дослідження й документування бінарного протоколу Remote ViewLog (`VLSvr`, TCP `5552`)** — визначити точний формат пакетів на базі трафіку штатного `ViewLog` / аналізу бінарників `VLSvr` із `DVRNVR_V8.9.1A`:
+- [x] 10. **Дослідження й документування бінарного протоколу Remote ViewLog (`VLSvr`, TCP `5552`)** — визначити точний формат пакетів на базі трафіку штатного `ViewLog` / аналізу бінарників `VLSvr` із `DVRNVR_V8.9.1A`:
   - Погоджено: 2026-12-06 (дослідження локального `RemoteViewlog` і перевірка через `gv-rv.Probe` на `192.168.216.12:5552`).
   - План: (1) додати в `gv-rv.Probe proxy` розбір фреймів `IOCPLink` (`[0x00, uint32 len]`) та запис повного hex/ASCII-дампу в лог у `scratch`; (2) запустити `proxy 5552 192.168.216.12 5552` і підключити `ViewLog.exe` до `127.0.0.1:5552`; (3) зафіксувати структуру команд і hex-фікстури в `docs/remote-viewlog-protocol.md`.
+  - Перевірка: перехоплено реальну сесію `ViewLog V17.4.5.0 ↔ 192.168.216.12:5552` через `gv-rv.Probe proxy`; розібрано й задокументовано в `docs/remote-viewlog-protocol.md` handshake (`0x04/0x00`), RSA-авторизацію (`0x04/0x03`, `0x04/0x04`), keepalive (`0x04/0x07`), список камер/дат (`0x05/0x11`), таймлайн (`0x05/0x02`), пошук файлу (`0x05/0x08`) та відкриття/закриття AVI (`0x00/0x12`, `0x00/0x01`).
   - Handshake та автентифікація (`Username` / `Password`).
   - Запит списку камер і доступних дат архіву.
   - Запит списку записів (сегментів, подій, міток часу початку/закінчення) за камеру та дату.
