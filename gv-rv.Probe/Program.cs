@@ -1,11 +1,15 @@
+using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
+using System.Text;
 
 namespace GvRv.Probe;
 
 internal static class Program
 {
+    private static readonly object LogLock = new();
+
     private static async Task<int> Main(string[] args)
     {
         if (args.Length == 0)
@@ -13,7 +17,7 @@ internal static class Program
             Console.WriteLine("Usage:");
             Console.WriteLine("  dotnet run -- tcp <host> <port>");
             Console.WriteLine("  dotnet run -- ws <host> <port> <path>");
-            Console.WriteLine("  dotnet run -- proxy <listenPort> <targetHost> <targetPort>");
+            Console.WriteLine("  dotnet run -- proxy <listenPort> <targetHost> <targetPort> [logFile]");
             return 0;
         }
 
@@ -40,7 +44,8 @@ internal static class Program
                 var listenPort = args.Length > 1 && int.TryParse(args[1], out var lp) ? lp : 5552;
                 var targetHost = args.Length > 2 ? args[2] : "192.0.2.10";
                 var targetPort = args.Length > 3 && int.TryParse(args[3], out var tp) ? tp : 5552;
-                await RunHexProxyAsync(listenPort, targetHost, targetPort);
+                var logFile = args.Length > 4 ? args[4] : null;
+                await RunHexProxyAsync(listenPort, targetHost, targetPort, logFile);
                 break;
             }
             default:
@@ -85,43 +90,62 @@ internal static class Program
         Console.WriteLine($"Received {res.Count} bytes: {BitConverter.ToString(buf, 0, res.Count)}");
     }
 
-    private static async Task RunHexProxyAsync(int listenPort, string targetHost, int targetPort)
+    private static async Task RunHexProxyAsync(int listenPort, string targetHost, int targetPort, string? logFile)
     {
+        StreamWriter? logWriter = null;
+        if (!string.IsNullOrWhiteSpace(logFile))
+        {
+            var dir = Path.GetDirectoryName(Path.GetFullPath(logFile));
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            logWriter = new StreamWriter(logFile, append: false, Encoding.UTF8) { AutoFlush = true };
+        }
+
         var listener = new TcpListener(IPAddress.Loopback, listenPort);
         listener.Start();
-        Console.WriteLine($"Hex proxy listening on 127.0.0.1:{listenPort} -> {targetHost}:{targetPort}");
-        Console.WriteLine("Press Ctrl+C to stop.");
+        WriteLog(logWriter, $"Hex proxy listening on 127.0.0.1:{listenPort} -> {targetHost}:{targetPort}");
 
         var connId = 0;
         while (true)
         {
             var client = await listener.AcceptTcpClientAsync();
             var id = Interlocked.Increment(ref connId);
-            _ = Task.Run(() => PumpConnectionAsync(id, client, targetHost, targetPort));
+            _ = Task.Run(() => PumpConnectionAsync(id, client, targetHost, targetPort, logWriter));
         }
     }
 
-    private static async Task PumpConnectionAsync(int id, TcpClient client, string targetHost, int targetPort)
+    private static async Task PumpConnectionAsync(int id, TcpClient client, string targetHost, int targetPort, StreamWriter? logWriter)
     {
         using (client)
         using (var upstream = new TcpClient())
         {
-            await upstream.ConnectAsync(targetHost, targetPort);
-            Console.WriteLine($"[{id}] Connected {client.Client.RemoteEndPoint} -> {targetHost}:{targetPort}");
+            try
+            {
+                await upstream.ConnectAsync(targetHost, targetPort);
+                WriteLog(logWriter, $"[{id}] Connected {client.Client.RemoteEndPoint} -> {targetHost}:{targetPort}");
 
-            await using var cStream = client.GetStream();
-            await using var uStream = upstream.GetStream();
+                await using var cStream = client.GetStream();
+                await using var uStream = upstream.GetStream();
 
-            var c2u = ForwardWithHexLogAsync(id, "C->S", cStream, uStream);
-            var u2c = ForwardWithHexLogAsync(id, "S->C", uStream, cStream);
-            await Task.WhenAny(c2u, u2c);
-            Console.WriteLine($"[{id}] Closed");
+                var c2u = ForwardAndLogFramesAsync(id, "C->S", cStream, uStream, logWriter);
+                var u2c = ForwardAndLogFramesAsync(id, "S->C", uStream, cStream, logWriter);
+                await Task.WhenAny(c2u, u2c);
+                WriteLog(logWriter, $"[{id}] Closed");
+            }
+            catch (Exception ex)
+            {
+                WriteLog(logWriter, $"[{id}] Error: {ex.Message}");
+            }
         }
     }
 
-    private static async Task ForwardWithHexLogAsync(int id, string dir, NetworkStream src, NetworkStream dst)
+    private static async Task ForwardAndLogFramesAsync(int id, string dir, NetworkStream src, NetworkStream dst, StreamWriter? logWriter)
     {
-        var buf = new byte[16384];
+        var buf = new byte[32768];
+        var frameAcc = new List<byte>(4096);
         try
         {
             while (true)
@@ -132,15 +156,90 @@ internal static class Program
                     break;
                 }
 
-                var previewLen = Math.Min(n, 96);
-                Console.WriteLine($"[{id}] {dir} ({n} B): {BitConverter.ToString(buf, 0, previewLen)}");
                 await dst.WriteAsync(buf.AsMemory(0, n));
                 await dst.FlushAsync();
+
+                frameAcc.AddRange(buf.AsSpan(0, n));
+                ParseAndLogFrames(id, dir, frameAcc, logWriter);
             }
         }
         catch
         {
             // Connection closed.
+        }
+    }
+
+    private static void ParseAndLogFrames(int id, string dir, List<byte> acc, StreamWriter? logWriter)
+    {
+        while (acc.Count >= 5)
+        {
+            if (acc[0] != 0x00)
+            {
+                // Not standard IOCPLink framing: dump raw chunk and clear.
+                var raw = acc.ToArray();
+                acc.Clear();
+                LogPacket(id, dir, "RAW", raw, logWriter);
+                return;
+            }
+
+            var payloadLen = BinaryPrimitives.ReadUInt32LittleEndian(acc.GetRange(1, 4).ToArray());
+            if (payloadLen == 0 || payloadLen > 16 * 1024 * 1024)
+            {
+                var raw = acc.ToArray();
+                acc.Clear();
+                LogPacket(id, dir, "RAW", raw, logWriter);
+                return;
+            }
+
+            var totalLen = 5 + (int)payloadLen;
+            if (acc.Count < totalLen)
+            {
+                return;
+            }
+
+            var frame = acc.GetRange(0, totalLen).ToArray();
+            acc.RemoveRange(0, totalLen);
+            LogPacket(id, dir, "IOCP", frame, logWriter);
+        }
+    }
+
+    private static void LogPacket(int id, string dir, string kind, byte[] data, StreamWriter? logWriter)
+    {
+        var hexLen = Math.Min(data.Length, data.Length > 2048 ? 256 : data.Length);
+        var hex = BitConverter.ToString(data, 0, hexLen);
+        var ascii = ExtractPrintableAscii(data, Math.Min(data.Length, 1024));
+        var header = $"[{DateTime.Now:HH:mm:ss.fff}] [{id}] {dir} {kind} ({data.Length} B): {hex}";
+        if (data.Length > hexLen)
+        {
+            header += $" ... (+{data.Length - hexLen} B)";
+        }
+
+        if (!string.IsNullOrEmpty(ascii))
+        {
+            header += $"\n    ASCII: {ascii}";
+        }
+
+        WriteLog(logWriter, header);
+    }
+
+    private static string ExtractPrintableAscii(byte[] data, int maxLen)
+    {
+        var sb = new StringBuilder();
+        for (var i = 0; i < maxLen; i++)
+        {
+            var b = data[i];
+            sb.Append(b is >= 32 and <= 126 ? (char)b : '.');
+        }
+
+        return sb.ToString();
+    }
+
+    private static void WriteLog(StreamWriter? logWriter, string line)
+    {
+        lock (LogLock)
+        {
+            Console.WriteLine(line);
+            logWriter?.WriteLine(line);
         }
     }
 }

@@ -1,41 +1,76 @@
 # Протокол Remote ViewLog (`VLSvr`, TCP порт 5552)
 
-Робоча документація дослідження протоколу віддаленого перегляду архіву GeoVision (`RemoteViewlog`).
+Специфікація зафіксована за аналізом бінарних модулів `RemoteViewlog` (`V17.4.5.0`) та перехопленим трафіком `ViewLog.exe ↔ 192.0.2.10:5552` через `gv-rv.Probe proxy`.
 
 ---
 
 ## 1. Архітектура встановленого клієнта (`C:\Program Files (x86)\Geovision\RemoteViewlog\`)
 
-Аналіз бінарних модулів клієнта `ViewLog.exe` (8.9.x):
-- **`transport framing`** — транспортний рівень (IOCP клієнт/сервер: `StartIocpClient`, `StartIocpClientEx`, `StopIocpClient`, `WsAsyncSend`, `WsAsyncSendRaw`, події `OnILSRecvAll`, `OnILSRecvPart`, `OnILSSent`, `OnILSCommand`).
-  - Підтверджений фреймінг пакетів: 5-байтний заголовок `[0x00, uint32_le payloadLength]`.
-- **`archive client layer`** — файлово-орієнтований клієнт `VLSvr` поверх `IOCPLink`:
-  - пошук файлів: `GeoFileFindCmd_FindFile`, `GeoFileFindCmd_FindNext`, `GeoFileFindCmd_Close`, `GeoFileFindCmd_FileIsExist`;
-  - операції з файлами/AVI: `file seek command`, `file seek commandToBegin`, `file seek commandToEnd`, `AVI open command`, `AVI open command2`, `AVI frame read command`, `AVI frame read command2`, `stream read command`, `GeoNetAvi_StopKeepRead`, `GeoNetAvi_GetTime`, `GeoNetAvi_SearchTime`, `GeoNetAvi_Close`.
-- **`session layer`** — керування підключенням і сесією (містить також HTTP-ендпоінти `/API/Web/Login`, `/API/Login/ChannelInfo/Get`, `/API/Login/DeviceInfo/Get`, `/API/Login/Heartbeat`).
+- **`transport framing`** — транспортний рівень (5-байтний фреймінг `[0x00, uint32_le payloadLength]`).
+- **`archive client layer`** — файлово-орієнтований клієнт `VLSvr` поверх `IOCPLink` (`file find commands`, `file seek command`, `AVI open command`, `AVI frame read command`).
+- **`session layer`** — керування підключенням і сесією.
 
 ---
 
-## 2. Поведінка TCP-порту 5552
+## 2. Загальний формат пакетів (`IOCPLink` + `GVNet_Header`)
 
-- При прямому TCP-підключенні до `<host>:5552` сервер **не** надсилає банер першим (на відміну від WebSocket-тунелю `ws://<host>:80/rpb`, де `GeoHttpServer` одразу віддає 85-байтний `INIT_IDENTIFY` із `SYSTEMTIME`).
-- Клієнт `ViewLog.exe` ініціює обмін першим пакетом після встановлення TCP-з'єднання.
+Кожен TCP-фрейм починається з 5-байтного заголовка `IOCPLink`:
+- `byte[0] = 0x00`
+- `bytes[1..4]` (`uint32_le`) = довжина тіла `payloadLength` (мінімальний розмір `GVNet_Header` — `64` байти `0x40`).
+
+Структура 64-байтного `GVNet_Header` (`bytes[5..68]` у фреймі):
+- `header[0]` (`byte[5]`): напрямок / маркер (`0xB8` від клієнта `C->S`, `0x50` від сервера `S->C`)
+- `header[1]` (`byte[6]`): `Type` (`0x00`, `0x04`, `0x05`)
+- `header[2]` (`byte[7]`): `Cmd` (код команди)
+- `header[3]` (`byte[8]`): прапорець запиту/відповіді (`0x01` запит, `0x00` відповідь або keepalive)
+- `header[4..7]` (`uint32_le`): ідентифікатор каналу / сесії (`0x1AAC`, `0x15CC`, `0x1B6C`, `0x032C`)
+- `header[8..11]` (`uint32_le`): `payloadLength` (дублює довжину з `IOCPLink`)
+- `header[12..15]` (`uint32_le`): ідентифікатор запиту / потоку клієнта (`requestId`)
+- `header[16..19]` (`uint32_le`): `0x05` у запитах клієнта, `0x00` у відповідях сервера
 
 ---
 
-## 3. Інструмент дослідження (`gv-rv.Probe`)
+## 3. Підтверджені команди та hex-фікстури (`192.0.2.10:5552`)
 
-Для перехоплення й перевірки пакетів без зміни основного застосунку `gv-rv` створено окремий консольний проєкт [gv-rv.Probe](../gv-rv.Probe/Program.cs):
+### 3.1. Handshake (`Type=0x04, Cmd=0x00`)
+- **Запит (`C->S`, 221 B):** `00 D8 00 00 00 | B8 04 00 01 ...`
+- **Відповідь (`S->C`, 85 B):** повертає кореневий шлях архіву на сервері (`uint32_le len` + ASCII рядок, наприклад `C:\GV-1480\`):
+  ```text
+  00-50-00-00-00-50-04-00-00-AC-1A-00-00-50-00-00-00-90-3D-00-00-00-00-00-00-...-0B-00-00-00-43-3A-5C-47-56-2D-31-34-38-30-5C-00
+  ```
+
+### 3.2. Отримання RSA-ключа та автентифікація (`Type=0x04, Cmd=0x03 / 0x04`)
+1. `C->S` (`Type=0x04, Cmd=0x03`, 69 B): запит публічного RSA-ключа сервера.
+2. `S->C` (`Type=0x04, Cmd=0x03`, 221 B): повертає `uint32_le len=0x94 (148)` + CryptoAPI `PUBLICKEYBLOB` (`RSA1`, 1024-bit).
+3. `C->S` (`Type=0x04, Cmd=0x04`, 205 B): `01 01 00 00` + `uint32_le len=0x80 (128)` + зашифровані RSA-блоком облікові дані.
+4. `S->C` (`Type=0x04, Cmd=0x04`, 345 B): підтвердження входу, ім'я сервера (наприклад `SERVER-NAME`), параметри ліцензії/прав та поточна дата (`SYSTEMTIME`).
+
+### 3.3. Keepalive / час сервера (`Type=0x04, Cmd=0x07`)
+- **Запит / відповідь (85 B):** у кінці (`bytes[69..84]`) містить 16-байтну структуру `SYSTEMTIME` (рік, місяць, день тижня, день, година, хвилина, секунда, мілісекунда).
+
+### 3.4. Список камер і доступних дат (`Type=0x05, Cmd=0x11`)
+- **Запит (`C->S`, 117 B):** `Type=0x05, Cmd=0x11`, тіло містить 1-базний індекс камери (`0x01..0x40`).
+- **Відповідь (`S->C`, 174 B):** для активної камери повертає назву (`Camera 1`, `Audio 1` тощо), час останнього запису (`SYSTEMTIME`) та масив доступних дат у вигляді упакованих `uint32_le` значень (наприклад `0x01352956`).
+
+### 3.5. Список записів (таймлайн) за дату (`Type=0x05, Cmd=0x02`)
+- **Запит (`C->S`, 81 B):** `Type=0x05, Cmd=0x02`, тіло: `uint32_le packedDate` (наприклад `56-29-35-01`) + `uint32_le cameraHandle`.
+- **Відповідь (`S->C`, змінний розмір: 838–3943 B):** масив часових міток і тривалостей усіх сегментів вибраної камери за день.
+
+### 3.6. Пошук файлу за часом (`Type=0x05, Cmd=0x08`)
+- **Запит (`C->S`, 93 B):** `Type=0x05, Cmd=0x08`, передає `cameraHandle` + `SYSTEMTIME` (точний час, наприклад `2026-12-06 19:14:35`).
+- **Відповідь (`S->C`, 120 B):** повертає `uint16_le` довжину й повний шлях файлу на сервері:
+  `E:\Data-E\cam01\1206\Event20261206191435001.Avi`.
+
+### 3.7. Відкриття та закриття AVI (`Type=0x00, Cmd=0x12 / 0x01`)
+- **Відкриття (`C->S`, 132 B):** `Type=0x00, Cmd=0x12`, містить шлях `.Avi` на сервері.
+- **Відповідь (`S->C`, 153 B):** повертає `BITMAPINFOHEADER` (`704x576`, FourCC `GMP4`), `SYSTEMTIME` початку й завершення фрагмента та кількість кадрів (`uint32_le`).
+- **Закриття (`C->S`, 73 B):** `Type=0x00, Cmd=0x01` + `fileHandle`.
+
+---
+
+## 4. Інструмент дослідження (`gv-rv.Probe`)
 
 ```powershell
-# Перевірка TCP-з'єднання на порт 5552
-dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -- tcp 192.0.2.10 5552
-
-# Перевірка WebSocket-тунелю /rpb на порту 80
-dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -- ws 192.0.2.10 80 /rpb
-
-# Локальний hex-проксі 127.0.0.1:5552 -> 192.0.2.10:5552 (для запису пакетів ViewLog.exe)
-dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -- proxy 5552 192.0.2.10 5552
+# Локальний hex-проксі 127.0.0.1:5552 -> 192.0.2.10:5552
+dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -- proxy 5552 192.0.2.10 5552 scratch\proxy_5552.log
 ```
-
-> Наступний крок: направити `Remote ViewLog` на `127.0.0.1:5552` через `gv-rv.Probe proxy` і зафіксувати hex-фікстури handshake, авторизації, списку камер/дат і читання AVI-фрагментів.
