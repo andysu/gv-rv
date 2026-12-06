@@ -6,4 +6,7 @@
     <Nullable>enable</Nullable>
     <PlatformTarget>x86</PlatformTarget>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\gv-rv.Core\gv-rv.Core.csproj" />
+  </ItemGroup>
 </Project>

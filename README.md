@@ -74,9 +74,11 @@ gv-rv/
 │       ├── ArchiveSessionController.cs # Керування сіткою, датами, швидкістю (0.5x–8x)
 │       ├── AviHeaderValidator.cs       # Швидка перевірка RIFF/AVI заголовків
 │       ├── AviMotionAnalyzer.cs        # VFW-аналіз ключових кадрів AVI на рух і кеш на диску
+│       ├── AviMuxer.cs                 # Збірка валідного RIFF/AVI з відеокадрів /rpb
 │       ├── AviRepairService.cs         # Інспекція тривалості та ремонт idx1 у битих AVI
 │       ├── CodecDialogMatcher.cs       # Визначення сигнатури діалогу кодека Defog/Stabilization
 │       ├── DailyTimelineHelper.cs      # Динамічна шкала, zoom/pan, hit-test зелених сегментів
+│       ├── GeoBlowfishCipher.cs        # Blowfish LE шифрування для пакетів авторизації check_user
 │       ├── GeoVisionFileNameParser.cs  # Парсинг камер і міток часу з шляхів GeoVision
 │       ├── GitHubUpdateService.cs      # Перевірка релізів на GitHub та завантаження інсталятора
 │       ├── IocpFrameCodec.cs           # Фреймінг IOCPLink, заголовок GVNetHeader і SYSTEMTIME
@@ -84,6 +86,7 @@ gv-rv/
 │       ├── MotionDetector.cs           # Сітка яскравості, ігнорування OSD та інтервали руху
 │       ├── RemoteHttpArchiveClient.cs  # HTTP-клієнт індексу GeoHttpServer (/webcam_login, PlayBack)
 │       ├── RemoteViewLogArchiveSource.cs # Реалізація IArchiveSource для віддаленого сервера
+│       ├── RemoteWsPlaybackClient.cs   # WebSocket /rpb клієнт завантаження кадрів у локальний AVI
 │       └── TimelineService.cs          # Швидкий пошук сегментів за часом O(log N)
 ├── gv-rv/                              # WPF-клієнт (net8.0-windows, win-x86, EN/UK)
 │   ├── Effects/VideoAdjustmentEffect.cs# WPF ShaderEffect (яскравість, контраст, згладжування)

@@ -4,22 +4,26 @@ using GvRv.Core.Models;
 namespace GvRv.Core.Services;
 
 /// <summary>
-/// Archive source backed by a remote GeoVision server (HTTP/WebSocket index + remote stream).
+/// Archive source backed by a remote GeoVision server (HTTP/WebSocket index + remote AVI cache).
 /// </summary>
 public sealed class RemoteViewLogArchiveSource : IArchiveSource
 {
     private readonly RemoteViewLogConnectionOptions _options;
     private readonly RemoteHttpArchiveClient _httpClient;
+    private readonly RemoteWsPlaybackClient _wsClient;
     private readonly int _httpPort;
     private readonly DateTime? _rangeStart;
     private readonly DateTime? _rangeEnd;
+    private readonly string _cacheRoot;
 
     public RemoteViewLogArchiveSource(
         RemoteViewLogConnectionOptions options,
         int httpPort = 80,
         DateTime? rangeStart = null,
         DateTime? rangeEnd = null,
-        RemoteHttpArchiveClient? httpClient = null)
+        RemoteHttpArchiveClient? httpClient = null,
+        RemoteWsPlaybackClient? wsClient = null,
+        string? cacheDirectory = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         if (httpPort is < 1 or > 65535)
@@ -31,6 +35,10 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource
         _rangeStart = rangeStart;
         _rangeEnd = rangeEnd;
         _httpClient = httpClient ?? new RemoteHttpArchiveClient();
+        _wsClient = wsClient ?? new RemoteWsPlaybackClient();
+
+        var safeHost = string.Concat(_options.Host.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+        _cacheRoot = cacheDirectory ?? Path.Combine(Path.GetTempPath(), "gv-rv-remote-cache", $"{safeHost}_{_httpPort}");
     }
 
     public ArchiveSourceKind Kind => ArchiveSourceKind.RemoteViewLogServer;
@@ -71,15 +79,35 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource
         return new ArchiveIndexResult(allSegments, Array.Empty<string>(), sw.Elapsed);
     }
 
-    public Task<string> MaterializeSegmentAsync(ArchiveSegment segment, CancellationToken cancellationToken = default)
+    public async Task<string> MaterializeSegmentAsync(ArchiveSegment segment, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(segment);
-        if (!string.IsNullOrWhiteSpace(segment.FilePath) && File.Exists(segment.FilePath))
+        if (!segment.IsRemote && !string.IsNullOrWhiteSpace(segment.FilePath) && File.Exists(segment.FilePath))
         {
-            return Task.FromResult(segment.FilePath);
+            return segment.FilePath;
         }
 
-        throw new NotSupportedException(
-            $"Remote segment '{segment.RemoteRecordId ?? segment.FilePath}' streaming/caching is not yet wired to WPF playback.");
+        var recordId = !string.IsNullOrWhiteSpace(segment.RemoteRecordId)
+            ? segment.RemoteRecordId
+            : $"{segment.StartTime:yyyyMMddHHmmss}{segment.CameraId:D3}";
+        var cachedAvi = Path.Combine(_cacheRoot, $"cam{segment.CameraId:D2}", $"{recordId}.avi");
+
+        if (File.Exists(cachedAvi) && AviHeaderValidator.IsValidAviFile(cachedAvi))
+        {
+            return cachedAvi;
+        }
+
+        await _wsClient.DownloadSegmentToAviAsync(
+            _options.Host,
+            _httpPort,
+            _options.Username,
+            _options.Password,
+            segment.CameraId,
+            segment.StartTime,
+            segment.EndTime,
+            cachedAvi,
+            cancellationToken).ConfigureAwait(false);
+
+        return cachedAvi;
     }
 }
