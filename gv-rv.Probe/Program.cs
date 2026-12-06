@@ -83,6 +83,22 @@ internal static class Program
                 await GeoWsStreamClient.RunPlaybackProbeAsync(host, port, cam, start, 15);
                 break;
             }
+            case "vl5552":
+            {
+                if (args.Length < 5)
+                {
+                    Console.WriteLine("Usage: vl5552 <host> <port> <user> <pwd> [cam1Based]");
+                    return 1;
+                }
+
+                var host = args[1];
+                var port = int.TryParse(args[2], out var p) ? p : 5552;
+                var user = args[3];
+                var pwd = args[4];
+                var cam = args.Length > 5 && int.TryParse(args[5], out var c) ? c : 1;
+                await GeoTcp5552Client.RunAsync(host, port, user, pwd, cam);
+                break;
+            }
             default:
                 Console.WriteLine($"Unknown mode: {mode}");
                 return 1;
