@@ -96,10 +96,17 @@
   - Останні 16 байтів (`bytes[69..84]`): `SYSTEMTIME` (little-endian `WORD` поля: рік, місяць, день тижня, день, година, хвилина, секунда, мілісекунда — поточний час сервера).
 
 ### 3.3. Послідовність команд `VLSvr` у `rpb.worker.js` / `GvClientModule.wasm`
-1. `gvconn_vlsvr_create(ip, port, useTLS, path)` — встановлення з'єднання і прийом `INIT_IDENTIFY`.
-2. `gvconn_vlsvr_cmd_check_user(client, username, password, outServerName)` — перевірка логіна/пароля.
-3. `gvconn_vlsvr_cmd_seek(client, camIdx + 1, startSec, startMsec, seekOffsetMs, endOffsetMs, ...)` — вибір 1-базної камери та часового інтервалу.
-4. `gvconn_vlsvr_cmd_play(client, 0)` — запуск передачі кадрів; `gvconn_vlsvr_cmd_pause(client)` — пауза; `gvconn_vlsvr_cmd_frame_by_frame(client, nextFrame)` — покадровий перехід.
-5. Вхідні пакети:
-   - `gvconn_vlsvr_on_cmd_avi` — відеокадр (`codec`, `width`, `height`, `is_key`, `is_last_frame`, `sec`, `msec`, сирий буфер кадру);
-   - `gvconn_vlsvr_on_cmd_wave` — аудіокадр (`FormatTag`, `Codec`, `Channels`, `BitsPerSample`, `SamplesPerSec`, сирий буфер).
+1. `gvconn_vlsvr_create(ip, port, useTLS, path)` — встановлення з'єднання і прийом `INIT_IDENTIFY` (`85 B`, `0x04 / 0x07`).
+2. `gvconn_vlsvr_cmd_check_user(client, username, password, outServerName)` — `C->S` (`163 B`, `Type=0x04, Cmd=0x04, Dir=0x01`), відповідь `S->C` (`345 B`) із ім'ям сервера (наприклад `SERVER-NAME`).
+3. `gvconn_vlsvr_cmd_seek(client, camIdx + 1, ...)` — `C->S` (`149 B`, `Type=0x07, Cmd=0x00, Dir=0x01`):
+   - `bytes[75..76]` (`uint16_le`): 1-базний номер камери;
+   - `bytes[77..84]`: два `uint32_le` значення `10000`;
+   - `bytes[85..148]`: 4×`SYSTEMTIME` (початок, seek, кінець — у локальному часі сервера, та поточний час);
+   - відповідь `S->C`: `121 B` (`0x07 / 0x00`) + `153 B` (`0x00 / 0x00`, `BITMAPINFOHEADER`, наприклад `704x576`, `GMP4`).
+4. `gvconn_vlsvr_cmd_play(client, 0)` — `C->S` (`89 B`, `Type=0x07, Cmd=0x01, Dir=0x01` + `SYSTEMTIME`).
+5. Вхідні відеопакети (`Type=0x00, Cmd=0x07`):
+   - приклад реального першого кадру: `37482 B` загального фрейму = `125` байтів заголовка + `37357 B` сирого кадру (`codec=0` / `GMP4`, `704x576`, `key=1`, `ts=sec.msec`), далі дельта-кадри (`~24 KB`, `key=0`).
+
+### 3.4. Потік у реальному часі (`Live`)
+- `ws://<host>:80/live` на цьому сервері повертає `HTTP/1.0 404 Not Found` (а `/mjpeg` неактивний без увімкненого MJPEG-сервера).
+- Натомість відкрито нативні порти живого відео GeoVision: TCP **`4550`** (командний канал, при підключенні одразу повертає 4 байти версії `FC-21-00-00` = `8700`) та TCP **`5550`** (канал відео/аудіо потоку).

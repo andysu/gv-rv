@@ -19,6 +19,7 @@ internal static class Program
             Console.WriteLine("  dotnet run -- ws <host> <port> <path>");
             Console.WriteLine("  dotnet run -- proxy <listenPort> <targetHost> <targetPort> [logFile]");
             Console.WriteLine("  dotnet run -- http-index <host> <port> <user> <pwd> [yyyy-MM-dd] [cam1Based]");
+            Console.WriteLine("  dotnet run -- ws-rpb <host> <port> [cam1Based] [yyyy-MM-ddTHH:mm:ss]");
             return 0;
         }
 
@@ -69,6 +70,17 @@ internal static class Program
                 var from = day.ToDateTime(TimeOnly.MinValue);
                 var to = day.ToDateTime(new TimeOnly(23, 59, 59));
                 await GeoHttpIndexClient.RunAsync(host, port, user, pwd, from, to, cam);
+                break;
+            }
+            case "ws-rpb":
+            {
+                var host = args.Length > 1 ? args[1] : "192.0.2.10";
+                var port = args.Length > 2 && int.TryParse(args[2], out var p) ? p : 80;
+                var cam = args.Length > 3 && int.TryParse(args[3], out var c) ? c : 1;
+                var start = args.Length > 4 && DateTime.TryParse(args[4], out var dt)
+                    ? dt
+                    : new DateTime(2026, 12, 6, 0, 1, 39);
+                await GeoWsStreamClient.RunPlaybackProbeAsync(host, port, cam, start, 15);
                 break;
             }
             default:
