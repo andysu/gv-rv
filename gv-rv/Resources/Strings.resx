@@ -268,6 +268,7 @@
   <data name="HelpBody" xml:space="preserve">
     <value>TOP / SIDE TOOLBAR
 • Open Archive — select a local GeoVision archive folder (Cam01..CamN / YYYYMMDD).
+• Server — connect to a remote GeoVision server (HTTP / Remote ViewLog) and load its camera/recording index.
 • Save Clip — export the currently playing video fragment to a file.
 • Grid 1 / 4 / 8 — switch camera layout (1 full-screen tile, 2x2 grid, or 8-camera grid).
 • Video Adjust — open sliders for Brightness, Contrast, and Smoothness.
