@@ -163,7 +163,7 @@ public partial class MainWindow : Window
 
     private async void OpenRemoteButton_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new RemoteConnectDialog
+        var dialog = new RemoteConnectDialog(_settings, SaveRemoteConnectionSettings)
         {
             Owner = this
         };
@@ -180,7 +180,22 @@ public partial class MainWindow : Window
             rangeStart: start,
             rangeEnd: end);
 
-        await LoadArchiveSourceAsync(source, saveArchiveDirectory: null, showErrorDialog: true);
+        await LoadArchiveSourceAsync(
+            source,
+            saveArchiveDirectory: null,
+            showErrorDialog: true,
+            onFirstSuccess: () => SaveRemoteConnectionSettings(dialog.ConnectionOptions, dialog.HttpPort, dialog.DaysToLoad));
+    }
+
+    private void SaveRemoteConnectionSettings(RemoteViewLogConnectionOptions options, int httpPort, int daysToLoad)
+    {
+        SaveSettings(
+            remoteHost: options.Host,
+            remoteHttpPort: httpPort,
+            remoteViewLogPort: options.Port,
+            remoteDaysToLoad: daysToLoad,
+            remoteUsername: options.Username,
+            remoteEncryptedPassword: SecretProtector.Protect(options.Password));
     }
 
     private Task LoadArchiveDirectoryAsync(string folderPath, bool showErrorDialog)
@@ -189,36 +204,110 @@ public partial class MainWindow : Window
         return LoadArchiveSourceAsync(source, saveArchiveDirectory: folderPath, showErrorDialog: showErrorDialog);
     }
 
-    private async Task LoadArchiveSourceAsync(IArchiveSource source, string? saveArchiveDirectory, bool showErrorDialog)
+    private async Task LoadArchiveSourceAsync(
+        IArchiveSource source,
+        string? saveArchiveDirectory,
+        bool showErrorDialog,
+        Action? onFirstSuccess = null)
     {
         _indexCts?.Cancel();
         _indexCts?.Dispose();
         _indexCts = new CancellationTokenSource();
+        var token = _indexCts.Token;
 
         OpenArchiveButton.IsEnabled = false;
         OpenRemoteButton.IsEnabled = false;
+        _archiveSource = null;
+        _aviInspectionCache.Clear();
         _lastIndexResult = null;
+        ClearAllTiles();
+        _controller.LoadIndex(new ArchiveIndexResult(Array.Empty<ArchiveSegment>(), Array.Empty<string>(), TimeSpan.Zero));
+        RefreshCameraList(selectFirst: true);
+        PopulateRecordingsTreeForPrimaryCamera();
+
         _archiveStatusKey = "IndexingArchive";
         UpdateArchiveStatusText();
 
         try
         {
-            var result = await source.LoadIndexAsync(_indexCts.Token);
-            _archiveSource = source;
-            _aviInspectionCache.Clear();
-            _controller.LoadIndex(result);
-            _lastIndexResult = result;
-            _archiveStatusKey = "ArchiveStatsFormat";
-            UpdateArchiveStatusText();
-
-            if (!string.IsNullOrWhiteSpace(saveArchiveDirectory))
+            if (source is RemoteViewLogArchiveSource remoteSource)
             {
-                SaveSettings(archiveDirectory: saveArchiveDirectory);
-            }
+                var firstBatchHandled = false;
+                var firstSuccessInvoked = false;
+                var progress = new Progress<ArchiveIndexResult>(batch =>
+                {
+                    if (token.IsCancellationRequested)
+                    {
+                        return;
+                    }
 
-            ClearAllTiles();
-            RefreshCameraList(selectFirst: true);
-            PopulateRecordingsTreeForPrimaryCamera();
+                    _archiveSource = source;
+                    if (!firstSuccessInvoked)
+                    {
+                        firstSuccessInvoked = true;
+                        onFirstSuccess?.Invoke();
+                    }
+
+                    _lastIndexResult = batch;
+                    _archiveStatusKey = "ArchiveStatsFormat";
+                    UpdateArchiveStatusText();
+
+                    if (!firstBatchHandled)
+                    {
+                        firstBatchHandled = true;
+                        _controller.LoadIndex(batch);
+                        RefreshCameraList(selectFirst: true);
+                        PopulateRecordingsTreeForPrimaryCamera();
+                    }
+                    else
+                    {
+                        _controller.UpdateIndexPreservingSelection(batch);
+                        RefreshCameraList(selectFirst: false);
+                        MergeRecordingsTreeForPrimaryCamera();
+                    }
+                });
+
+                var finalResult = await remoteSource.LoadIndexAsync(progress, token);
+                _archiveSource = source;
+                if (!firstSuccessInvoked)
+                {
+                    onFirstSuccess?.Invoke();
+                }
+
+                _lastIndexResult = finalResult;
+                _archiveStatusKey = "ArchiveStatsFormat";
+                UpdateArchiveStatusText();
+
+                if (!firstBatchHandled)
+                {
+                    _controller.LoadIndex(finalResult);
+                    RefreshCameraList(selectFirst: true);
+                    PopulateRecordingsTreeForPrimaryCamera();
+                }
+                else
+                {
+                    _controller.UpdateIndexPreservingSelection(finalResult);
+                    RefreshCameraList(selectFirst: false);
+                    MergeRecordingsTreeForPrimaryCamera();
+                }
+            }
+            else
+            {
+                var result = await source.LoadIndexAsync(token);
+                _archiveSource = source;
+                _controller.LoadIndex(result);
+                _lastIndexResult = result;
+                _archiveStatusKey = "ArchiveStatsFormat";
+                UpdateArchiveStatusText();
+
+                if (!string.IsNullOrWhiteSpace(saveArchiveDirectory))
+                {
+                    SaveSettings(archiveDirectory: saveArchiveDirectory);
+                }
+
+                RefreshCameraList(selectFirst: true);
+                PopulateRecordingsTreeForPrimaryCamera();
+            }
         }
         catch (OperationCanceledException)
         {
@@ -246,6 +335,7 @@ public partial class MainWindow : Window
     private void RefreshCameraList(bool selectFirst)
     {
         var previousIndex = CamerasListBox.SelectedIndex;
+        var primaryCameraIndex = _controller.AvailableCameras.ToList().IndexOf(_controller.PrimaryCameraId);
         _isRefreshingCameras = true;
         CamerasListBox.ItemsSource = _controller.AvailableCameras
             .Select(static c => Loc.Instance.Format("CameraItemFormat", c))
@@ -253,9 +343,20 @@ public partial class MainWindow : Window
 
         if (CamerasListBox.Items.Count > 0)
         {
-            CamerasListBox.SelectedIndex = selectFirst || previousIndex < 0 || previousIndex >= CamerasListBox.Items.Count
-                ? 0
-                : previousIndex;
+            if (selectFirst)
+            {
+                CamerasListBox.SelectedIndex = 0;
+            }
+            else if (primaryCameraIndex >= 0)
+            {
+                CamerasListBox.SelectedIndex = primaryCameraIndex;
+            }
+            else
+            {
+                CamerasListBox.SelectedIndex = previousIndex >= 0 && previousIndex < CamerasListBox.Items.Count
+                    ? previousIndex
+                    : 0;
+            }
         }
         _isRefreshingCameras = false;
     }
@@ -306,6 +407,83 @@ public partial class MainWindow : Window
         RebuildCurrentDayMotionIntervals();
         RedrawDailyTimeline(force: true);
         QueueTreeHealthInspection(inspectNodes, _treeInspectCts.Token);
+    }
+
+    private void MergeRecordingsTreeForPrimaryCamera()
+    {
+        UpdateClassicLcdCameraText();
+        var dates = _controller.GetAvailableDatesForPrimaryCamera();
+        if (dates.Count == 0)
+        {
+            if (_treeNodes.Count > 0)
+            {
+                PopulateRecordingsTreeForPrimaryCamera();
+            }
+            else
+            {
+                RebuildCurrentDayMotionIntervals();
+                RedrawDailyTimeline(force: true);
+            }
+            return;
+        }
+
+        if (_treeNodes.Count == 0)
+        {
+            PopulateRecordingsTreeForPrimaryCamera();
+            return;
+        }
+
+        var orderedDates = dates.OrderByDescending(static d => d).ToList();
+        var existingByDate = _treeNodes.ToDictionary(static n => n.Date);
+        var inspectNodes = new List<SegmentTreeNode>();
+
+        for (var i = 0; i < orderedDates.Count; i++)
+        {
+            var date = orderedDates[i];
+            var segments = _controller.GetSegmentsForPrimaryCameraOnDate(date);
+            if (existingByDate.TryGetValue(date, out var existingNode) && existingNode.Children.Count == segments.Count)
+            {
+                continue;
+            }
+
+            var wasExpanded = existingNode?.IsExpanded ?? (i == 0);
+            if (existingNode is not null)
+            {
+                existingNode.PropertyChanged -= DateTreeNode_PropertyChanged;
+                _treeNodes.Remove(existingNode);
+            }
+
+            var dateNode = new DateTreeNode(date, segments, expandInitially: wasExpanded);
+            foreach (var child in dateNode.Children)
+            {
+                if (!child.IsPlaceholder && child.Segment is not null &&
+                    _motionCacheByFile.TryGetValue(child.Segment.FilePath, out var cachedMotion))
+                {
+                    child.HasMotion = cachedMotion.HasMotion;
+                }
+            }
+            dateNode.PropertyChanged += DateTreeNode_PropertyChanged;
+
+            var insertIndex = 0;
+            while (insertIndex < _treeNodes.Count && _treeNodes[insertIndex].Date > date)
+            {
+                insertIndex++;
+            }
+            _treeNodes.Insert(insertIndex, dateNode);
+
+            if (dateNode.IsExpanded)
+            {
+                inspectNodes.AddRange(dateNode.Children);
+            }
+        }
+
+        RebuildCurrentDayMotionIntervals();
+        RedrawDailyTimeline(force: true);
+        if (inspectNodes.Count > 0)
+        {
+            _treeInspectCts ??= new CancellationTokenSource();
+            QueueTreeHealthInspection(inspectNodes, _treeInspectCts.Token);
+        }
     }
 
     private void DateTreeNode_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -1741,7 +1919,13 @@ public partial class MainWindow : Window
         double? videoContrast = null,
         double? videoSmoothness = null,
         bool? autoCheckUpdates = null,
-        AppThemeMode? themeMode = null)
+        AppThemeMode? themeMode = null,
+        string? remoteHost = null,
+        int? remoteHttpPort = null,
+        int? remoteViewLogPort = null,
+        int? remoteDaysToLoad = null,
+        string? remoteUsername = null,
+        string? remoteEncryptedPassword = null)
     {
         var effectiveTheme = themeMode ?? (isDarkTheme.HasValue
             ? (isDarkTheme.Value ? AppThemeMode.Dark : AppThemeMode.Light)
@@ -1755,7 +1939,13 @@ public partial class MainWindow : Window
             VideoContrast: videoContrast ?? _settings.VideoContrast,
             VideoSmoothness: videoSmoothness ?? _settings.VideoSmoothness,
             AutoCheckUpdates: autoCheckUpdates ?? _settings.AutoCheckUpdates,
-            ThemeMode: effectiveTheme);
+            ThemeMode: effectiveTheme,
+            RemoteHost: remoteHost ?? _settings.RemoteHost,
+            RemoteHttpPort: remoteHttpPort ?? _settings.RemoteHttpPort,
+            RemoteViewLogPort: remoteViewLogPort ?? _settings.RemoteViewLogPort,
+            RemoteDaysToLoad: remoteDaysToLoad ?? _settings.RemoteDaysToLoad,
+            RemoteUsername: remoteUsername ?? _settings.RemoteUsername,
+            RemoteEncryptedPassword: remoteEncryptedPassword ?? _settings.RemoteEncryptedPassword);
         AppSettingsStore.Default.TrySave(_settings);
     }
 

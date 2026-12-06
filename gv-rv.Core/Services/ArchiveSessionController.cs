@@ -36,6 +36,28 @@ public sealed class ArchiveSessionController
         SelectedDate = dates.Count > 0 ? dates[^1] : null;
     }
 
+    /// <summary>
+    /// Updates the timeline index while preserving the currently selected camera and date when still available.
+    /// </summary>
+    public void UpdateIndexPreservingSelection(ArchiveIndexResult indexResult)
+    {
+        ArgumentNullException.ThrowIfNull(indexResult);
+
+        var previousCamera = PrimaryCameraId;
+        var previousDate = SelectedDate;
+
+        _timeline = new TimelineService(indexResult.Segments);
+        var cameras = _timeline.GetAvailableCameras();
+        PrimaryCameraId = cameras.Contains(previousCamera)
+            ? previousCamera
+            : (cameras.Count > 0 ? cameras[0] : 1);
+
+        var cameraDates = _timeline.GetAvailableDates(PrimaryCameraId);
+        SelectedDate = previousDate.HasValue && cameraDates.Contains(previousDate.Value)
+            ? previousDate
+            : (cameraDates.Count > 0 ? cameraDates[^1] : null);
+    }
+
     public void SetLayoutMode(GridLayoutMode mode)
     {
         if (!Enum.IsDefined(mode))

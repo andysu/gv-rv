@@ -87,6 +87,7 @@ gv-rv/
 │       ├── RemoteHttpArchiveClient.cs  # HTTP-клієнт індексу GeoHttpServer (/webcam_login, PlayBack)
 │       ├── RemoteViewLogArchiveSource.cs # Реалізація IArchiveSource для віддаленого сервера
 │       ├── RemoteWsPlaybackClient.cs   # WebSocket /rpb клієнт завантаження кадрів у локальний AVI
+│       ├── SecretProtector.cs          # Шифрування паролів сервера через Windows DPAPI
 │       └── TimelineService.cs          # Швидкий пошук сегментів за часом O(log N)
 ├── gv-rv/                              # WPF-клієнт (net8.0-windows, win-x86, EN/UK)
 │   ├── Effects/VideoAdjustmentEffect.cs# WPF ShaderEffect (яскравість, контраст, згладжування)

@@ -10,9 +10,52 @@ namespace GvRv.Views;
 /// </summary>
 public partial class RemoteConnectDialog : Window
 {
-    public RemoteConnectDialog()
+    private readonly Action<RemoteViewLogConnectionOptions, int, int>? _onConnectionTestedSuccess;
+
+    public RemoteConnectDialog(
+        AppSettings? savedSettings = null,
+        Action<RemoteViewLogConnectionOptions, int, int>? onConnectionTestedSuccess = null)
     {
         InitializeComponent();
+        _onConnectionTestedSuccess = onConnectionTestedSuccess;
+        if (savedSettings is not null)
+        {
+            ApplySavedSettings(savedSettings);
+        }
+    }
+
+    private void ApplySavedSettings(AppSettings settings)
+    {
+        if (!string.IsNullOrWhiteSpace(settings.RemoteHost))
+        {
+            HostTextBox.Text = settings.RemoteHost;
+        }
+
+        if (settings.RemoteHttpPort is >= 1 and <= 65535)
+        {
+            HttpPortTextBox.Text = settings.RemoteHttpPort.Value.ToString();
+        }
+
+        if (settings.RemoteViewLogPort is >= 1 and <= 65535)
+        {
+            ViewLogPortTextBox.Text = settings.RemoteViewLogPort.Value.ToString();
+        }
+
+        if (settings.RemoteDaysToLoad is >= 1 and <= 90)
+        {
+            DaysTextBox.Text = settings.RemoteDaysToLoad.Value.ToString();
+        }
+
+        if (!string.IsNullOrWhiteSpace(settings.RemoteUsername))
+        {
+            UserTextBox.Text = settings.RemoteUsername;
+        }
+
+        var password = SecretProtector.Unprotect(settings.RemoteEncryptedPassword);
+        if (!string.IsNullOrEmpty(password))
+        {
+            PasswordInput.Password = password;
+        }
     }
 
     public RemoteViewLogConnectionOptions? ConnectionOptions { get; private set; }
@@ -47,7 +90,7 @@ public partial class RemoteConnectDialog : Window
 
     private async void TestButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!TryBuildInputs(out var options, out var httpPort, out _) || options is null)
+        if (!TryBuildInputs(out var options, out var httpPort, out var days) || options is null)
         {
             return;
         }
@@ -61,6 +104,7 @@ public partial class RemoteConnectDialog : Window
             var baseUri = new Uri($"http://{options.Host}:{httpPort}");
             var idKey = await client.LoginAsync(baseUri, options.Username, options.Password);
             var cameras = await client.GetCamerasAsync(baseUri, idKey);
+            _onConnectionTestedSuccess?.Invoke(options, httpPort, days);
             StatusText.Text = Loc.Instance.Format("RemoteTestOkFormat", cameras.Count);
         }
         catch (Exception ex)

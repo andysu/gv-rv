@@ -45,7 +45,12 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource
 
     public string DisplayName => $"{_options.Host}:{_options.Port}";
 
-    public async Task<ArchiveIndexResult> LoadIndexAsync(CancellationToken cancellationToken = default)
+    public Task<ArchiveIndexResult> LoadIndexAsync(CancellationToken cancellationToken = default)
+        => LoadIndexAsync(progress: null, cancellationToken);
+
+    public async Task<ArchiveIndexResult> LoadIndexAsync(
+        IProgress<ArchiveIndexResult>? progress,
+        CancellationToken cancellationToken = default)
     {
         var sw = Stopwatch.StartNew();
         var baseUri = new Uri($"http://{_options.Host}:{_httpPort}");
@@ -55,28 +60,84 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource
 
         var end = _rangeEnd ?? DateTime.Today.AddDays(1).AddSeconds(-1);
         var start = _rangeStart ?? DateTime.Today.AddDays(-6);
-
-        var allSegments = new List<ArchiveSegment>();
-        foreach (var cam in cameras)
+        if (end < start)
         {
-            var segments = await _httpClient.GetSegmentsAsync(
-                baseUri,
-                idKey,
-                cam.ZeroBasedIndex,
-                start,
-                end,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
-            allSegments.AddRange(segments);
+            (start, end) = (end, start);
         }
 
-        allSegments.Sort((a, b) =>
-        {
-            var cmp = a.CameraId.CompareTo(b.CameraId);
-            return cmp != 0 ? cmp : a.StartTime.CompareTo(b.StartTime);
-        });
+        var daySlices = BuildDaySlicesDescending(start, end);
+        var orderedCameras = cameras
+            .OrderBy(static c => c.ZeroBasedIndex == 0 ? 0 : 1)
+            .ThenBy(static c => c.ZeroBasedIndex)
+            .ToList();
 
+        var allSegments = new List<ArchiveSegment>();
+        var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var isFirstBatch = true;
+
+        foreach (var cam in orderedCameras)
+        {
+            foreach (var (dayStart, dayEnd) in daySlices)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var segments = await _httpClient.GetSegmentsAsync(
+                    baseUri,
+                    idKey,
+                    cam.ZeroBasedIndex,
+                    dayStart,
+                    dayEnd,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+
+                var added = 0;
+                foreach (var seg in segments)
+                {
+                    var key = !string.IsNullOrWhiteSpace(seg.RemoteRecordId)
+                        ? $"{seg.CameraId}:{seg.RemoteRecordId}"
+                        : $"{seg.CameraId}:{seg.StartTime.Ticks}";
+                    if (seenKeys.Add(key))
+                    {
+                        allSegments.Add(seg);
+                        added++;
+                    }
+                }
+
+                if (progress is not null && (isFirstBatch || added > 0))
+                {
+                    var snapshot = allSegments.ToList();
+                    snapshot.Sort(CompareSegments);
+                    progress.Report(new ArchiveIndexResult(snapshot, Array.Empty<string>(), sw.Elapsed));
+                }
+
+                isFirstBatch = false;
+            }
+        }
+
+        allSegments.Sort(CompareSegments);
         sw.Stop();
         return new ArchiveIndexResult(allSegments, Array.Empty<string>(), sw.Elapsed);
+    }
+
+    private static List<(DateTime Start, DateTime End)> BuildDaySlicesDescending(DateTime start, DateTime end)
+    {
+        var slices = new List<(DateTime Start, DateTime End)>();
+        for (var day = end.Date; day >= start.Date; day = day.AddDays(-1))
+        {
+            var sliceStart = day == start.Date ? start : day;
+            var sliceEnd = day == end.Date ? end : day.AddDays(1).AddSeconds(-1);
+            if (sliceEnd >= sliceStart)
+            {
+                slices.Add((sliceStart, sliceEnd));
+            }
+        }
+
+        return slices;
+    }
+
+    private static int CompareSegments(ArchiveSegment a, ArchiveSegment b)
+    {
+        var cmp = a.CameraId.CompareTo(b.CameraId);
+        return cmp != 0 ? cmp : a.StartTime.CompareTo(b.StartTime);
     }
 
     public async Task<string> MaterializeSegmentAsync(ArchiveSegment segment, CancellationToken cancellationToken = default)

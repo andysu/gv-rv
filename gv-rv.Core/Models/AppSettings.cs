@@ -11,7 +11,13 @@ public sealed record AppSettings(
     double VideoContrast = 1.0,
     double VideoSmoothness = 0.0,
     bool AutoCheckUpdates = true,
-    AppThemeMode? ThemeMode = null)
+    AppThemeMode? ThemeMode = null,
+    string? RemoteHost = null,
+    int? RemoteHttpPort = null,
+    int? RemoteViewLogPort = null,
+    int? RemoteDaysToLoad = null,
+    string? RemoteUsername = null,
+    string? RemoteEncryptedPassword = null)
 {
     public AppThemeMode ResolveThemeMode() =>
         ThemeMode ?? (IsDarkTheme ? AppThemeMode.Dark : AppThemeMode.Light);
