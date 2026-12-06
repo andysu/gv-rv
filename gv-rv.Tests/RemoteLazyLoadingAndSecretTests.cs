@@ -23,6 +23,30 @@ public class RemoteLazyLoadingAndSecretTests
     }
 
     [Fact]
+    public void RemoteTimeoutProfile_ScalesTimeoutsByMeasuredRtt()
+    {
+        var lan = RemoteTimeoutProfile.FromRttMs(5);
+        Assert.Equal(TimeSpan.FromSeconds(15), lan.HttpRequestTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(15), lan.WsFirstFrameTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(3), lan.WsInterFrameTimeout);
+
+        var moderate = RemoteTimeoutProfile.FromRttMs(60);
+        Assert.Equal(TimeSpan.FromSeconds(25), moderate.HttpRequestTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(25), moderate.WsFirstFrameTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(5), moderate.WsInterFrameTimeout);
+
+        var slow = RemoteTimeoutProfile.FromRttMs(400);
+        Assert.True(slow.HttpRequestTimeout >= TimeSpan.FromSeconds(45));
+        Assert.True(slow.WsFirstFrameTimeout >= TimeSpan.FromSeconds(50));
+        Assert.True(slow.WsInterFrameTimeout >= TimeSpan.FromSeconds(10));
+
+        var unknown = RemoteTimeoutProfile.FromRttMs(null);
+        Assert.Equal(TimeSpan.FromSeconds(35), unknown.HttpRequestTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(35), unknown.WsFirstFrameTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(8), unknown.WsInterFrameTimeout);
+    }
+
+    [Fact]
     public async Task RemoteViewLogArchiveSource_ReportsCamera1TodayFirstThenRestIncrementally()
     {
         var requests = new List<string>();

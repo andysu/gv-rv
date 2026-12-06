@@ -138,6 +138,28 @@ public partial class MainWindow : Window
         {
             await LoadArchiveDirectoryAsync(savedDir, showErrorDialog: false);
         }
+
+        if (!string.IsNullOrWhiteSpace(_settings.RemoteHost) && !string.IsNullOrWhiteSpace(_settings.RemoteUsername))
+        {
+            _ = ProbeSavedRemoteLatencyAsync(_settings.RemoteHost, _settings.RemoteHttpPort ?? 80);
+        }
+    }
+
+    private RemoteTimeoutProfile? _remoteTimeoutProfile;
+    private string? _remoteTimeoutHost;
+
+    private async Task ProbeSavedRemoteLatencyAsync(string host, int httpPort)
+    {
+        try
+        {
+            var profile = await RemoteLatencyProbe.MeasureAsync(host, httpPort);
+            _remoteTimeoutProfile = profile;
+            _remoteTimeoutHost = host;
+        }
+        catch
+        {
+            // Ignore background startup probe failures.
+        }
     }
 
     private async void OpenArchiveButton_Click(object sender, RoutedEventArgs e)
@@ -172,13 +194,35 @@ public partial class MainWindow : Window
             return;
         }
 
+        var timeoutProfile = dialog.MeasuredTimeoutProfile;
+        if (timeoutProfile is null)
+        {
+            if (_remoteTimeoutProfile is not null &&
+                string.Equals(_remoteTimeoutHost, dialog.ConnectionOptions.Host, StringComparison.OrdinalIgnoreCase))
+            {
+                timeoutProfile = _remoteTimeoutProfile;
+            }
+            else
+            {
+                timeoutProfile = await RemoteLatencyProbe.MeasureAsync(dialog.ConnectionOptions.Host, dialog.HttpPort);
+                _remoteTimeoutProfile = timeoutProfile;
+                _remoteTimeoutHost = dialog.ConnectionOptions.Host;
+            }
+        }
+        else
+        {
+            _remoteTimeoutProfile = timeoutProfile;
+            _remoteTimeoutHost = dialog.ConnectionOptions.Host;
+        }
+
         var end = DateTime.Today.AddDays(1).AddSeconds(-1);
         var start = DateTime.Today.AddDays(-(dialog.DaysToLoad - 1));
         var source = new RemoteViewLogArchiveSource(
             dialog.ConnectionOptions,
             httpPort: dialog.HttpPort,
             rangeStart: start,
-            rangeEnd: end);
+            rangeEnd: end,
+            timeoutProfile: timeoutProfile);
 
         await LoadArchiveSourceAsync(
             source,

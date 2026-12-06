@@ -32,7 +32,7 @@ public sealed partial class RemoteHttpArchiveClient : IDisposable
     private readonly HttpClient _http;
     private readonly bool _ownsClient;
 
-    public RemoteHttpArchiveClient(HttpClient? httpClient = null)
+    public RemoteHttpArchiveClient(HttpClient? httpClient = null, TimeSpan? requestTimeout = null)
     {
         if (httpClient is not null)
         {
@@ -48,7 +48,7 @@ public sealed partial class RemoteHttpArchiveClient : IDisposable
             };
             _http = new HttpClient(handler)
             {
-                Timeout = TimeSpan.FromSeconds(15)
+                Timeout = requestTimeout ?? TimeSpan.FromSeconds(25)
             };
             _ownsClient = true;
         }

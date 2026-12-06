@@ -17,13 +17,19 @@ public sealed class RemoteWsPlaybackClient
         DateTime startLocal,
         DateTime endLocal,
         string outputAviPath,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        RemoteTimeoutProfile? timeoutProfile = null)
     {
+        var profile = timeoutProfile ?? RemoteTimeoutProfile.Default;
         using var ws = new ClientWebSocket();
         ws.Options.AddSubProtocol("binary");
 
         var uri = new Uri($"ws://{host}:{httpPort}/rpb");
-        await ws.ConnectAsync(uri, cancellationToken).ConfigureAwait(false);
+        using (var connectCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+        {
+            connectCts.CancelAfter(profile.HttpRequestTimeout);
+            await ws.ConnectAsync(uri, connectCts.Token).ConfigureAwait(false);
+        }
 
         var recvBuf = new byte[1024 * 1024];
 
@@ -64,7 +70,7 @@ public sealed class RemoteWsPlaybackClient
         while (true)
         {
             using var idleCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            idleCts.CancelAfter(frames.Count == 0 ? TimeSpan.FromSeconds(25) : TimeSpan.FromSeconds(5));
+            idleCts.CancelAfter(frames.Count == 0 ? profile.WsFirstFrameTimeout : profile.WsInterFrameTimeout);
 
             byte[] pkt;
             try

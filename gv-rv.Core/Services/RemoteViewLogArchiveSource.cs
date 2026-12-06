@@ -15,6 +15,7 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource
     private readonly DateTime? _rangeStart;
     private readonly DateTime? _rangeEnd;
     private readonly string _cacheRoot;
+    private RemoteTimeoutProfile _timeoutProfile;
 
     public RemoteViewLogArchiveSource(
         RemoteViewLogConnectionOptions options,
@@ -23,7 +24,8 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource
         DateTime? rangeEnd = null,
         RemoteHttpArchiveClient? httpClient = null,
         RemoteWsPlaybackClient? wsClient = null,
-        string? cacheDirectory = null)
+        string? cacheDirectory = null,
+        RemoteTimeoutProfile? timeoutProfile = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         if (httpPort is < 1 or > 65535)
@@ -34,7 +36,8 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource
         _httpPort = httpPort;
         _rangeStart = rangeStart;
         _rangeEnd = rangeEnd;
-        _httpClient = httpClient ?? new RemoteHttpArchiveClient();
+        _timeoutProfile = timeoutProfile ?? RemoteTimeoutProfile.Default;
+        _httpClient = httpClient ?? new RemoteHttpArchiveClient(requestTimeout: _timeoutProfile.HttpRequestTimeout);
         _wsClient = wsClient ?? new RemoteWsPlaybackClient();
 
         var safeHost = string.Concat(_options.Host.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
@@ -167,7 +170,8 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource
             segment.StartTime,
             segment.EndTime,
             cachedAvi,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            _timeoutProfile).ConfigureAwait(false);
 
         return cachedAvi;
     }

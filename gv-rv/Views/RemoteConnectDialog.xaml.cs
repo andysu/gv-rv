@@ -64,6 +64,8 @@ public partial class RemoteConnectDialog : Window
 
     public int DaysToLoad { get; private set; } = 2;
 
+    public RemoteTimeoutProfile? MeasuredTimeoutProfile { get; private set; }
+
     private bool TryBuildInputs(out RemoteViewLogConnectionOptions? options, out int httpPort, out int days)
     {
         options = null;
@@ -100,12 +102,15 @@ public partial class RemoteConnectDialog : Window
         StatusText.Text = "...";
         try
         {
-            using var client = new RemoteHttpArchiveClient();
+            var profile = await RemoteLatencyProbe.MeasureAsync(options.Host, httpPort);
+            MeasuredTimeoutProfile = profile;
+            using var client = new RemoteHttpArchiveClient(requestTimeout: profile.HttpRequestTimeout);
             var baseUri = new Uri($"http://{options.Host}:{httpPort}");
             var idKey = await client.LoginAsync(baseUri, options.Username, options.Password);
             var cameras = await client.GetCamerasAsync(baseUri, idKey);
             _onConnectionTestedSuccess?.Invoke(options, httpPort, days);
-            StatusText.Text = Loc.Instance.Format("RemoteTestOkFormat", cameras.Count);
+            var pingText = profile.MeasuredRttMs.HasValue ? $" | Ping: {profile.MeasuredRttMs.Value} ms" : string.Empty;
+            StatusText.Text = Loc.Instance.Format("RemoteTestOkFormat", cameras.Count) + pingText;
         }
         catch (Exception ex)
         {
