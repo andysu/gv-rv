@@ -18,6 +18,7 @@ internal static class Program
             Console.WriteLine("  dotnet run -- tcp <host> <port>");
             Console.WriteLine("  dotnet run -- ws <host> <port> <path>");
             Console.WriteLine("  dotnet run -- proxy <listenPort> <targetHost> <targetPort> [logFile]");
+            Console.WriteLine("  dotnet run -- http-index <host> <port> <user> <pwd> [yyyy-MM-dd] [cam1Based]");
             return 0;
         }
 
@@ -46,6 +47,28 @@ internal static class Program
                 var targetPort = args.Length > 3 && int.TryParse(args[3], out var tp) ? tp : 5552;
                 var logFile = args.Length > 4 ? args[4] : null;
                 await RunHexProxyAsync(listenPort, targetHost, targetPort, logFile);
+                break;
+            }
+            case "http-index":
+            {
+                if (args.Length < 5)
+                {
+                    Console.WriteLine("Usage: http-index <host> <port> <user> <pwd> [yyyy-MM-dd] [cam1Based]");
+                    return 1;
+                }
+
+                var host = args[1];
+                var port = int.TryParse(args[2], out var p) ? p : 80;
+                var user = args[3];
+                var pwd = args[4];
+                var day = args.Length > 5 && DateOnly.TryParse(args[5], out var d)
+                    ? d
+                    : DateOnly.FromDateTime(DateTime.Today);
+                int? cam = args.Length > 6 && int.TryParse(args[6], out var c) ? c : null;
+
+                var from = day.ToDateTime(TimeOnly.MinValue);
+                var to = day.ToDateTime(new TimeOnly(23, 59, 59));
+                await GeoHttpIndexClient.RunAsync(host, port, user, pwd, from, to, cam);
                 break;
             }
             default:
