@@ -127,6 +127,9 @@
 - [x] 40. **Перемикання `RemoteViewLogArchiveSource` і UI повністю на порт `5552`** — перевести `RemoteViewLogArchiveSource` на `RemoteViewLogClient` (із порційним lazy loading та `.avi`-кешем), прибрати поле HTTP-порту `80` з `RemoteConnectDialog`, оновити замір пінгу на порт `5552`, довідку, `README.md`, тести й випустити реліз.
   - Погоджено: 2026-12-06
   - Перевірка: переведено `RemoteViewLogArchiveSource.cs` на `RemoteViewLogClient` (TCP `5552`, із порційним lazy loading і `.avi`-кешем), прибрано `HttpPortTextBox` із `RemoteConnectDialog.xaml(.cs)`, оновлено замір пінгу на порт `5552` у `MainWindow.xaml.cs` і довідку в `Strings(.uk).resx` та `README.md`; пройдено `72/72` тестів, зібрано `gv-rv-setup-v1.0.31-win-x86.exe` (`67.12 MB`) та `gv-rv-update-v1.0.31-win-x86.exe` (`2.5 MB`).
+- [ ] 41. **Фільтрація активних камер та прискорення завантаження AVI через порт `5552`** — прибрати неактивні канали (9..16 із порожнім списком дат) у `RemoteViewLogClient.ParseCameraInfoResponse` та замінити покадровий послідовний `ReadFrame` (`30–50 с` на фрагмент) на швидке потокове/пакетне читання (`stream read command`, pipelining `0x00/0x02` або блочне `block read command`).
+  - Погоджено: 2026-12-07
+  - План: (1) фільтрувати канали без дат (`AvailableDates.Count == 0` / невалідний `LastWriteTime`) у `RemoteViewLogClient.ParseCameraInfoResponse`; (2) перевірити в `gv-rv.Probe` на `192.0.2.10:5552` найшвидший режим передачі (`KeepReadFrame` / pipelining / `block read command`); (3) перенести його в `RemoteViewLogClient.DownloadSegmentToAviAsync`, оновити тести й випустити `v1.0.32`.
 
 ---
 
