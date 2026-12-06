@@ -81,9 +81,10 @@
   - Погоджено: 2026-12-06
   - План: (1) видалити старі релізи та їхні теги на GitHub через `gh release delete --yes --cleanup-tag`; (2) додати `-PublishRelease` у `build.ps1` та оновити `README.md`; (3) зафіксувати зміни в `TODO.md`, закомітити й запушити.
   - Перевірка: видалено старі релізи `v1.0.10`, `v1.0.15`, `v1.0.16`, `v1.0.21`, `v1.0.22`, `v1.0.23`, `v1.0.24` на GitHub (залишено лише `v1.0.25`), додано `-PublishRelease` і `-ReleaseNotes` у `build.ps1`, оновлено `README.md`, перевірено синтаксис `build.ps1` і `dotnet test`.
-- [ ] 30. **Дослідження й документування HTTP + WebSocket протоколу `GeoHttpServer` (порт `80`)** — розібрати HTTP API авторизації, камер і списку сегментів (`PlayBack.htm`, `CommandData.cgi`, `EventQuery.htm`), а також WebSocket-протокол відтворення з `WebSocket/js/gvplayer.min.js` на живому сервері та зафіксувати специфікацію у `docs/remote-http-ws-protocol.md`.
+- [x] 30. **Дослідження й документування HTTP + WebSocket протоколу `GeoHttpServer` (порт `80`)** — розібрати HTTP API авторизації, камер і списку сегментів (`PlayBack.htm`, `CommandData.cgi`, `EventQuery.htm`), а також WebSocket-протокол відтворення з `WebSocket/js/gvplayer.min.js` на живому сервері та зафіксувати специфікацію у `docs/remote-http-ws-protocol.md`.
   - Погоджено: 2026-12-06
   - План: (1) перевірити HTTP-ендпоінти запиту камер, дат і пагінації сегментів; (2) витягти з `gvplayer.min.js` URL, handshake, команди керування та формат бінарних медіа-фреймів, перевірити на тестовому сегменті; (3) створити `docs/remote-http-ws-protocol.md` та оновити `README.md`.
+  - Перевірка: перевірено `/webcam_login`, `/Webcam_ext.htm`, `/CommandData.cgi`, `/WebSocket/PlayBack.htm` (пагінація та JSON `rpb_list_data`) і handshake `ws://<host>:80/rpb` (`binary`, 85-байтний `IOCPLink` + `INIT_IDENTIFY` із `SYSTEMTIME`), розібрано `rpb.worker.js` та `GvClientModule.wasm`; оформлено `docs/remote-http-ws-protocol.md` і оновлено `README.md`.
 
 ---
 
