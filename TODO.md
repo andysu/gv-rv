@@ -109,6 +109,9 @@
   - Погоджено: 2026-12-06
   - План: (1) розширити `AppSettings` і `RemoteConnectDialog` захищеним збереженням параметрів підключення та логіна/пароля (DPAPI) після успішного з'єднання; (2) очищати поточний UI/індекс на старті `LoadArchiveSourceAsync`; (3) реалізувати порційне завантаження в `RemoteViewLogArchiveSource` і прогресивне оновлення UI в `MainWindow` без скидання активного відтворення; (4) додати модульні тести та зібрати оновлення.
   - Перевірка: створено `SecretProtector.cs` (DPAPI `CryptProtectData`/`CryptUnprotectData`), розширено `AppSettings.cs` і `RemoteConnectDialog.xaml.cs`, додано `UpdateIndexPreservingSelection` в `ArchiveSessionController.cs`, реалізовано порційне завантаження (`IProgress<ArchiveIndexResult>`) у `RemoteViewLogArchiveSource.cs`, очищення списку та інкрементальне оновлення дерева (`MergeRecordingsTreeForPrimaryCamera`) у `MainWindow.xaml.cs`, додано тести у `RemoteLazyLoadingAndSecretTests.cs`; пройдено `67/67` тестів, зібрано `gv-rv-setup-v1.0.28-win-x86.exe` (`67.11 MB`) та `gv-rv-update-v1.0.28-win-x86.exe` (`2.49 MB`).
+- [ ] 36. **Виправлення таймауту `/rpb` через інтернет та індикатор завантаження (спінер) у вікні відео** — збільшити таймаути в `RemoteWsPlaybackClient`, замінити тихий `OperationCanceledException` при таймауті на `TimeoutException`, показувати детальну помилку в `FailCurrentSegment` і відображати круговий індикатор завантаження в `CameraTileControl` під час завантаження фрагмента з сервера.
+  - Погоджено: 2026-12-06
+  - План: (1) збільшити таймаути (25 с перший кадр, 5 с між кадрами) і кидати `TimeoutException` у `RemoteWsPlaybackClient`; (2) додати анімований спінер (`ShowLoading` / `HideLoading`) у `CameraTileControl.xaml(.cs)`; (3) показувати спінер у `MaterializeAndLoadTileAsync` та виводити помилку замість тихого падіння в `MainWindow.xaml.cs`; (4) перевірити тести та випустити `v1.0.29`.
 
 ---
 
