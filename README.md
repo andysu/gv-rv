@@ -87,6 +87,7 @@ gv-rv/
 │       ├── RemoteHttpArchiveClient.cs  # HTTP-клієнт індексу GeoHttpServer (/webcam_login, PlayBack)
 │       ├── RemoteViewLogArchiveSource.cs # Реалізація IArchiveSource для віддаленого сервера
 │       ├── RemoteWsPlaybackClient.cs   # WebSocket /rpb клієнт завантаження кадрів у локальний AVI
+│       ├── RemoteViewLogClient.cs      # Нативний TCP-клієнт Remote ViewLog (порт 5552, RSA, AVI)
 │       ├── RemoteLatencyProbe.cs       # Замір пінгу (ICMP/TCP RTT) та адаптивні таймаути
 │       ├── SecretProtector.cs          # Шифрування паролів сервера через Windows DPAPI
 │       └── TimelineService.cs          # Швидкий пошук сегментів за часом O(log N)

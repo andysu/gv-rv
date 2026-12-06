@@ -121,8 +121,9 @@
   - Погоджено: 2026-12-06
   - План: (1) проаналізувати `session layer`/`archive client layer` та дампи `5552` щодо RSA-логіну, дат/сегментів і читання кадрів; (2) додати команду `vl5552` у `gv-rv.Probe` та перевірити завантаження 1 `.avi` через порт `5552`; (3) оновити `docs/remote-viewlog-protocol.md`.
   - Перевірка: розкрито RSA `Authority` (`:` / `@` / `~^o^y~`, CryptoAPI LE), `0x05/0x11` (`yyyyMMdd`), `0x05/0x02` (`MMddHHmmss`), `0x00/0x02` (`frameIndex@73, fileHandle@81`); через `gv-rv.Probe vl5552 192.0.2.10 5552` завантажено `Event20261206002758001.Avi` (`383` кадри, `9 577 996` B, `Valid=True`); оновлено `docs/remote-viewlog-protocol.md`.
-- [ ] 39. **Нативний TCP-клієнт `RemoteViewLogClient` у `gv-rv.Core`** — реалізувати асинхронний клієнт поверх `TcpClient` + `IocpFrameCodec` (RSA-логін, камери/дати, сегменти, читання AVI-кадрів через `AviMuxer`, адаптивні таймаути `RemoteTimeoutProfile`) та покрити тестами на hex-фікстурах.
+- [x] 39. **Нативний TCP-клієнт `RemoteViewLogClient` у `gv-rv.Core`** — реалізувати асинхронний клієнт поверх `TcpClient` + `IocpFrameCodec` (RSA-логін, камери/дати, сегменти, читання AVI-кадрів через `AviMuxer`, адаптивні таймаути `RemoteTimeoutProfile`) та покрити тестами на hex-фікстурах.
   - Погоджено: 2026-12-06
+  - Перевірка: створено `RemoteViewLogClient.cs` у `gv-rv.Core` та `RemoteViewLogClientTests.cs` (4 тести на hex-фікстурах `0x05/0x11`, `0x05/0x02`, `0x05/0x08`, `0x00/0x12`, RSA LE); пройдено `72/72` тестів.
 - [ ] 40. **Перемикання `RemoteViewLogArchiveSource` і UI повністю на порт `5552`** — перевести `RemoteViewLogArchiveSource` на `RemoteViewLogClient` (із порційним lazy loading та `.avi`-кешем), прибрати поле HTTP-порту `80` з `RemoteConnectDialog`, оновити замір пінгу на порт `5552`, довідку, `README.md`, тести й випустити реліз.
   - Погоджено: 2026-12-06
 
