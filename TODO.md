@@ -130,6 +130,7 @@
 - [ ] 41. **Фільтрація активних камер та прискорення завантаження AVI через порт `5552`** — прибрати неактивні канали (9..16 із порожнім списком дат) у `RemoteViewLogClient.ParseCameraInfoResponse` та замінити покадровий послідовний `ReadFrame` (`30–50 с` на фрагмент) на швидке потокове/пакетне читання (`stream read command`, pipelining `0x00/0x02` або блочне `block read command`).
   - Погоджено: 2026-12-07
   - План: (1) фільтрувати канали без дат (`AvailableDates.Count == 0` / невалідний `LastWriteTime`) у `RemoteViewLogClient.ParseCameraInfoResponse`; (2) перевірити в `gv-rv.Probe` на `192.0.2.10:5552` найшвидший режим передачі (`KeepReadFrame` / pipelining / `block read command`); (3) перенести його в `RemoteViewLogClient.DownloadSegmentToAviAsync`, оновити тести й випустити `v1.0.32`.
+- [ ] 42. **Дослідження механізму отримання відео в реальному часі (Live View, порти `4550` / `5550`)** — розібрати бінарний протокол живого відеопотоку GeoVision (аналогічний до `5552`, але через нативні порти `4550` / `5550` або клієнтські модулі GeoVision), перевірити прийом live-кадрів у `gv-rv.Probe` та зафіксувати специфікацію у `docs/`.
 
 ---
 
