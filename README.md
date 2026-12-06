@@ -56,6 +56,9 @@ gv-rv/
 ├── gv-rv.sln                           # Рішення .NET 8 (Debug|x86, Release|x86)
 ├── Directory.Build.props               # Поточна версія збірки (<Version>)
 ├── build.ps1                           # Тести, publish (win-x86, EN/UK) та Inno Setup інсталятор
+├── docs/
+│   ├── archive-format.md               # Формат локального архіву GeoVision 8.9.1
+│   └── remote-http-ws-protocol.md      # Специфікація HTTP + WebSocket протоколу (порт 80)
 ├── installer/
 │   └── gv-rv.iss                       # Конфігурація Inno Setup 6
 ├── prereqs/                            # Кеш залежностей для офлайн-інсталятора (gitignored)
