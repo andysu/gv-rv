@@ -774,6 +774,8 @@ public sealed class RemoteViewLogClient : IDisposable
 
                 var payload = response.AsSpan(93, dataLen).ToArray();
                 var isKey = index == 0 || VideoKeyFrameDetector.IsKeyFrame(payload, fourCc);
+                // The consumer may hold the frame back (a full playback buffer); that is not network inactivity.
+                timeoutCts.CancelAfter(Timeout.InfiniteTimeSpan);
                 await onFrame(new RemoteSegmentFrame(index, payload, isKey), cancellationToken).ConfigureAwait(false);
                 delivered++;
             }

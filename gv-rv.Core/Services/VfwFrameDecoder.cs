@@ -6,7 +6,7 @@ namespace GvRv.Core.Services;
 /// <summary>
 /// Streaming Video for Windows (VFW) frame decoder (msvfw32.dll) for GeoVision and standard AVI codecs.
 /// </summary>
-public sealed class VfwFrameDecoder : IDisposable
+public sealed class VfwFrameDecoder : IVideoFrameDecoder
 {
     private const uint IcModeDecompress = 2;
     private const uint IcmUser = 0x4000;
@@ -114,6 +114,10 @@ public sealed class VfwFrameDecoder : IDisposable
         var pOutData = Marshal.AllocHGlobal((int)outSize);
         return new VfwFrameDecoder(hic, pIn, pOut, pOutData, (int)outSize, width, height, stride);
     }
+
+    /// <summary>Top-down BGR24 decode (<see cref="IVideoFrameDecoder"/>).</summary>
+    public bool TryDecode(ReadOnlySpan<byte> compressedFrame, Span<byte> output) =>
+        TryDecodeBgr24(compressedFrame, output, topDown: true);
 
     public bool TryDecodeBgr24(ReadOnlySpan<byte> compressedFrame, Span<byte> outputBgr24, bool topDown = false)
     {

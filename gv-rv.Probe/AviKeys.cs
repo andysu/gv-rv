@@ -180,6 +180,52 @@ internal static class AviKeys
                 Console.WriteLine($"Control: non-key #{control} with fresh decoder: {verdict}");
             }
         }
+
+        // RemotePlaybackSession after a seek or a key-frames-only jump: the key frame is decoded twice, the second output is shown.
+        // "after a jump" continues the decoder that has just decoded other frames (end of file or the previous key frame).
+        foreach (var k in checkKeys)
+        {
+            if (!snapshots.TryGetValue(k, out var expected))
+            {
+                continue;
+            }
+
+            using var fresh = VfwFrameDecoder.TryCreate(bih);
+            if (fresh is null)
+            {
+                break;
+            }
+
+            var keyData = bytes.AsSpan(chunks[k].DataPos, chunks[k].Size);
+            var freshFirst = fresh.TryDecodeBgr24(keyData, outBuf) ? Compare(expected, outBuf) : "decode failed";
+            var freshSecond = fresh.TryDecodeBgr24(keyData, outBuf) ? Compare(expected, outBuf) : "decode failed";
+            var jumpFirst = decoder.TryDecodeBgr24(keyData, outBuf) ? Compare(expected, outBuf) : "decode failed";
+            var jumpSecond = decoder.TryDecodeBgr24(keyData, outBuf) ? Compare(expected, outBuf) : "decode failed";
+            Console.WriteLine($"Key #{k} decoded twice: fresh decoder 1st {freshFirst}, 2nd {freshSecond}; after a jump 1st {jumpFirst}, 2nd {jumpSecond}");
+        }
+    }
+
+    private static string Compare(byte[] expected, byte[] actual)
+    {
+        long sum = 0;
+        var max = 0;
+        var differing = 0;
+        for (var i = 0; i < expected.Length; i++)
+        {
+            var d = Math.Abs(expected[i] - actual[i]);
+            if (d == 0)
+            {
+                continue;
+            }
+
+            differing++;
+            sum += d;
+            max = Math.Max(max, d);
+        }
+
+        return differing == 0
+            ? "identical"
+            : string.Create(CultureInfo.InvariantCulture, $"differs ({differing} bytes, mean |d|={sum / (double)expected.Length:F2}, max |d|={max})");
     }
 
     private static void WalkTopLevel(byte[] b, ref byte[]? bih, ref double fps, List<VideoChunk> chunks, List<bool> idxKeyFlags)
