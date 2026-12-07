@@ -422,12 +422,7 @@ public sealed class RemoteViewLogClient : IDisposable
         }
 
         string? aviPath = null;
-        foreach (var candidateTime in new[]
-                 {
-                     segmentStartLocal.AddMilliseconds(1),
-                     segmentStartLocal,
-                     segmentStartLocal.AddSeconds(1)
-                 })
+        foreach (var candidateTime in FindFileCandidateTimes(cameraOneBased, segmentStartLocal))
         {
             var findReq = BuildHeader(93, 0x05, 0x08, 0x01, _channel, _reqId++);
             BinaryPrimitives.WriteUInt32LittleEndian(findReq.AsSpan(69, 4), camHandle);
@@ -604,6 +599,25 @@ public sealed class RemoteViewLogClient : IDisposable
         }
 
         return list;
+    }
+
+    /// <summary>
+    /// Times tried by the find-file request (0x05/0x08), in order. The server matches the exact start time of the
+    /// file, and GeoVision names files <c>EventYYYYMMDDhhmmssNNN.Avi</c> where NNN is the camera number, stored in the
+    /// millisecond field (camera 9: 12:00:00.009). The index gives whole seconds only.
+    /// </summary>
+    public static IReadOnlyList<DateTime> FindFileCandidateTimes(int cameraOneBased, DateTime segmentStartLocal)
+    {
+        var start = segmentStartLocal.AddTicks(-(segmentStartLocal.Ticks % TimeSpan.TicksPerSecond));
+        return new[]
+            {
+                start.AddMilliseconds(Math.Clamp(cameraOneBased, 0, 999)),
+                start.AddMilliseconds(1),
+                start,
+                start.AddSeconds(1),
+            }
+            .Distinct()
+            .ToArray();
     }
 
     public static string? ParseFindFileResponse(byte[] resp)

@@ -106,6 +106,22 @@ public class RemoteViewLogClientTests
         Assert.Equal(9693756L, segments[0].FileSizeBytes);
     }
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(5, 5)]
+    [InlineData(9, 9)]
+    [InlineData(16, 16)]
+    public void FindFileCandidateTimes_PutCameraNumberInMilliseconds(int camera, int expectedMs)
+    {
+        var start = new DateTime(2026, 12, 7, 2, 57, 6);
+
+        var times = RemoteViewLogClient.FindFileCandidateTimes(camera, start);
+
+        Assert.Equal(start.AddMilliseconds(expectedMs), times[0]);
+        Assert.Equal(times.Count, times.Distinct().Count());
+        Assert.Contains(start, times);
+    }
+
     [Fact]
     public void ParseFindFileAndOpenAviResponses_ExtractPathAndMetadata()
     {

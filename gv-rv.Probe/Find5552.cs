@@ -62,6 +62,9 @@ internal static class Find5552
             Console.WriteLine($"| {cameraLabel} | {when:HH:mm:ss.fff} | {mode} | {response.Length} | {status} | {(string.IsNullOrWhiteSpace(path) ? tail : path)} |");
         }
 
+        // 0. Current client form: camera number in the millisecond field (file name EventYYYYMMDDhhmmssNNN.Avi).
+        await TryAsync(handle, "handle", start.AddMilliseconds(cameraOneBased), 4);
+
         // 1. Time offsets with the current request form (handle, mode 4).
         foreach (var offset in new[] { -5000, -2000, -1000, 0, 1, 1000, 2000, 5000, 30000 })
         {
