@@ -347,4 +347,7 @@ HOTKEYS
   <data name="RemoteValidationError" xml:space="preserve">
     <value>Enter a valid host/IP, port (1–65535), and days (1–90).</value>
   </data>
+  <data name="CodecMissingError" xml:space="preserve">
+    <value>GeoVision codec (GMP4/G264) is not installed.</value>
+  </data>
 </root>

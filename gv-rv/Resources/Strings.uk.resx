@@ -347,4 +347,7 @@
   <data name="RemoteValidationError" xml:space="preserve">
     <value>Вкажіть коректний хост/IP, порти (1–65535) та кількість днів (1–90).</value>
   </data>
+  <data name="CodecMissingError" xml:space="preserve">
+    <value>Не встановлено кодек GeoVision (GMP4/G264).</value>
+  </data>
 </root>

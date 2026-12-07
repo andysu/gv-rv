@@ -418,12 +418,43 @@ public partial class CameraTileControl : UserControl
         }
 
         _statusKey = "DecodeErrorFormat";
-        _statusDetail = e.ErrorException.Message;
+        _statusDetail = IsGeoVisionCodecRegistered()
+            ? e.ErrorException.Message
+            : Loc.Instance["CodecMissingError"];
         RefreshLocalizedText();
 
         if (CurrentSegment is not null)
         {
             SegmentFailed?.Invoke(this, CurrentSegment);
+        }
+    }
+
+    private static bool IsGeoVisionCodecRegistered()
+    {
+        try
+        {
+            using var baseKey = Microsoft.Win32.RegistryKey.OpenBaseKey(
+                Microsoft.Win32.RegistryHive.LocalMachine,
+                Microsoft.Win32.RegistryView.Registry32);
+            using var driversKey = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Drivers32");
+            if (driversKey is null)
+            {
+                return false;
+            }
+
+            foreach (var codecName in new[] { "vidc.GMP4", "vidc.G264", "vidc.GEOX" })
+            {
+                if (driversKey.GetValue(codecName) is string value && !string.IsNullOrWhiteSpace(value))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        catch
+        {
+            return true;
         }
     }
 
