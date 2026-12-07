@@ -18,6 +18,8 @@ internal static class AviKeys
 
     public static void Run(string path)
     {
+        // Closes the codec Defog/Stabilization dialog that otherwise blocks decoding until OK is pressed.
+        using var codecDialogSuppressor = CodecDialogSuppressor.StartOnDedicatedThread();
         var files = Directory.Exists(path)
             ? Directory.EnumerateFiles(path, "*.avi", SearchOption.TopDirectoryOnly).OrderBy(static f => f).ToList()
             : new List<string> { path };

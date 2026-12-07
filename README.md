@@ -88,6 +88,7 @@ gv-rv/
 │       ├── AviMuxer.cs                 # Збірка валідного RIFF/AVI з відеокадрів /rpb
 │       ├── AviRepairService.cs         # Інспекція тривалості та ремонт idx1 у битих AVI
 │       ├── CodecDialogMatcher.cs       # Визначення сигнатури діалогу кодека Defog/Stabilization
+│       ├── CodecDialogSuppressor.cs    # Автозакриття діалогу кодека (ID 2106) у gv-rv, gv-live і Probe avikeys
 │       ├── DailyTimelineHelper.cs      # Динамічна шкала, zoom/pan, hit-test зелених сегментів
 │       ├── GeoBlowfishCipher.cs        # Blowfish LE шифрування для пакетів авторизації check_user
 │       ├── GeoVisionFileNameParser.cs  # Парсинг камер і міток часу з шляхів GeoVision
@@ -111,7 +112,6 @@ gv-rv/
 │   ├── Resources/
 │   │   ├── gv-rv.ico                   # Іконка застосунку й інсталятора (256/48/32/16)
 │   │   └── Strings(.uk).resx           # Ресурси рядків EN / UK
-│   ├── Services/CodecDialogSuppressor.cs # Автозакриття модального діалогу кодека (ID 2106)
 │   ├── Themes/                         # DarkTheme / LightTheme / ClassicViewLogTheme / MetroStyles / ThemeManager
 │   ├── ViewModels/ArchiveTreeNodes.cs  # Вузли дерева дат і сегментів ((?), !, тривалість)
 │   └── Views/

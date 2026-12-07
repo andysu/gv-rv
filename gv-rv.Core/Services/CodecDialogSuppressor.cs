@@ -1,12 +1,14 @@
 using System.Runtime.InteropServices;
 using System.Text;
-using GvRv.Core.Services;
 
-namespace GvRv.Services;
+namespace GvRv.Core.Services;
 
 /// <summary>
 /// Automatically dismisses the GeoVision codec Defog/Stabilization modal dialog (ID 2106)
-/// inside the current gv-rv process so playback is never interrupted by codec popups.
+/// inside the current process so playback is never interrupted by codec popups.
+/// The hook callbacks are delivered through the message loop of the thread that creates the instance:
+/// create it on a UI thread, or use <see cref="StartOnDedicatedThread"/> when there is no message loop
+/// (console tools) or the UI thread may be busy.
 /// </summary>
 public sealed class CodecDialogSuppressor : IDisposable
 {
@@ -125,6 +127,100 @@ public sealed class CodecDialogSuppressor : IDisposable
         }
     }
 
+    /// <summary>
+    /// Starts the suppressor on a background thread with its own message loop.
+    /// Dispose stops the loop and removes the hook. Does nothing outside Windows.
+    /// </summary>
+    public static IDisposable StartOnDedicatedThread()
+    {
+        return new DedicatedThreadHost(start: OperatingSystem.IsWindows());
+    }
+
+    private sealed class DedicatedThreadHost : IDisposable
+    {
+        private const uint WmQuit = 0x0012;
+        private const uint PmNoRemove = 0x0000;
+
+        private readonly Thread? _thread;
+        private uint _threadId;
+        private int _disposed;
+
+        public DedicatedThreadHost(bool start)
+        {
+            if (!start)
+            {
+                return;
+            }
+
+            using var ready = new ManualResetEventSlim();
+            _thread = new Thread(() => Run(ready))
+            {
+                IsBackground = true,
+                Name = "CodecDialogSuppressor",
+            };
+            _thread.Start();
+            ready.Wait();
+        }
+
+        private void Run(ManualResetEventSlim ready)
+        {
+            CodecDialogSuppressor suppressor;
+            try
+            {
+                _threadId = GetCurrentThreadId();
+                // Creates the thread message queue so PostThreadMessage(WM_QUIT) cannot be lost.
+                PeekMessage(out _, IntPtr.Zero, 0, 0, PmNoRemove);
+                suppressor = new CodecDialogSuppressor();
+            }
+            catch
+            {
+                // Best effort: without the hook the codec dialog simply stays visible.
+                return;
+            }
+            finally
+            {
+                ready.Set();
+            }
+
+            try
+            {
+                while (GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
+                {
+                    TranslateMessage(ref msg);
+                    DispatchMessage(ref msg);
+                }
+            }
+            finally
+            {
+                // UnhookWinEvent must run on the thread that installed the hook.
+                suppressor.Dispose();
+            }
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0 || _thread is null)
+            {
+                return;
+            }
+
+            PostThreadMessage(_threadId, WmQuit, IntPtr.Zero, IntPtr.Zero);
+            _thread.Join(TimeSpan.FromSeconds(2));
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeMessage
+    {
+        public IntPtr Hwnd;
+        public uint Message;
+        public IntPtr WParam;
+        public IntPtr LParam;
+        public uint Time;
+        public int PtX;
+        public int PtY;
+    }
+
     private delegate void WinEventDelegate(
         IntPtr hWinEventHook,
         uint eventType,
@@ -166,4 +262,22 @@ public sealed class CodecDialogSuppressor : IDisposable
 
     [DllImport("user32.dll")]
     private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool PostThreadMessage(uint idThread, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool PeekMessage(out NativeMessage lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint wRemoveMsg);
+
+    [DllImport("user32.dll")]
+    private static extern int GetMessage(out NativeMessage lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+
+    [DllImport("user32.dll")]
+    private static extern bool TranslateMessage(ref NativeMessage lpMsg);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr DispatchMessage(ref NativeMessage lpMsg);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
 }

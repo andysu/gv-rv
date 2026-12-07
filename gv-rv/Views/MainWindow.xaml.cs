@@ -12,7 +12,6 @@ using System.Windows.Threading;
 using GvRv.Core.Models;
 using GvRv.Core.Services;
 using GvRv.Localization;
-using GvRv.Services;
 using GvRv.Themes;
 using GvRv.ViewModels;
 using Microsoft.Win32;
