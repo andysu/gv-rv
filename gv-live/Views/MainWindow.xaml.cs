@@ -34,11 +34,47 @@ public partial class MainWindow : Window
         }
 
         UpdateToolbarSelectionStyles();
+        UpdateConnectionButtonState();
         ApplyGridLayout();
+        Loaded += OnWindowLoaded;
     }
 
-    private async void OnConnectClick(object sender, RoutedEventArgs e)
+    private async void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
+        var s = App.CurrentSettings;
+        if (string.IsNullOrWhiteSpace(s.RemoteHost) ||
+            string.IsNullOrWhiteSpace(s.RemoteUsername) ||
+            string.IsNullOrEmpty(s.RemoteEncryptedPassword))
+        {
+            return;
+        }
+
+        var password = SecretProtector.Unprotect(s.RemoteEncryptedPassword);
+        if (string.IsNullOrEmpty(password))
+        {
+            return;
+        }
+
+        var options = new RemoteLiveConnectionOptions
+        {
+            Host = s.RemoteHost,
+            Port4550 = s.RemoteHttpPort is > 0 and <= 65535 ? s.RemoteHttpPort.Value : 4550,
+            Port5550 = s.RemoteViewLogPort is > 0 and <= 65535 ? s.RemoteViewLogPort.Value : 5550,
+            Username = s.RemoteUsername,
+            Password = password
+        };
+
+        await ConnectWithOptionsAsync(options, showErrorDialog: false);
+    }
+
+    private async void OnConnectDisconnectClick(object sender, RoutedEventArgs e)
+    {
+        if (_activeOptions is not null)
+        {
+            Disconnect();
+            return;
+        }
+
         var dialog = new LiveConnectDialog(App.CurrentSettings) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.ConnectionOptions is null)
         {
@@ -59,7 +95,12 @@ public partial class MainWindow : Window
             RemoteEncryptedPassword = encryptedPwd
         });
 
-        ConnectButton.IsEnabled = false;
+        await ConnectWithOptionsAsync(options, showErrorDialog: true);
+    }
+
+    private async Task ConnectWithOptionsAsync(RemoteLiveConnectionOptions options, bool showErrorDialog)
+    {
+        ConnectDisconnectButton.IsEnabled = false;
         ConnectionStatusText.Text = Loc.Instance["StatusConnecting"];
 
         try
@@ -70,7 +111,6 @@ public partial class MainWindow : Window
             _activeOptions = options;
             _cameras = cameras;
             CameraListBox.ItemsSource = cameras;
-            DisconnectButton.IsEnabled = true;
             ConnectionStatusText.Text = string.Format(Loc.Instance["StatusConnected"], cameras.Count);
 
             if (cameras.Count > 0)
@@ -83,30 +123,34 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ConnectionStatusText.Text = Loc.Instance["StatusDisconnected"];
-            MessageBox.Show(
-                this,
-                string.Format(Loc.Instance["MsgConnectFailed"], ex.Message),
-                Title,
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            ConnectionStatusText.Text = string.Format(Loc.Instance["MsgConnectFailed"], ex.Message);
+            if (showErrorDialog)
+            {
+                MessageBox.Show(
+                    this,
+                    string.Format(Loc.Instance["MsgConnectFailed"], ex.Message),
+                    Title,
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
         }
         finally
         {
-            ConnectButton.IsEnabled = true;
+            ConnectDisconnectButton.IsEnabled = true;
+            UpdateConnectionButtonState();
         }
     }
 
-    private void OnDisconnectClick(object sender, RoutedEventArgs e)
+    private void Disconnect()
     {
         StopAllStreams();
         _activeOptions = null;
         _cameras = [];
         CameraListBox.ItemsSource = null;
         CameraSidebar.Visibility = Visibility.Visible;
-        DisconnectButton.IsEnabled = false;
         StartLiveButton.IsEnabled = false;
         ConnectionStatusText.Text = Loc.Instance["StatusDisconnected"];
+        UpdateConnectionButtonState();
         ApplyGridLayout();
     }
 
@@ -327,6 +371,23 @@ public partial class MainWindow : Window
         Grid8Button.Style = _gridMode == 8 ? accentStyle : defaultStyle;
     }
 
+    private void UpdateConnectionButtonState()
+    {
+        var accentStyle = (Style)FindResource("AccentButtonStyle");
+        var defaultStyle = (Style)FindResource(typeof(Button));
+
+        if (_activeOptions is not null)
+        {
+            ConnectDisconnectButton.Content = Loc.Instance["BtnDisconnect"];
+            ConnectDisconnectButton.Style = defaultStyle;
+        }
+        else
+        {
+            ConnectDisconnectButton.Content = Loc.Instance["BtnConnect"];
+            ConnectDisconnectButton.Style = accentStyle;
+        }
+    }
+
     private void OnToggleThemeClick(object sender, RoutedEventArgs e)
     {
         var next = ThemeManager.CurrentTheme == AppThemeMode.Dark
@@ -345,6 +406,7 @@ public partial class MainWindow : Window
         var next = Loc.Instance.CurrentLanguageCode == "uk" ? "en" : "uk";
         Loc.Instance.SetLanguage(next);
         App.SaveSettings(App.CurrentSettings with { Language = next });
+        UpdateConnectionButtonState();
         if (_activeOptions is not null && _cameras.Count > 0)
         {
             ConnectionStatusText.Text = string.Format(Loc.Instance["StatusConnected"], _cameras.Count);

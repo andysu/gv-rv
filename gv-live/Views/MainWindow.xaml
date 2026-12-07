@@ -25,16 +25,11 @@
                 Padding="8,5">
             <DockPanel LastChildFill="False">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
-                    <Button x:Name="ConnectButton"
+                    <Button x:Name="ConnectDisconnectButton"
                             Style="{StaticResource AccentButtonStyle}"
                             Margin="0,0,6,0"
                             Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[BtnConnect]}"
-                            Click="OnConnectClick" />
-                    <Button x:Name="DisconnectButton"
-                            Margin="0,0,6,0"
-                            IsEnabled="False"
-                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[BtnDisconnect]}"
-                            Click="OnDisconnectClick" />
+                            Click="OnConnectDisconnectClick" />
                     <Button x:Name="ToggleSidebarButton"
                             Margin="0,0,6,0"
                             Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[LblCameras]}"
