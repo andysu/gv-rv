@@ -107,6 +107,7 @@ gv-rv/
 │       ├── RemoteViewLogClient.cs      # Нативний TCP-клієнт Remote ViewLog (порт 5552, RSA, AVI, ковзне вікно запитів кадрів)
 │       ├── RemoteFrameSource.cs        # Джерело кадрів віддаленого фрагмента для сесії відтворення (порт 5552)
 │       ├── RemotePlaybackSession.cs    # Відтворення віддаленого фрагмента під час завантаження (буфер, декодування, швидкості)
+│       ├── SharedTaskRunner.cs         # Одне спільне завдання на ключ (спільне завантаження фрагмента)
 │       ├── RemoteLiveClient.cs         # Клієнт живого відео Live View (порти 4550 / 5550)
 │       ├── RemoteLatencyProbe.cs       # Замір пінгу (ICMP/TCP RTT) та адаптивні таймаути
 │       ├── SecretProtector.cs          # Шифрування паролів сервера через Windows DPAPI
