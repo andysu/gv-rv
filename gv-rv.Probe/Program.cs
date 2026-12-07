@@ -20,7 +20,8 @@ internal static class Program
             Console.WriteLine("  dotnet run -- proxy <listenPort> <targetHost> <targetPort> [logFile]");
             Console.WriteLine("  dotnet run -- http-index <host> <port> <user> <pwd> [yyyy-MM-dd] [cam1Based]");
             Console.WriteLine("  dotnet run -- ws-rpb <host> <port> [cam1Based] [yyyy-MM-ddTHH:mm:ss]");
-            Console.WriteLine("  dotnet run -- vl5552 <host> <port> <user> <pwd> [cam1Based]");
+            Console.WriteLine("  dotnet run -- vl5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-ddTHH:mm:ss]");
+            Console.WriteLine("  dotnet run -- par5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-dd] [HH:mm:ss]");
             Console.WriteLine("  dotnet run -- bench5552 <host> <port> <user> <pwd> [cam1Based] [count] [yyyy-MM-dd]");
             return 0;
         }
@@ -89,7 +90,7 @@ internal static class Program
             {
                 if (args.Length < 5)
                 {
-                    Console.WriteLine("Usage: vl5552 <host> <port> <user> <pwd> [cam1Based]");
+                    Console.WriteLine("Usage: vl5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-ddTHH:mm:ss]");
                     return 1;
                 }
 
@@ -98,7 +99,10 @@ internal static class Program
                 var user = args[3];
                 var pwd = args[4];
                 var cam = args.Length > 5 && int.TryParse(args[5], out var c) ? c : 1;
-                await GeoTcp5552Client.RunAsync(host, port, user, pwd, cam);
+                DateTime? seek = args.Length > 6 && DateTime.TryParseExact(args[6], "yyyy-MM-ddTHH:mm:ss", null, System.Globalization.DateTimeStyles.None, out var st)
+                    ? st.AddMilliseconds(1)
+                    : null;
+                await GeoTcp5552Client.RunAsync(host, port, user, pwd, cam, seek);
                 break;
             }
             case "bench5552":
@@ -115,6 +119,22 @@ internal static class Program
                 var count = args.Length > 6 && int.TryParse(args[6], out var n) ? Math.Clamp(n, 1, 50) : 5;
                 DateOnly? day = args.Length > 7 && DateOnly.TryParseExact(args[7], "yyyy-MM-dd", out var d) ? d : null;
                 await Bench5552.RunAsync(host, port, args[3], args[4], cam, count, day);
+                break;
+            }
+            case "par5552":
+            {
+                if (args.Length < 5)
+                {
+                    Console.WriteLine("Usage: par5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-dd] [HH:mm:ss]");
+                    return 1;
+                }
+
+                var host = args[1];
+                var port = int.TryParse(args[2], out var p) ? p : 5552;
+                var cam = args.Length > 5 && int.TryParse(args[5], out var c) ? c : 1;
+                DateOnly? day = args.Length > 6 && DateOnly.TryParseExact(args[6], "yyyy-MM-dd", out var d) ? d : null;
+                TimeOnly? time = args.Length > 7 && TimeOnly.TryParseExact(args[7], "HH:mm:ss", out var t) ? t : null;
+                await Parallel5552.RunAsync(host, port, args[3], args[4], cam, day, time);
                 break;
             }
             case "live4550":
