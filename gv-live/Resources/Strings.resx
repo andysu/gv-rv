@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppTitle" xml:space="preserve"><value>GeoVision Live View</value></data>
+  <data name="BtnConnect" xml:space="preserve"><value>Connect...</value></data>
+  <data name="BtnDisconnect" xml:space="preserve"><value>Disconnect</value></data>
+  <data name="BtnStartLive" xml:space="preserve"><value>Start Live</value></data>
+  <data name="BtnStopLive" xml:space="preserve"><value>Stop</value></data>
+  <data name="BtnTheme" xml:space="preserve"><value>Theme</value></data>
+  <data name="BtnLanguage" xml:space="preserve"><value>EN / UK</value></data>
+  <data name="BtnOk" xml:space="preserve"><value>Connect</value></data>
+  <data name="BtnCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="LblCameras" xml:space="preserve"><value>Cameras</value></data>
+  <data name="LblGrid" xml:space="preserve"><value>Grid:</value></data>
+  <data name="LblStream" xml:space="preserve"><value>Stream:</value></data>
+  <data name="BtnStream1" xml:space="preserve"><value>Stream 1</value></data>
+  <data name="BtnStream2" xml:space="preserve"><value>Stream 2</value></data>
+  <data name="BtnGridAuto" xml:space="preserve"><value>Auto</value></data>
+  <data name="LblHost" xml:space="preserve"><value>Server IP / Host:</value></data>
+  <data name="LblPort4550" xml:space="preserve"><value>Control Port (4550):</value></data>
+  <data name="LblPort5550" xml:space="preserve"><value>Media Port (5550):</value></data>
+  <data name="LblUsername" xml:space="preserve"><value>Username:</value></data>
+  <data name="LblPassword" xml:space="preserve"><value>Password:</value></data>
+  <data name="LblSavePassword" xml:space="preserve"><value>Remember password (DPAPI encrypted)</value></data>
+  <data name="ConnectTitle" xml:space="preserve"><value>Connect to GeoVision Server</value></data>
+  <data name="StatusDisconnected" xml:space="preserve"><value>Not connected</value></data>
+  <data name="StatusConnecting" xml:space="preserve"><value>Connecting...</value></data>
+  <data name="StatusConnected" xml:space="preserve"><value>Connected ({0} cameras)</value></data>
+  <data name="StatusStreaming" xml:space="preserve"><value>Live</value></data>
+  <data name="StatusStopped" xml:space="preserve"><value>Stopped</value></data>
+  <data name="StatusCodecError" xml:space="preserve"><value>Codec not installed (GMP4 / GeoVision VFW)</value></data>
+  <data name="StatusStreamError" xml:space="preserve"><value>Stream error</value></data>
+  <data name="MsgValidationHost" xml:space="preserve"><value>Please enter server host or IP address.</value></data>
+  <data name="MsgValidationPort" xml:space="preserve"><value>Ports must be valid TCP numbers (1-65535).</value></data>
+  <data name="MsgConnectFailed" xml:space="preserve"><value>Failed to connect: {0}</value></data>
+  <data name="HintDoubleClick" xml:space="preserve"><value>Double-click tile for fullscreen</value></data>
+</root>

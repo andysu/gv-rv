@@ -47,6 +47,14 @@
 - **Збереження активного кліпу:** кнопка **«Зберегти...»** (`Save Clip...`) експортує поточний активний фрагмент у локальний `.avi` файл (з авто-відновленням індексу при потребі).
 - **Теми, мови та оновлення:** вибір теми **День** (`Light`), **Ніч** (`Dark`) або **ViewLog** (`ClassicViewLog` — сріблястий корпус, синій LCD-дисплей) у списку **Тема** верхньої панелі; у режимі **ViewLog** повернутися до **День** / **Ніч** можна через круглу кнопку теми (іконка місяця) на правій вертикальній панелі, яка відкриває меню вибору теми. Живе перемикання **EN / UK**, збереження налаштувань користувача, перевірка та завантаження оновлень із **GitHub Releases**.
 
+### Живий перегляд (`gv-live`, окремий додаток)
+- **Окремий `win-x86` WPF-застосунок** у складі рішення (`gv-live`), призначений виключно для перегляду камер у реальному часі без завантаження інтерфейсу архіву.
+- **Протокол та декодування:** підключення до сервера GeoVision по TCP-портах `4550` (керування/авторизація/список камер за бітовою маскою) та `5550` (живий відеопотік `RemoteLiveClient`), декодування кадрів `GMP4` через VFW (`VfwFrameDecoder`) і рендеринг через `WriteableBitmap` (`Bgr24`) без накопичення затримки.
+- **Керування та інтерфейс:**
+  - вибір потоку **`Stream 1`** (повна роздільна здатність) або **`Stream 2`** (`320x240`) із миттєвим перезапуском активних камер;
+  - адаптивна сітка **`Авто`** (`Auto`) та фіксовані **`1 / 4 / 6 / 8`** камер із автоматичним згортанням панелі камер після підключення під максимальну площу вікна, подвійний клік на плитку для повноекранного режиму;
+  - OSD поверх кожної камери (назва, фактична роздільна здатність, FPS, час кадру, статус), теми **День / Ніч**, локалізація **EN / UK** і DPAPI-збереження облікових даних у `gv-live.settings.json`.
+
 ---
 
 ## 3. Структура проєкту
@@ -59,6 +67,7 @@ gv-rv/
 ├── docs/
 │   ├── archive-format.md               # Формат локального архіву GeoVision 8.9.1
 │   ├── remote-http-ws-protocol.md      # Специфікація HTTP + WebSocket протоколу (порт 80)
+│   ├── remote-live-protocol.md         # Специфікація Live View протоколу (порти 4550 / 5550)
 │   └── remote-viewlog-protocol.md      # Дослідження протоколу Remote ViewLog (порт 5552)
 ├── installer/
 │   └── gv-rv.iss                       # Конфігурація Inno Setup 6
@@ -88,9 +97,11 @@ gv-rv/
 │       ├── RemoteViewLogArchiveSource.cs # Реалізація IArchiveSource для віддаленого сервера
 │       ├── RemoteWsPlaybackClient.cs   # WebSocket /rpb клієнт завантаження кадрів у локальний AVI
 │       ├── RemoteViewLogClient.cs      # Нативний TCP-клієнт Remote ViewLog (порт 5552, RSA, AVI)
+│       ├── RemoteLiveClient.cs         # Клієнт живого відео Live View (порти 4550 / 5550)
 │       ├── RemoteLatencyProbe.cs       # Замір пінгу (ICMP/TCP RTT) та адаптивні таймаути
 │       ├── SecretProtector.cs          # Шифрування паролів сервера через Windows DPAPI
-│       └── TimelineService.cs          # Швидкий пошук сегментів за часом O(log N)
+│       ├── TimelineService.cs          # Швидкий пошук сегментів за часом O(log N)
+│       └── VfwFrameDecoder.cs          # Потоковий VFW-декодер кадрів (msvfw32.dll -> BGR24)
 ├── gv-rv/                              # WPF-клієнт (net8.0-windows, win-x86, EN/UK)
 │   ├── Effects/VideoAdjustmentEffect.cs# WPF ShaderEffect (яскравість, контраст, згладжування)
 │   ├── Shaders/VideoAdjust.hlsl(.ps)   # Скомпільований HLSL pixel shader (ps_2_0)
@@ -107,6 +118,14 @@ gv-rv/
 │       ├── MainWindow.xaml(.cs)        # Головне вікно, таймлайн, панель відеоконтролів
 │       ├── RemoteConnectDialog.xaml(.cs) # Діалог підключення до сервера GeoVision (Remote ViewLog, порт 5552)
 │       └── UpdateDialog.xaml(.cs)      # Діалог перевірки й завантаження оновлень з GitHub
+├── gv-live/                            # Окремий WPF-клієнт Live View (win-x86, EN/UK)
+│   ├── Localization/Loc.cs             # Перемикач локалізації (EN / UK)
+│   ├── Resources/Strings(.uk).resx     # Ресурси рядків EN / UK
+│   ├── Themes/                         # DarkTheme / LightTheme / ThemeManager
+│   └── Views/
+│       ├── LiveConnectDialog.xaml(.cs) # Діалог підключення (4550 / 5550, DPAPI)
+│       ├── LiveTileControl.xaml(.cs)   # Плитка живого потоку (WriteableBitmap, OSD, FPS)
+│       └── MainWindow.xaml(.cs)        # Головне вікно, вибір Stream 1/2, сітка Auto/1/4/6/8
 ├── gv-rv.Tests/                        # Юніт-тести (net8.0, xUnit)
 ├── gv-rv.Probe/                        # Окремий дослідницький CLI для протоколів (80 / 5552)
 ├── TODO.md                             # План та журнал змін

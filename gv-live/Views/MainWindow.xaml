@@ -1,0 +1,153 @@
+<Window x:Class="GvLive.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:GvLive.Localization"
+        Title="{Binding Source={x:Static loc:Loc.Instance}, Path=[AppTitle]}"
+        Width="1280"
+        Height="780"
+        MinWidth="820"
+        MinHeight="520"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource WindowBgBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Top toolbar -->
+        <Border Grid.Row="0"
+                Background="{DynamicResource SurfaceBgBrush}"
+                BorderBrush="{DynamicResource HairlineBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="8,5">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <Button x:Name="ConnectButton"
+                            Style="{StaticResource AccentButtonStyle}"
+                            Margin="0,0,6,0"
+                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[BtnConnect]}"
+                            Click="OnConnectClick" />
+                    <Button x:Name="DisconnectButton"
+                            Margin="0,0,6,0"
+                            IsEnabled="False"
+                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[BtnDisconnect]}"
+                            Click="OnDisconnectClick" />
+                    <Button x:Name="ToggleSidebarButton"
+                            Margin="0,0,6,0"
+                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[LblCameras]}"
+                            Click="OnToggleSidebarClick" />
+                    <Button x:Name="StopAllButton"
+                            Margin="0,0,12,0"
+                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[BtnStopLive]}"
+                            Click="OnStopAllClick" />
+
+                    <TextBlock VerticalAlignment="Center"
+                               Margin="0,0,5,0"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[LblStream]}" />
+                    <Button x:Name="Stream1Button"
+                            Margin="0,0,3,0"
+                            Padding="8,4"
+                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[BtnStream1]}"
+                            Click="OnStream1Click" />
+                    <Button x:Name="Stream2Button"
+                            Margin="0,0,12,0"
+                            Padding="8,4"
+                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[BtnStream2]}"
+                            Click="OnStream2Click" />
+
+                    <TextBlock VerticalAlignment="Center"
+                               Margin="0,0,5,0"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[LblGrid]}" />
+                    <Button x:Name="GridAutoButton" Padding="8,4" Margin="0,0,3,0"
+                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[BtnGridAuto]}"
+                            Click="OnGridAutoClick" />
+                    <Button x:Name="Grid1Button" Content="1" Width="30" Margin="0,0,3,0" Click="OnGrid1Click" />
+                    <Button x:Name="Grid4Button" Content="4" Width="30" Margin="0,0,3,0" Click="OnGrid4Click" />
+                    <Button x:Name="Grid6Button" Content="6" Width="30" Margin="0,0,3,0" Click="OnGrid6Click" />
+                    <Button x:Name="Grid8Button" Content="8" Width="30" Click="OnGrid8Click" />
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Margin="0,0,6,0"
+                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[BtnTheme]}"
+                            Click="OnToggleThemeClick" />
+                    <Button Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[BtnLanguage]}"
+                            Click="OnToggleLanguageClick" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Main content -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Collapsible camera list -->
+            <Border x:Name="CameraSidebar"
+                    Grid.Column="0"
+                    Width="200"
+                    Background="{DynamicResource SurfaceBgBrush}"
+                    BorderBrush="{DynamicResource HairlineBrush}"
+                    BorderThickness="0,0,1,0"
+                    Padding="6">
+                <DockPanel>
+                    <Button x:Name="StartLiveButton"
+                            DockPanel.Dock="Bottom"
+                            Margin="2,6,2,2"
+                            IsEnabled="False"
+                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[BtnStartLive]}"
+                            Click="OnStartSelectedCameraClick" />
+                    <TextBlock DockPanel.Dock="Top"
+                               Margin="4,2,4,6"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[LblCameras]}" />
+                    <ListBox x:Name="CameraListBox"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Foreground="{DynamicResource TextPrimaryBrush}"
+                             MouseDoubleClick="OnCameraListDoubleClick"
+                             SelectionChanged="OnCameraSelectionChanged">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" Padding="4,4" TextTrimming="CharacterEllipsis" />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- Video grid filling remaining window space -->
+            <UniformGrid x:Name="VideoGrid"
+                         Grid.Column="1"
+                         Margin="2"
+                         Rows="2"
+                         Columns="4" />
+        </Grid>
+
+        <!-- Bottom status bar -->
+        <Border Grid.Row="2"
+                Background="{DynamicResource SurfaceBgBrush}"
+                BorderBrush="{DynamicResource HairlineBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="8,3">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="11"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[HintDoubleClick]}" />
+                <TextBlock x:Name="ConnectionStatusText"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="11"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[StatusDisconnected]}" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

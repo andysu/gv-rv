@@ -1,0 +1,363 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using GvLive.Localization;
+using GvLive.Themes;
+using GvRv.Core.Models;
+using GvRv.Core.Services;
+
+namespace GvLive.Views;
+
+public partial class MainWindow : Window
+{
+    private const int MaxTiles = 8;
+
+    private readonly List<LiveTileControl> _tiles = new(MaxTiles);
+    private RemoteLiveConnectionOptions? _activeOptions;
+    private IReadOnlyList<RemoteLiveCamera> _cameras = [];
+    private int _gridMode; // 0 = Auto, 1, 4, 6, 8
+    private RemoteLiveStreamProfile _streamProfile = RemoteLiveStreamProfile.Stream2;
+    private int _nextTileIndex;
+    private LiveTileControl? _fullscreenTile;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        for (var i = 0; i < MaxTiles; i++)
+        {
+            var tile = new LiveTileControl();
+            tile.TileDoubleClicked += OnTileDoubleClicked;
+            _tiles.Add(tile);
+            VideoGrid.Children.Add(tile);
+        }
+
+        UpdateToolbarSelectionStyles();
+        ApplyGridLayout();
+    }
+
+    private async void OnConnectClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new LiveConnectDialog(App.CurrentSettings) { Owner = this };
+        if (dialog.ShowDialog() != true || dialog.ConnectionOptions is null)
+        {
+            return;
+        }
+
+        var options = dialog.ConnectionOptions;
+        var encryptedPwd = dialog.RememberPassword
+            ? SecretProtector.Protect(options.Password)
+            : null;
+
+        App.SaveSettings(App.CurrentSettings with
+        {
+            RemoteHost = options.Host,
+            RemoteHttpPort = options.Port4550,
+            RemoteViewLogPort = options.Port5550,
+            RemoteUsername = options.Username,
+            RemoteEncryptedPassword = encryptedPwd
+        });
+
+        ConnectButton.IsEnabled = false;
+        ConnectionStatusText.Text = Loc.Instance["StatusConnecting"];
+
+        try
+        {
+            var client = new RemoteLiveClient();
+            var cameras = await client.GetCamerasAsync(options);
+
+            _activeOptions = options;
+            _cameras = cameras;
+            CameraListBox.ItemsSource = cameras;
+            DisconnectButton.IsEnabled = true;
+            ConnectionStatusText.Text = string.Format(Loc.Instance["StatusConnected"], cameras.Count);
+
+            if (cameras.Count > 0)
+            {
+                CameraListBox.SelectedIndex = 0;
+                CameraSidebar.Visibility = Visibility.Collapsed;
+                ApplyGridLayout();
+                StartGridCameras();
+            }
+        }
+        catch (Exception ex)
+        {
+            ConnectionStatusText.Text = Loc.Instance["StatusDisconnected"];
+            MessageBox.Show(
+                this,
+                string.Format(Loc.Instance["MsgConnectFailed"], ex.Message),
+                Title,
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        finally
+        {
+            ConnectButton.IsEnabled = true;
+        }
+    }
+
+    private void OnDisconnectClick(object sender, RoutedEventArgs e)
+    {
+        StopAllStreams();
+        _activeOptions = null;
+        _cameras = [];
+        CameraListBox.ItemsSource = null;
+        CameraSidebar.Visibility = Visibility.Visible;
+        DisconnectButton.IsEnabled = false;
+        StartLiveButton.IsEnabled = false;
+        ConnectionStatusText.Text = Loc.Instance["StatusDisconnected"];
+        ApplyGridLayout();
+    }
+
+    private void OnToggleSidebarClick(object sender, RoutedEventArgs e)
+    {
+        CameraSidebar.Visibility = CameraSidebar.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    private void OnCameraSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        StartLiveButton.IsEnabled = _activeOptions is not null && CameraListBox.SelectedItem is RemoteLiveCamera;
+    }
+
+    private void OnStartSelectedCameraClick(object sender, RoutedEventArgs e)
+    {
+        StartSelectedCamera();
+    }
+
+    private void OnCameraListDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        StartSelectedCamera();
+    }
+
+    private void StartSelectedCamera()
+    {
+        if (_activeOptions is null || CameraListBox.SelectedItem is not RemoteLiveCamera camera)
+        {
+            return;
+        }
+
+        var visibleCount = GetVisibleTileCount();
+        var targetTile = _tiles.Take(visibleCount).FirstOrDefault(t => t.AssignedCamera?.Index == camera.Index)
+                         ?? _tiles.Take(visibleCount).FirstOrDefault(t => !t.IsStreaming);
+
+        if (targetTile is null)
+        {
+            targetTile = _tiles[_nextTileIndex % visibleCount];
+            _nextTileIndex = (_nextTileIndex + 1) % visibleCount;
+        }
+
+        targetTile.StartStream(_activeOptions, camera, _streamProfile);
+    }
+
+    private void OnStopAllClick(object sender, RoutedEventArgs e)
+    {
+        StopAllStreams();
+    }
+
+    private void StopAllStreams()
+    {
+        foreach (var tile in _tiles)
+        {
+            tile.StopStream();
+        }
+        _nextTileIndex = 0;
+    }
+
+    private void OnStream1Click(object sender, RoutedEventArgs e) => SetStreamProfile(RemoteLiveStreamProfile.Stream1);
+    private void OnStream2Click(object sender, RoutedEventArgs e) => SetStreamProfile(RemoteLiveStreamProfile.Stream2);
+
+    private void SetStreamProfile(RemoteLiveStreamProfile profile)
+    {
+        if (_streamProfile == profile)
+        {
+            return;
+        }
+
+        _streamProfile = profile;
+        UpdateToolbarSelectionStyles();
+
+        if (_activeOptions is null)
+        {
+            return;
+        }
+
+        // Restart currently streaming tiles with the newly selected stream profile.
+        var visibleCount = GetVisibleTileCount();
+        for (var i = 0; i < visibleCount; i++)
+        {
+            var cam = _tiles[i].AssignedCamera;
+            if (cam is not null && _tiles[i].IsStreaming)
+            {
+                _tiles[i].StartStream(_activeOptions, cam, _streamProfile);
+            }
+        }
+    }
+
+    private void OnGridAutoClick(object sender, RoutedEventArgs e) => SetGridMode(0);
+    private void OnGrid1Click(object sender, RoutedEventArgs e) => SetGridMode(1);
+    private void OnGrid4Click(object sender, RoutedEventArgs e) => SetGridMode(4);
+    private void OnGrid6Click(object sender, RoutedEventArgs e) => SetGridMode(6);
+    private void OnGrid8Click(object sender, RoutedEventArgs e) => SetGridMode(8);
+
+    private void SetGridMode(int mode)
+    {
+        _fullscreenTile = null;
+        _gridMode = mode;
+        UpdateToolbarSelectionStyles();
+        ApplyGridLayout();
+
+        var visibleCount = GetVisibleTileCount();
+        for (var i = visibleCount; i < _tiles.Count; i++)
+        {
+            _tiles[i].StopStream();
+        }
+
+        if (_activeOptions is not null && _cameras.Count > 0)
+        {
+            StartGridCameras();
+        }
+    }
+
+    private void StartGridCameras()
+    {
+        if (_activeOptions is null || _cameras.Count == 0)
+        {
+            return;
+        }
+
+        var visibleCount = GetVisibleTileCount();
+        var activeSet = _tiles
+            .Take(visibleCount)
+            .Where(t => t.IsStreaming && t.AssignedCamera is not null)
+            .Select(t => t.AssignedCamera!.Index)
+            .ToHashSet();
+
+        var camCursor = 0;
+        for (var i = 0; i < visibleCount; i++)
+        {
+            if (_tiles[i].IsStreaming)
+            {
+                continue;
+            }
+
+            while (camCursor < _cameras.Count && activeSet.Contains(_cameras[camCursor].Index))
+            {
+                camCursor++;
+            }
+
+            if (camCursor >= _cameras.Count)
+            {
+                break;
+            }
+
+            var cam = _cameras[camCursor++];
+            activeSet.Add(cam.Index);
+            _tiles[i].StartStream(_activeOptions, cam, _streamProfile);
+            _nextTileIndex = (i + 1) % visibleCount;
+        }
+    }
+
+    private int GetVisibleTileCount()
+    {
+        if (_gridMode > 0)
+        {
+            return _gridMode;
+        }
+
+        return _cameras.Count > 0 ? Math.Clamp(_cameras.Count, 1, MaxTiles) : 4;
+    }
+
+    private void OnTileDoubleClicked(object? sender, EventArgs e)
+    {
+        if (sender is not LiveTileControl clicked)
+        {
+            return;
+        }
+
+        _fullscreenTile = ReferenceEquals(_fullscreenTile, clicked) ? null : clicked;
+        ApplyGridLayout();
+    }
+
+    private void ApplyGridLayout()
+    {
+        if (_fullscreenTile is not null)
+        {
+            VideoGrid.Rows = 1;
+            VideoGrid.Columns = 1;
+            foreach (var tile in _tiles)
+            {
+                tile.Visibility = ReferenceEquals(tile, _fullscreenTile)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            }
+            return;
+        }
+
+        var visibleCount = GetVisibleTileCount();
+        (VideoGrid.Rows, VideoGrid.Columns) = visibleCount switch
+        {
+            1 => (1, 1),
+            2 => (1, 2),
+            <= 4 => (2, 2),
+            <= 6 => (2, 3),
+            _ => (2, 4)
+        };
+
+        for (var i = 0; i < _tiles.Count; i++)
+        {
+            _tiles[i].Visibility = i < visibleCount ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    private void UpdateToolbarSelectionStyles()
+    {
+        var accentStyle = (Style)FindResource("AccentButtonStyle");
+        var defaultStyle = (Style)FindResource(typeof(Button));
+
+        Stream1Button.Style = _streamProfile == RemoteLiveStreamProfile.Stream1 ? accentStyle : defaultStyle;
+        Stream2Button.Style = _streamProfile == RemoteLiveStreamProfile.Stream2 ? accentStyle : defaultStyle;
+
+        GridAutoButton.Style = _gridMode == 0 ? accentStyle : defaultStyle;
+        Grid1Button.Style = _gridMode == 1 ? accentStyle : defaultStyle;
+        Grid4Button.Style = _gridMode == 4 ? accentStyle : defaultStyle;
+        Grid6Button.Style = _gridMode == 6 ? accentStyle : defaultStyle;
+        Grid8Button.Style = _gridMode == 8 ? accentStyle : defaultStyle;
+    }
+
+    private void OnToggleThemeClick(object sender, RoutedEventArgs e)
+    {
+        var next = ThemeManager.CurrentTheme == AppThemeMode.Dark
+            ? AppThemeMode.Light
+            : AppThemeMode.Dark;
+        ThemeManager.ApplyTheme(next);
+        App.SaveSettings(App.CurrentSettings with
+        {
+            ThemeMode = next,
+            IsDarkTheme = next == AppThemeMode.Dark
+        });
+    }
+
+    private void OnToggleLanguageClick(object sender, RoutedEventArgs e)
+    {
+        var next = Loc.Instance.CurrentLanguageCode == "uk" ? "en" : "uk";
+        Loc.Instance.SetLanguage(next);
+        App.SaveSettings(App.CurrentSettings with { Language = next });
+        if (_activeOptions is not null && _cameras.Count > 0)
+        {
+            ConnectionStatusText.Text = string.Format(Loc.Instance["StatusConnected"], _cameras.Count);
+        }
+        else
+        {
+            ConnectionStatusText.Text = Loc.Instance["StatusDisconnected"];
+        }
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        StopAllStreams();
+        base.OnClosing(e);
+    }
+}

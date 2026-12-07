@@ -1,0 +1,73 @@
+<UserControl x:Class="GvLive.Views.LiveTileControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource TileBgBrush}"
+             BorderBrush="{DynamicResource HairlineBrush}"
+             BorderThickness="1"
+             MouseLeftButtonDown="OnTileMouseLeftButtonDown">
+    <Grid>
+        <Image x:Name="VideoImage"
+               Stretch="Uniform"
+               RenderOptions.BitmapScalingMode="Linear" />
+
+        <!-- Top OSD bar -->
+        <Border VerticalAlignment="Top"
+                Background="{DynamicResource TileHeaderBgBrush}"
+                Padding="6,2">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock x:Name="CameraNameText"
+                           Grid.Column="0"
+                           Foreground="{DynamicResource TileHeaderTextBrush}"
+                           FontWeight="SemiBold"
+                           FontSize="12"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" />
+
+                <TextBlock x:Name="FpsText"
+                           Grid.Column="1"
+                           Margin="8,0,8,0"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="11"
+                           VerticalAlignment="Center" />
+
+                <Button x:Name="CloseTileButton"
+                        Grid.Column="2"
+                        Content="✕"
+                        Padding="5,1"
+                        FontSize="11"
+                        Visibility="Collapsed"
+                        Click="OnStopTileClick" />
+            </Grid>
+        </Border>
+
+        <!-- Bottom OSD bar (timestamp + status) -->
+        <Border VerticalAlignment="Bottom"
+                Background="{DynamicResource TileHeaderBgBrush}"
+                Padding="6,2">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock x:Name="StatusText"
+                           Grid.Column="0"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="11"
+                           TextTrimming="CharacterEllipsis" />
+
+                <TextBlock x:Name="TimestampText"
+                           Grid.Column="1"
+                           Foreground="{DynamicResource TileHeaderTextBrush}"
+                           FontFamily="Consolas"
+                           FontSize="11" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

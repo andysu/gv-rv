@@ -24,8 +24,8 @@ internal static class GeoLive4550Client
         using var stream2 = tcp2.GetStream();
 
         // Step 1: 4550 greeting + role tag
-        await InitRole4550Async("1-VID", stream1, 1);
-        await InitRole4550Async("2-CTL", stream2, 2);
+        var echo1 = await InitRole4550Async("1-VID", stream1, 1);
+        var echo2 = await InitRole4550Async("2-CTL", stream2, 2);
 
         // Step 2: Connect 5550 sockets and send 4-byte role tags BEFORE waiting for RDY on 4550!
         using var media1 = new TcpClient { NoDelay = true };
@@ -33,9 +33,9 @@ internal static class GeoLive4550Client
         await Task.WhenAll(media1.ConnectAsync(host, streamPort), media2.ConnectAsync(host, streamPort));
         using var mStream1 = media1.GetStream();
         using var mStream2 = media2.GetStream();
-        await mStream1.WriteAsync(new byte[] { 0x01, 0x00, 0x00, 0x00 });
-        await mStream2.WriteAsync(new byte[] { 0x02, 0x00, 0x00, 0x00 });
-        Console.WriteLine($"Connected 5550 sockets and sent 4B tags (before RDY)");
+        await mStream1.WriteAsync(echo1);
+        await mStream2.WriteAsync(echo2);
+        Console.WriteLine($"Connected 5550 sockets and sent tags {BitConverter.ToString(echo1)} / {BitConverter.ToString(echo2)} (before RDY)");
 
         // Step 3: Wait for RDY and complete auth + config on 4550
         await LoginChannelAsync("1-VID", stream1, username, password, guidStr);
@@ -67,13 +67,14 @@ internal static class GeoLive4550Client
         Console.WriteLine($"Live stream summary ({durationSeconds}s): VID=({c1} chunks, {b1} B), CTL=({c2} chunks, {b2} B)");
     }
 
-    private static async Task InitRole4550Async(string label, NetworkStream stream, byte role)
+    private static async Task<byte[]> InitRole4550Async(string label, NetworkStream stream, byte role)
     {
         var ver = await ReadExactBytesAsync(stream, 4);
         Console.WriteLine($"[{label}] ver={BinaryPrimitives.ReadUInt32LittleEndian(ver)}");
         await stream.WriteAsync(new byte[] { role, 0x00, 0x00, 0x00 });
         var echo = await ReadExactBytesAsync(stream, 4);
         Console.WriteLine($"[{label}] echo={BitConverter.ToString(echo)}");
+        return echo;
     }
 
     private static async Task LoginChannelAsync(
@@ -144,6 +145,9 @@ internal static class GeoLive4550Client
         var buf = new byte[65536];
         long totalBytes = 0;
         var chunks = 0;
+        using var dump = tag == "5550-VID"
+            ? File.Create(Path.Combine(Path.GetTempPath(), "gv-live-5550-vid.bin"))
+            : null;
         try
         {
             while (!ct.IsCancellationRequested)
@@ -152,6 +156,10 @@ internal static class GeoLive4550Client
                 if (n <= 0) break;
                 totalBytes += n;
                 chunks++;
+                if (dump is not null && totalBytes <= 131072)
+                {
+                    dump.Write(buf, 0, n);
+                }
                 if (chunks <= 5)
                 {
                     Console.WriteLine($"{tag} chunk[{chunks}] {n} B: {BitConverter.ToString(buf, 0, Math.Min(n, 48))}");

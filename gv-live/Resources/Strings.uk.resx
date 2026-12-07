@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppTitle" xml:space="preserve"><value>GeoVision Живий перегляд</value></data>
+  <data name="BtnConnect" xml:space="preserve"><value>Підключити...</value></data>
+  <data name="BtnDisconnect" xml:space="preserve"><value>Відключити</value></data>
+  <data name="BtnStartLive" xml:space="preserve"><value>Запустити</value></data>
+  <data name="BtnStopLive" xml:space="preserve"><value>Зупинити</value></data>
+  <data name="BtnTheme" xml:space="preserve"><value>Тема</value></data>
+  <data name="BtnLanguage" xml:space="preserve"><value>EN / UK</value></data>
+  <data name="BtnOk" xml:space="preserve"><value>Підключити</value></data>
+  <data name="BtnCancel" xml:space="preserve"><value>Скасувати</value></data>
+  <data name="LblCameras" xml:space="preserve"><value>Камери</value></data>
+  <data name="LblGrid" xml:space="preserve"><value>Сітка:</value></data>
+  <data name="LblStream" xml:space="preserve"><value>Потік:</value></data>
+  <data name="BtnStream1" xml:space="preserve"><value>Потік 1</value></data>
+  <data name="BtnStream2" xml:space="preserve"><value>Потік 2</value></data>
+  <data name="BtnGridAuto" xml:space="preserve"><value>Авто</value></data>
+  <data name="LblHost" xml:space="preserve"><value>IP / Адреса сервера:</value></data>
+  <data name="LblPort4550" xml:space="preserve"><value>Порт керування (4550):</value></data>
+  <data name="LblPort5550" xml:space="preserve"><value>Порт відео (5550):</value></data>
+  <data name="LblUsername" xml:space="preserve"><value>Користувач:</value></data>
+  <data name="LblPassword" xml:space="preserve"><value>Пароль:</value></data>
+  <data name="LblSavePassword" xml:space="preserve"><value>Запам'ятати пароль (шифрування DPAPI)</value></data>
+  <data name="ConnectTitle" xml:space="preserve"><value>Підключення до сервера GeoVision</value></data>
+  <data name="StatusDisconnected" xml:space="preserve"><value>Не підключено</value></data>
+  <data name="StatusConnecting" xml:space="preserve"><value>Підключення...</value></data>
+  <data name="StatusConnected" xml:space="preserve"><value>Підключено (камер: {0})</value></data>
+  <data name="StatusStreaming" xml:space="preserve"><value>Наживо</value></data>
+  <data name="StatusStopped" xml:space="preserve"><value>Зупинено</value></data>
+  <data name="StatusCodecError" xml:space="preserve"><value>Кодек не встановлено (GMP4 / GeoVision VFW)</value></data>
+  <data name="StatusStreamError" xml:space="preserve"><value>Помилка потоку</value></data>
+  <data name="MsgValidationHost" xml:space="preserve"><value>Вкажіть IP-адресу або хост сервера.</value></data>
+  <data name="MsgValidationPort" xml:space="preserve"><value>Порти мають бути коректними числами TCP (1-65535).</value></data>
+  <data name="MsgConnectFailed" xml:space="preserve"><value>Помилка підключення: {0}</value></data>
+  <data name="HintDoubleClick" xml:space="preserve"><value>Подвійний клік на плитку — на весь екран</value></data>
+</root>
