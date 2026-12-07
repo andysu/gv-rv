@@ -92,7 +92,7 @@
 > Мета етапу: не чіпаючи основний застосунок `gv-rv`, створити окремий дослідницький додаток (sandbox/CLI або міні-утиліту) для повного дослідження протоколу `GeoHttpServer` (`80`, HTTP + WebSocket `/rpb` і `/live`) та сумісності з `VLSvr` (`5552`), щоб знайти спосіб витягувати дані про архів камер і транслювати відеопотоки архіву та в реальному часі. Зафіксовано у [docs/remote-http-ws-protocol.md](docs/remote-http-ws-protocol.md).
 - [x] 31. **Окремий дослідницький додаток для протоколу GeoVision (`gv-rv.Probe` або окремий sandbox-проєкт)** — винести експерименти з HTTP/WebSocket і TCP-сокетами в окремий консольний/тестовий застосунок поза основним `gv-rv`.
   - Погоджено: 2026-12-06 (створення `gv-rv.Probe` + дослідження порту `5552` разом із пунктом 10).
-  - Перевірка: створено `gv-rv.Probe` (`tcp`, `ws`, `proxy` hex-логер), зібрано без попереджень, перевірено `ws 192.0.2.10 80 /rpb` (отримано 85 байтів `INIT_IDENTIFY`), проаналізовано `transport framing`, `archive client layer`, `session layer` і зафіксовано в `docs/remote-viewlog-protocol.md`.
+  - Перевірка: створено `gv-rv.Probe` (`tcp`, `ws`, `proxy` hex-логер), зібрано без попереджень, перевірено `ws 192.0.2.10 80 /rpb` (отримано 85 байтів `INIT_IDENTIFY`), досліджено мережевий обмін порту `5552` і зафіксовано в `docs/remote-viewlog-protocol.md`.
 - [x] 32. **Витяг даних про архів камер із сервера** — реалізувати в окремому додатку авторизацію (`POST /webcam_login`), отримання списку камер (`Webcam_ext.htm` → `GetCameraList()`), доступних дат і повного списку сегментів архіву (`POST /WebSocket/PlayBack.htm` із пагінацією) та перевірити швидкість і повноту даних.
   - Погоджено: 2026-12-06 (використати HTTP `80` як еталонну перевірку перед перенесенням на `5552`).
   - План: (1) додати команду `http-index` у `gv-rv.Probe/Program.cs` (вхід `/webcam_login`, список камер `Webcam_ext.htm`, пагінація `WebSocket/PlayBack.htm`); (2) перевірити витяг камер, дат і записів на `192.0.2.10:80`; (3) зафіксувати результат у `TODO.md`.
@@ -119,7 +119,7 @@
   - Перевірка: створено `RemoteLatencyProbe.cs` (`RemoteTimeoutProfile` + ICMP/TCP RTT замір), підключено до `RemoteHttpArchiveClient.cs`, `RemoteWsPlaybackClient.cs`, `RemoteViewLogArchiveSource.cs`, `RemoteConnectDialog.xaml.cs` і `MainWindow.xaml.cs`, додано тест `RemoteTimeoutProfile_ScalesTimeoutsByMeasuredRtt` у `RemoteLazyLoadingAndSecretTests.cs`; пройдено `68/68` тестів, зібрано `gv-rv-setup-v1.0.30-win-x86.exe` (`67.12 MB`) та `gv-rv-update-v1.0.30-win-x86.exe` (`2.49 MB`).
 - [x] 38. **Завершення дослідження протоколу `5552` (`VLSvr`) та перевірка в `gv-rv.Probe`** — розібрати точний формат RSA-блоку авторизації `0x04/0x04`, пакування дат (`0x05/0x11`), структури сегментів (`0x05/0x02`) та читання кадрів AVI (`0x00/0x12`..`0x00/0x01`), додати команду `vl5552` у `gv-rv.Probe`, перевірити на живому сервері й зафіксувати у `docs/remote-viewlog-protocol.md`.
   - Погоджено: 2026-12-06
-  - План: (1) проаналізувати `session layer`/`archive client layer` та дампи `5552` щодо RSA-логіну, дат/сегментів і читання кадрів; (2) додати команду `vl5552` у `gv-rv.Probe` та перевірити завантаження 1 `.avi` через порт `5552`; (3) оновити `docs/remote-viewlog-protocol.md`.
+  - План: (1) проаналізувати мережеві дампи `5552` щодо RSA-логіну, дат/сегментів і читання кадрів; (2) додати команду `vl5552` у `gv-rv.Probe` та перевірити завантаження 1 `.avi` через порт `5552`; (3) оновити `docs/remote-viewlog-protocol.md`.
   - Перевірка: розкрито RSA `Authority` (`:` / `@` / `~^o^y~`, CryptoAPI LE), `0x05/0x11` (`yyyyMMdd`), `0x05/0x02` (`MMddHHmmss`), `0x00/0x02` (`frameIndex@73, fileHandle@81`); через `gv-rv.Probe vl5552 192.0.2.10 5552` завантажено `Event20261206002758001.Avi` (`383` кадри, `9 577 996` B, `Valid=True`); оновлено `docs/remote-viewlog-protocol.md`.
 - [x] 39. **Нативний TCP-клієнт `RemoteViewLogClient` у `gv-rv.Core`** — реалізувати асинхронний клієнт поверх `TcpClient` + `IocpFrameCodec` (RSA-логін, камери/дати, сегменти, читання AVI-кадрів через `AviMuxer`, адаптивні таймаути `RemoteTimeoutProfile`) та покрити тестами на hex-фікстурах.
   - Погоджено: 2026-12-06
@@ -136,7 +136,7 @@
 ---
 
 ## Відкладено (Етап 3: опитування сервера через порт Remote ViewLog `5552`)
-> Поки відкладено (частково досліджено каркас протоколу: `transport framing` 5-байтний фреймінг `[0x00, uint32 len]`, `GVNet_Header` `byte[1]=Type 0..7`, `byte[2]=Cmd`, старт `VLSvr.exe /NVR:5552 /IPV6:0`).
+> Поки відкладено (частково досліджено каркас протоколу: 5-байтний фреймінг `[0x00, uint32 len]`, `GVNet_Header` `byte[1]=Type 0..7`, `byte[2]=Cmd`).
 - [x] 9. **Абстракція джерела архіву та моделі підключення (`IArchiveSource`)** — уніфікувати локальну теку та віддалений сервер у `gv-rv.Core`:
   - `ArchiveSourceKind` (`LocalDirectory`, `RemoteViewLogServer`), `RemoteViewLogConnectionOptions` (`Host`, `Port = 5552`, `Username`, `Password`, таймаути), підтримка віддалених сегментів у `ArchiveSegment`.
   - Інтерфейс `IArchiveSource` (`LoadIndexAsync`, `MaterializeSegmentAsync`) та реалізація `LocalDirectoryArchiveSource` поверх `ArchiveIndexer`.
