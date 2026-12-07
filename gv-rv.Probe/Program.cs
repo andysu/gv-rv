@@ -22,6 +22,7 @@ internal static class Program
             Console.WriteLine("  dotnet run -- ws-rpb <host> <port> [cam1Based] [yyyy-MM-ddTHH:mm:ss]");
             Console.WriteLine("  dotnet run -- vl5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-ddTHH:mm:ss]");
             Console.WriteLine("  dotnet run -- par5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-dd] [HH:mm:ss]");
+            Console.WriteLine("  dotnet run -- avikeys <file.avi | directory>");
             Console.WriteLine("  dotnet run -- bench5552 <host> <port> <user> <pwd> [cam1Based] [count] [yyyy-MM-dd]");
             return 0;
         }
@@ -135,6 +136,17 @@ internal static class Program
                 DateOnly? day = args.Length > 6 && DateOnly.TryParseExact(args[6], "yyyy-MM-dd", out var d) ? d : null;
                 TimeOnly? time = args.Length > 7 && TimeOnly.TryParseExact(args[7], "HH:mm:ss", out var t) ? t : null;
                 await Parallel5552.RunAsync(host, port, args[3], args[4], cam, day, time);
+                break;
+            }
+            case "avikeys":
+            {
+                if (args.Length < 2)
+                {
+                    Console.WriteLine("Usage: avikeys <file.avi | directory>");
+                    return 1;
+                }
+
+                AviKeys.Run(args[1]);
                 break;
             }
             case "live4550":
