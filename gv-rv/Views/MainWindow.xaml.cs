@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -31,6 +32,9 @@ public partial class MainWindow : Window
     private readonly CodecDialogSuppressor _codecDialogSuppressor = new();
     private readonly List<CameraTileControl> _tiles = new(8);
     private readonly Dictionary<CameraTileControl, CancellationTokenSource> _tileLoadCts = new();
+    private readonly Dictionary<int, int> _keyIntervalByCamera = new();
+    private readonly Dictionary<CameraTileControl, int> _consecutiveFailures = new();
+    private const int MaxConsecutiveSegmentFailures = 20;
     private readonly ConcurrentDictionary<string, AviRepairService.AviInspectionResult> _aviInspectionCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, SegmentMotionResult> _motionCacheByFile = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<MotionInterval> _currentDayMotionIntervals = new();
@@ -102,6 +106,7 @@ public partial class MainWindow : Window
             var tile = new CameraTileControl();
             tile.SegmentEnded += Tile_SegmentEnded;
             tile.SegmentFailed += Tile_SegmentFailed;
+            tile.SessionFullyRead += Tile_SessionFullyRead;
             tile.SetVideoAdjustments(_settings.VideoBrightness, _settings.VideoContrast, _settings.VideoSmoothness);
             _tiles.Add(tile);
             VideoGrid.Children.Add(tile);
@@ -258,11 +263,21 @@ public partial class MainWindow : Window
 
         OpenArchiveButton.IsEnabled = false;
         OpenRemoteButton.IsEnabled = false;
-        (_archiveSource as IDisposable)?.Dispose();
+        // Tiles stop their playback sessions before the source closes their connections.
+        ClearAllTiles();
+        var previousSource = _archiveSource;
         _archiveSource = null;
+        if (previousSource is RemoteViewLogArchiveSource)
+        {
+            await Task.WhenAny(
+                Task.WhenAll(_tiles.Select(t => t.WhenSessionsDisposedAsync())),
+                Task.Delay(TimeSpan.FromSeconds(3)));
+        }
+
+        (previousSource as IDisposable)?.Dispose();
+        _keyIntervalByCamera.Clear();
         _aviInspectionCache.Clear();
         _lastIndexResult = null;
-        ClearAllTiles();
         _controller.LoadIndex(new ArchiveIndexResult(Array.Empty<ArchiveSegment>(), Array.Empty<string>(), TimeSpan.Zero));
         RefreshCameraList(selectFirst: true);
         PopulateRecordingsTreeForPrimaryCamera();
@@ -780,6 +795,7 @@ public partial class MainWindow : Window
         bool autoPlay)
     {
         CancelTileLoad(tile);
+        _consecutiveFailures.Remove(tile);
 
         if (segment is null)
         {
@@ -795,9 +811,158 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (CanPlayAsSession(source, segment, out var remoteSource))
+        {
+            _ = StartTileSessionAsync(tile, remoteSource, cameraId, segment, offset, autoPlay && _isPlaying);
+            return;
+        }
+
         var cts = new CancellationTokenSource();
         _tileLoadCts[tile] = cts;
         _ = MaterializeAndLoadTileAsync(tile, source, cameraId, segment, offset, activeDate, autoPlay, cts.Token);
+    }
+
+    /// <summary>Remote segments that are not cached play while they download (RemotePlaybackSession).</summary>
+    private static bool CanPlayAsSession(
+        IArchiveSource? source,
+        ArchiveSegment segment,
+        [NotNullWhen(true)] out RemoteViewLogArchiveSource? remoteSource)
+    {
+        if (source is RemoteViewLogArchiveSource remote &&
+            remote.SupportsSessionPlayback &&
+            segment.IsRemote &&
+            !remote.TryGetLocalSegmentPath(segment, out _))
+        {
+            remoteSource = remote;
+            return true;
+        }
+
+        remoteSource = null;
+        return false;
+    }
+
+    private RemotePlaybackOptions CreateSessionOptions(int cameraId, bool startPaused) => new()
+    {
+        InitialSpeed = _controller.SpeedRatio,
+        StartPaused = startPaused,
+        KeyIntervalHint = _keyIntervalByCamera.TryGetValue(cameraId, out var interval) ? interval : null,
+    };
+
+    private int GetBaseSessionSlot(CameraTileControl tile) => Math.Max(0, _tiles.IndexOf(tile)) * 2;
+
+    /// <summary>
+    /// Grid: one server connection per tile (slot 2i). Single view: two (2i and 2i+1), so the next segment
+    /// is read on the second connection while the current one plays. A new session avoids the connection
+    /// that is still busy reading, when it can.
+    /// </summary>
+    private int GetSessionSlotForNewLoad(CameraTileControl tile)
+    {
+        var baseSlot = GetBaseSessionSlot(tile);
+        if (_controller.LayoutMode != GridLayoutMode.Single)
+        {
+            return baseSlot;
+        }
+
+        if (tile.HasAnyPreparedSession)
+        {
+            return tile.PreparedSessionSlot ^ 1;
+        }
+
+        if (tile.IsSessionMode)
+        {
+            return tile.IsSessionFullyRead ? tile.SessionSlot : tile.SessionSlot ^ 1;
+        }
+
+        return baseSlot;
+    }
+
+    private int GetSlotForPreparedSession(CameraTileControl tile) =>
+        tile.IsSessionMode ? tile.SessionSlot ^ 1 : GetBaseSessionSlot(tile);
+
+    private void RememberKeyFrameInterval(CameraTileControl tile)
+    {
+        if (tile.SessionKeyFrameInterval is int interval && tile.CurrentSegment is { } current)
+        {
+            _keyIntervalByCamera[current.CameraId] = interval;
+        }
+    }
+
+    private async Task StartTileSessionAsync(
+        CameraTileControl tile,
+        RemoteViewLogArchiveSource source,
+        int cameraId,
+        ArchiveSegment segment,
+        TimeSpan offset,
+        bool autoPlay)
+    {
+        try
+        {
+            // Timeline seek inside the segment the tile already streams: reuse its session.
+            if (tile.TrySeekCurrentSession(segment, offset, autoPlay))
+            {
+                return;
+            }
+
+            RememberKeyFrameInterval(tile);
+            if (!tile.TryTakePreparedSession(segment, out var session, out var slot, out var pendingOpen))
+            {
+                slot = GetSessionSlotForNewLoad(tile);
+                session = source.CreatePlaybackSession(segment, slot, CreateSessionOptions(segment.CameraId, startPaused: !autoPlay));
+                pendingOpen = null;
+            }
+
+            var load = tile.LoadSessionAsync(cameraId, segment, session, slot, pendingOpen, offset, _controller.SpeedRatio, autoPlay);
+            UpdateSaveClipButtonState();
+            await load;
+        }
+        catch (Exception ex)
+        {
+            tile.FailCurrentSegment(segment, "InvalidAvi", ex.Message);
+            ArchiveStatusText.Text = ex.Message;
+        }
+    }
+
+    /// <summary>Single view: once the current segment is fully read, the next one is opened (paused) for a gapless switch.</summary>
+    private void Tile_SessionFullyRead(object? sender, ArchiveSegment segment)
+    {
+        if (sender is not CameraTileControl tile)
+        {
+            return;
+        }
+
+        RememberKeyFrameInterval(tile);
+        _consecutiveFailures.Remove(tile);
+        TryPrepareNextSession(tile, segment);
+    }
+
+    /// <summary>
+    /// Single view only: opens (paused) the session of the segment after <paramref name="current"/> on the tile's
+    /// second connection, without downloading the whole segment.
+    /// </summary>
+    private void TryPrepareNextSession(CameraTileControl tile, ArchiveSegment current)
+    {
+        if (_controller.LayoutMode != GridLayoutMode.Single)
+        {
+            return;
+        }
+
+        var activeDate = _controller.SelectedDate ?? DateOnly.FromDateTime(current.StartTime);
+        var next = _controller.GetNextSegmentInDay(current, activeDate);
+        if (next is null || tile.HasPreparedSession(next) || !CanPlayAsSession(_archiveSource, next, out var remoteSource))
+        {
+            return;
+        }
+
+        try
+        {
+            var slot = GetSlotForPreparedSession(tile);
+            var session = remoteSource.CreatePlaybackSession(next, slot, CreateSessionOptions(next.CameraId, startPaused: true));
+            tile.PrepareNextSession(next, session, slot);
+        }
+        catch (Exception)
+        {
+            // Without a prepared session the next segment opens when it starts.
+        }
     }
 
     private async Task MaterializeAndLoadTileAsync(
@@ -839,9 +1004,10 @@ public partial class MainWindow : Window
             UpdateSaveClipButtonState();
 
             var nextSegment = _controller.GetNextSegmentInDay(segment, activeDate);
-            if (nextSegment is null)
+            if (nextSegment is null || CanPlayAsSession(source, nextSegment, out _))
             {
                 tile.PreloadNext(null);
+                TryPrepareNextSession(tile, segment);
                 return;
             }
 
@@ -1344,11 +1510,32 @@ public partial class MainWindow : Window
 
     private void Tile_SegmentEnded(object? sender, ArchiveSegment endedSegment)
     {
+        if (sender is CameraTileControl tile)
+        {
+            RememberKeyFrameInterval(tile);
+            _consecutiveFailures.Remove(tile);
+        }
+
         AdvanceTileToNext(sender as CameraTileControl, endedSegment, "EndOfArchive");
     }
 
     private void Tile_SegmentFailed(object? sender, ArchiveSegment failedSegment)
     {
+        // A failing streamed segment moves on to the next one; stop after too many failures in a row
+        // (for example, the server went offline) instead of walking the whole day.
+        if (sender is CameraTileControl tile)
+        {
+            var failures = _consecutiveFailures.GetValueOrDefault(tile) + 1;
+            _consecutiveFailures[tile] = failures;
+            if (failures > MaxConsecutiveSegmentFailures)
+            {
+                _consecutiveFailures.Remove(tile);
+                CancelTileLoad(tile);
+                FinishNoNextSegment(tile, "CorruptedNoNext");
+                return;
+            }
+        }
+
         AdvanceTileToNext(sender as CameraTileControl, failedSegment, "CorruptedNoNext");
     }
 
@@ -1392,6 +1579,20 @@ public partial class MainWindow : Window
         var source = _archiveSource;
         ArchiveSegment? matched = null;
         var playablePath = string.Empty;
+
+        if (candidates.Count > 0 && CanPlayAsSession(source, candidates[0], out var sessionSource))
+        {
+            // A failing session raises SegmentFailed, which moves on to the following candidate.
+            var first = candidates[0];
+            await StartTileSessionAsync(tile, sessionSource, tile.CameraId, first, TimeSpan.Zero, _isPlaying);
+            if (tile.CameraId == _controller.PrimaryCameraId && ReferenceEquals(tile.CurrentSegment, first))
+            {
+                HighlightSegmentInTree(first);
+                UpdatePlaybackIndicators(first.StartTime, TimeSpan.Zero, first.Duration);
+            }
+
+            return;
+        }
 
         try
         {
@@ -1448,9 +1649,10 @@ public partial class MainWindow : Window
         }
 
         var upcoming = _controller.GetNextSegmentInDay(matched, activeDate);
-        if (upcoming is null)
+        if (upcoming is null || CanPlayAsSession(source, upcoming, out _))
         {
             tile.PreloadNext(null);
+            TryPrepareNextSession(tile, matched);
             return;
         }
 
@@ -1628,6 +1830,18 @@ public partial class MainWindow : Window
         if (_lastObservedTimeOfDay.HasValue && _isPlaying)
         {
             SeekToTime(_lastObservedTimeOfDay.Value);
+        }
+
+        // Single view: a tile whose segment is already read prepares the next one now.
+        if (mode == GridLayoutMode.Single)
+        {
+            foreach (var tile in _tiles)
+            {
+                if (tile.Visibility == Visibility.Visible && tile.IsSessionFullyRead && tile.CurrentSegment is { } current)
+                {
+                    TryPrepareNextSession(tile, current);
+                }
+            }
         }
     }
 

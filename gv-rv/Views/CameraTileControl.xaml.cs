@@ -1,15 +1,20 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using GvRv.Core.Models;
+using GvRv.Core.Services;
 using GvRv.Effects;
 using GvRv.Localization;
 
 namespace GvRv.Views;
 
 /// <summary>
-/// Single camera playback tile supporting zero-copy A/B MediaElement swapping for seamless single-view playback.
+/// Single camera playback tile. Local and cached files play in A/B MediaElements (zero-copy swap for seamless
+/// single-view playback); remote segments that are not cached play while they download through a
+/// <see cref="RemotePlaybackSession"/> drawn into <c>FrameImage</c> on every render tick.
 /// </summary>
 public partial class CameraTileControl : UserControl
 {
@@ -28,6 +33,19 @@ public partial class CameraTileControl : UserControl
     private double _brightness;
     private double _contrast = 1.0;
     private double _smoothness;
+    private RemotePlaybackSession? _session;
+    private CancellationTokenSource? _sessionCts;
+    private RemotePlaybackSession? _preparedSession;
+    private ArchiveSegment? _preparedSegment;
+    private Task? _preparedOpen;
+    private CancellationTokenSource? _preparedCts;
+    private int _preparedSlot;
+    private TimeSpan? _pendingSessionSeek;
+    private readonly List<Task> _sessionDisposals = new();
+    private WriteableBitmap? _frameBitmap;
+    private bool _renderingHooked;
+    private bool _sessionOutcomeRaised;
+    private bool _sessionFullyReadRaised;
 
     public CameraTileControl()
     {
@@ -41,16 +59,38 @@ public partial class CameraTileControl : UserControl
 
     public ArchiveSegment? CurrentSegment { get; private set; }
 
-    public TimeSpan CurrentMediaPosition => _activePlayer.Position;
+    public TimeSpan CurrentMediaPosition => _session?.Position ?? _activePlayer.Position;
 
     public TimeSpan CurrentMediaDuration =>
-        _activePlayer.NaturalDuration.HasTimeSpan
-            ? _activePlayer.NaturalDuration.TimeSpan
-            : (CurrentSegment?.Duration ?? TimeSpan.Zero);
+        _session is { IsOpen: true } session
+            ? session.Duration
+            : _session is null && _activePlayer.NaturalDuration.HasTimeSpan
+                ? _activePlayer.NaturalDuration.TimeSpan
+                : (CurrentSegment?.Duration ?? TimeSpan.Zero);
+
+    /// <summary>True while the tile plays a remote segment through a playback session.</summary>
+    public bool IsSessionMode => _session is not null;
+
+    /// <summary>Server connection slot of the current session (see <see cref="RemoteViewLogArchiveSource.CreatePlaybackSession"/>).</summary>
+    public int SessionSlot { get; private set; }
+
+    /// <summary>Key frame interval measured by the current session, if any.</summary>
+    public int? SessionKeyFrameInterval => _session?.KeyFrameInterval;
+
+    /// <summary>True when the current session has read every frame (its connection is free).</summary>
+    public bool IsSessionFullyRead => _session?.IsFullyRead == true;
+
+    public bool HasAnyPreparedSession => _preparedSession is not null;
+
+    /// <summary>Connection slot of the prepared session; meaningful when <see cref="HasAnyPreparedSession"/>.</summary>
+    public int PreparedSessionSlot => _preparedSlot;
 
     public event EventHandler<ArchiveSegment>? SegmentEnded;
 
     public event EventHandler<ArchiveSegment>? SegmentFailed;
+
+    /// <summary>Raised once per session when every frame of the current segment has been read.</summary>
+    public event EventHandler<ArchiveSegment>? SessionFullyRead;
 
     public void LoadSegment(
         int cameraId,
@@ -64,6 +104,7 @@ public partial class CameraTileControl : UserControl
         _speedRatio = speedRatio;
         _autoPlay = autoPlay;
         HideLoading();
+        StopSession();
 
         if (segment is null)
         {
@@ -174,16 +215,213 @@ public partial class CameraTileControl : UserControl
         _statusKey = statusResourceKey;
         _statusDetail = null;
 
+        StopSession();
         _activePlayer.Stop();
         _activePlayer.Source = null;
         ResetStandbyPlayer();
         RefreshLocalizedText();
     }
 
+    /// <summary>
+    /// Plays a remote segment while it downloads. The tile owns <paramref name="session"/> from now on;
+    /// <paramref name="pendingOpen"/> is the open already started for a prepared session.
+    /// </summary>
+    public async Task LoadSessionAsync(
+        int cameraId,
+        ArchiveSegment segment,
+        RemotePlaybackSession session,
+        int connectionSlot,
+        Task? pendingOpen,
+        TimeSpan offset,
+        double speedRatio,
+        bool autoPlay)
+    {
+        CameraId = cameraId;
+        _speedRatio = speedRatio;
+        _autoPlay = autoPlay;
+        StopSession();
+        _activePlayer.Stop();
+        _activePlayer.Source = null;
+        _activePlayer.Visibility = Visibility.Collapsed;
+        ResetStandbyPlayer();
+
+        if (pendingOpen is null && !session.IsOpen)
+        {
+            // Not the prepared next segment: do not show the previous picture while this one opens.
+            FrameImage.Source = null;
+            _frameBitmap = null;
+        }
+
+        CurrentSegment = segment;
+        _session = session;
+        SessionSlot = connectionSlot;
+        _pendingSessionSeek = null;
+        _sessionOutcomeRaised = false;
+        _sessionFullyReadRaised = false;
+        _lastOverlaySecondStamp = -1;
+        _statusKey = string.Empty;
+        _statusDetail = null;
+        RefreshLocalizedText();
+        FrameImage.Visibility = Visibility.Visible;
+        ApplyVideoEffectToActivePlayer();
+        ShowLoading(cameraId);
+        HookRendering();
+
+        var cts = new CancellationTokenSource();
+        _sessionCts = cts;
+        try
+        {
+            if (pendingOpen is not null)
+            {
+                try
+                {
+                    await pendingOpen;
+                }
+                catch
+                {
+                    // Opened again below.
+                }
+            }
+
+            var startAt = offset > TimeSpan.Zero ? offset : (TimeSpan?)null;
+            if (!session.IsOpen)
+            {
+                await session.OpenAsync(startAt, cts.Token);
+            }
+            else if (startAt is { } position)
+            {
+                await session.SeekAsync(position);
+            }
+
+            if (!ReferenceEquals(_session, session))
+            {
+                return;
+            }
+
+            // Seek, speed and play/pause requested while the session was opening.
+            if (_pendingSessionSeek is { } pendingSeek)
+            {
+                _pendingSessionSeek = null;
+                await session.SeekAsync(pendingSeek);
+                if (!ReferenceEquals(_session, session))
+                {
+                    return;
+                }
+            }
+
+            await session.SetSpeedAsync(_speedRatio);
+            if (!ReferenceEquals(_session, session))
+            {
+                return;
+            }
+
+            if (_autoPlay)
+            {
+                session.Play();
+            }
+            else
+            {
+                session.Pause();
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            // Replaced or cleared while opening.
+        }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_session, session))
+            {
+                FailCurrentSegment(segment, "InvalidAvi", ex.Message);
+            }
+        }
+    }
+
+    /// <summary>Opens (paused) the session of the next segment and keeps it for a gapless switch.</summary>
+    public void PrepareNextSession(ArchiveSegment segment, RemotePlaybackSession session, int connectionSlot)
+    {
+        DiscardPreparedSession();
+        var cts = new CancellationTokenSource();
+        _preparedCts = cts;
+        _preparedSegment = segment;
+        _preparedSession = session;
+        _preparedSlot = connectionSlot;
+        _preparedOpen = session.OpenAsync(null, cts.Token);
+        Forget(_preparedOpen);
+    }
+
+    /// <summary>
+    /// Seeks the current session when it already plays <paramref name="segment"/>, instead of opening a new one.
+    /// </summary>
+    public bool TrySeekCurrentSession(ArchiveSegment segment, TimeSpan offset, bool autoPlay)
+    {
+        if (_session is null || !IsSameSegment(CurrentSegment, segment))
+        {
+            return false;
+        }
+
+        _autoPlay = autoPlay;
+        SeekWithinCurrent(offset);
+        if (_session.IsOpen)
+        {
+            if (autoPlay)
+            {
+                _session.Play();
+            }
+            else
+            {
+                _session.Pause();
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Completes when the sessions this tile has released are disposed (connections back to idle).</summary>
+    public Task WhenSessionsDisposedAsync()
+    {
+        _sessionDisposals.RemoveAll(static t => t.IsCompleted);
+        return Task.WhenAll(_sessionDisposals.ToArray());
+    }
+
+    public bool HasPreparedSession(ArchiveSegment segment) =>
+        _preparedSession is not null && IsSameSegment(_preparedSegment, segment);
+
+    public bool TryTakePreparedSession(
+        ArchiveSegment segment,
+        [NotNullWhen(true)] out RemotePlaybackSession? session,
+        out int connectionSlot,
+        out Task? openTask)
+    {
+        if (_preparedSession is not null && IsSameSegment(_preparedSegment, segment) && _preparedSession.Error is null)
+        {
+            session = _preparedSession;
+            connectionSlot = _preparedSlot;
+            openTask = _preparedOpen;
+            _preparedCts = null; // not disposed: the session's open may still use its token
+            _preparedSession = null;
+            _preparedSegment = null;
+            _preparedOpen = null;
+            return true;
+        }
+
+        session = null;
+        connectionSlot = 0;
+        openTask = null;
+        return false;
+    }
+
     public void Play()
     {
         if (CurrentSegment is null)
         {
+            return;
+        }
+
+        if (_session is not null)
+        {
+            _autoPlay = true;
+            _session.Play();
             return;
         }
 
@@ -198,13 +436,24 @@ public partial class CameraTileControl : UserControl
             return;
         }
 
+        if (_session is not null)
+        {
+            _autoPlay = false;
+            _session.Pause();
+            return;
+        }
+
         _activePlayer.Pause();
     }
 
     public void SetSpeedRatio(double speedRatio)
     {
         _speedRatio = speedRatio;
-        if (CurrentSegment is not null)
+        if (_session is { IsOpen: true } session)
+        {
+            Forget(session.SetSpeedAsync(speedRatio));
+        }
+        else if (CurrentSegment is not null && _session is null)
         {
             _activePlayer.SpeedRatio = speedRatio;
         }
@@ -221,7 +470,22 @@ public partial class CameraTileControl : UserControl
         var clamped = position < TimeSpan.Zero
             ? TimeSpan.Zero
             : (max > TimeSpan.Zero && position > max ? max : position);
-        _activePlayer.Position = clamped;
+        if (_session is not null)
+        {
+            if (_session.IsOpen)
+            {
+                Forget(_session.SeekAsync(clamped));
+            }
+            else
+            {
+                _pendingSessionSeek = clamped; // applied when the session has opened
+            }
+        }
+        else
+        {
+            _activePlayer.Position = clamped;
+        }
+
         RefreshPlaybackOverlay(forceTimestampOffset: clamped);
     }
 
@@ -234,7 +498,7 @@ public partial class CameraTileControl : UserControl
             return;
         }
 
-        var pos = forceTimestampOffset ?? _activePlayer.Position;
+        var pos = forceTimestampOffset ?? CurrentMediaPosition;
         if (pos < TimeSpan.Zero)
         {
             pos = TimeSpan.Zero;
@@ -269,6 +533,7 @@ public partial class CameraTileControl : UserControl
         {
             _activePlayer.Effect = null;
             _standbyPlayer.Effect = null;
+            FrameImage.Effect = null;
             _videoEffect = null;
             return;
         }
@@ -277,14 +542,29 @@ public partial class CameraTileControl : UserControl
         _videoEffect.Brightness = _brightness;
         _videoEffect.Contrast = _contrast;
         _videoEffect.Smoothness = _smoothness;
-        var w = _activePlayer.NaturalVideoWidth > 0 ? _activePlayer.NaturalVideoWidth : 704.0;
-        var h = _activePlayer.NaturalVideoHeight > 0 ? _activePlayer.NaturalVideoHeight : 576.0;
+        double w;
+        double h;
+        if (_session is not null)
+        {
+            var bitmap = _frameBitmap;
+            w = bitmap is { PixelWidth: > 0 } ? bitmap.PixelWidth : 704.0;
+            h = bitmap is { PixelHeight: > 0 } ? bitmap.PixelHeight : 576.0;
+        }
+        else
+        {
+            w = _activePlayer.NaturalVideoWidth > 0 ? _activePlayer.NaturalVideoWidth : 704.0;
+            h = _activePlayer.NaturalVideoHeight > 0 ? _activePlayer.NaturalVideoHeight : 576.0;
+        }
+
         _videoEffect.TexelStep = new Point(1.0 / w, 1.0 / h);
 
         _standbyPlayer.Effect = null;
-        if (!ReferenceEquals(_activePlayer.Effect, _videoEffect))
+        UIElement target = _session is not null ? FrameImage : _activePlayer;
+        UIElement other = _session is not null ? _activePlayer : FrameImage;
+        other.Effect = null;
+        if (!ReferenceEquals(target.Effect, _videoEffect))
         {
-            _activePlayer.Effect = _videoEffect;
+            target.Effect = _videoEffect;
         }
     }
 
@@ -319,6 +599,7 @@ public partial class CameraTileControl : UserControl
     public void FailCurrentSegment(ArchiveSegment segment, string statusResourceKey, string? detail = null)
     {
         HideLoading();
+        StopSession();
         CurrentSegment = segment;
         _lastOverlaySecondStamp = -1;
         _activePlayer.Stop();
@@ -329,6 +610,145 @@ public partial class CameraTileControl : UserControl
         RefreshLocalizedText();
         SegmentFailed?.Invoke(this, segment);
     }
+
+    private void HookRendering()
+    {
+        if (!_renderingHooked)
+        {
+            CompositionTarget.Rendering += OnRendering;
+            _renderingHooked = true;
+        }
+    }
+
+    private void UnhookRendering()
+    {
+        if (_renderingHooked)
+        {
+            CompositionTarget.Rendering -= OnRendering;
+            _renderingHooked = false;
+        }
+    }
+
+    /// <summary>Render tick in session mode: draws the due frame and turns session states into tile events.</summary>
+    private void OnRendering(object? sender, EventArgs e)
+    {
+        var session = _session;
+        if (session is null)
+        {
+            return;
+        }
+
+        var frame = session.Tick();
+        if (frame is not null)
+        {
+            DrawFrame(frame);
+        }
+
+        var state = session.State;
+        if (state is PlaybackState.Opening or PlaybackState.Buffering)
+        {
+            if (LoadingOverlay.Visibility != Visibility.Visible)
+            {
+                ShowLoading(CameraId);
+            }
+        }
+        else
+        {
+            HideLoading();
+        }
+
+        var segment = CurrentSegment;
+        if (segment is null || _sessionOutcomeRaised)
+        {
+            return;
+        }
+
+        if (state == PlaybackState.Failed)
+        {
+            _sessionOutcomeRaised = true;
+            FailCurrentSegment(segment, "InvalidAvi", session.Error?.Message);
+            return;
+        }
+
+        if (state == PlaybackState.Ended)
+        {
+            _sessionOutcomeRaised = true;
+            SegmentEnded?.Invoke(this, segment);
+            return;
+        }
+
+        if (!_sessionFullyReadRaised && session.IsFullyRead)
+        {
+            _sessionFullyReadRaised = true;
+            SessionFullyRead?.Invoke(this, segment);
+        }
+    }
+
+    private void DrawFrame(PlaybackFrame frame)
+    {
+        if (_frameBitmap is null || _frameBitmap.PixelWidth != frame.Width || _frameBitmap.PixelHeight != frame.Height)
+        {
+            _frameBitmap = new WriteableBitmap(frame.Width, frame.Height, 96, 96, PixelFormats.Bgr24, null);
+            FrameImage.Source = _frameBitmap;
+            ApplyVideoEffectToActivePlayer();
+        }
+
+        _frameBitmap.WritePixels(new Int32Rect(0, 0, frame.Width, frame.Height), frame.Pixels, frame.Stride, 0);
+    }
+
+    /// <summary>Leaves session mode; the session (and the prepared one) are disposed in the background.</summary>
+    private void StopSession()
+    {
+        _sessionCts?.Cancel();
+        _sessionCts?.Dispose();
+        _sessionCts = null;
+        UnhookRendering();
+        FrameImage.Visibility = Visibility.Collapsed;
+        var session = _session;
+        _session = null;
+        if (session is not null)
+        {
+            DisposeInBackground(session);
+        }
+
+        DiscardPreparedSession();
+    }
+
+    private void DiscardPreparedSession()
+    {
+        var prepared = _preparedSession;
+        _preparedCts?.Cancel();
+        _preparedCts = null;
+        _preparedSession = null;
+        _preparedSegment = null;
+        _preparedOpen = null;
+        if (prepared is not null)
+        {
+            DisposeInBackground(prepared);
+        }
+    }
+
+    private static bool IsSameSegment(ArchiveSegment? a, ArchiveSegment b) =>
+        a is not null && a.CameraId == b.CameraId && a.StartTime == b.StartTime;
+
+    private void DisposeInBackground(RemotePlaybackSession session)
+    {
+        _sessionDisposals.RemoveAll(static t => t.IsCompleted);
+        _sessionDisposals.Add(Task.Run(async () =>
+        {
+            try
+            {
+                await session.DisposeAsync();
+            }
+            catch
+            {
+                // Best effort.
+            }
+        }));
+    }
+
+    private static void Forget(Task task) =>
+        _ = task.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
 
     private void ApplyPlayState()
     {

@@ -43,6 +43,35 @@ public class RemotePlaybackSessionTests
     }
 
     [Fact]
+    public async Task OpenAtPosition_StartsFromKeyFrameBeforeIt()
+    {
+        var source = new FakeFrameSource(100, 20);
+        var decoder = new FakeDecoder();
+        await using var session = new RemotePlaybackSession(source, Options(hint: 20), _ => decoder, new ManualTimeProvider());
+
+        await session.OpenAsync(TimeSpan.FromSeconds(4.5));
+        await WaitUntilAsync(() => session.ReadyFrameCount >= 1, "first frame");
+
+        Assert.Equal(40u, source.Calls[0][0]);
+        Assert.Equal(40u, session.Tick()?.Index);
+        Assert.Equal(TimeSpan.FromSeconds(4), session.Position);
+    }
+
+    [Fact]
+    public async Task IsFullyRead_BecomesTrueWhenEveryFrameWasRead()
+    {
+        var source = new FakeFrameSource(10, 5);
+        await using var session = new RemotePlaybackSession(source, Options(), _ => new FakeDecoder(), new ManualTimeProvider());
+        Assert.False(session.IsOpen);
+
+        await session.OpenAsync();
+        Assert.True(session.IsOpen);
+        await WaitUntilAsync(() => session.IsFullyRead, "all frames read");
+
+        Assert.Equal(9, session.LastEnqueuedIndex);
+    }
+
+    [Fact]
     public async Task Clock_ShowsFramesAtTheirTime_AndFollowsSpeed()
     {
         var (session, _, time) = await OpenPlayingAsync(new FakeFrameSource(100, 20), Options());

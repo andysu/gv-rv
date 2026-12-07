@@ -239,6 +239,18 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
 
     public int Height => _decoder?.Height ?? 0;
 
+    /// <summary>True once <see cref="OpenAsync"/> has completed.</summary>
+    public bool IsOpen
+    {
+        get { lock (_sync) { return _opened; } }
+    }
+
+    /// <summary>True when every frame of the segment has been read (the connection is no longer needed for it).</summary>
+    public bool IsFullyRead
+    {
+        get { lock (_sync) { return _opened && _readerCompleted && _error is null && !_restarting; } }
+    }
+
     internal int ReadyFrameCount
     {
         get { lock (_sync) { return _ready.Count; } }
@@ -259,8 +271,11 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
         get { lock (_sync) { return _decodeCompleted; } }
     }
 
-    /// <summary>Opens the segment, creates the decoder and starts reading from frame 0.</summary>
-    public async Task OpenAsync(CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Opens the segment, creates the decoder and starts reading at <paramref name="startPosition"/>
+    /// (from the key frame at or before it; frame 0 when omitted).
+    /// </summary>
+    public async Task OpenAsync(TimeSpan? startPosition = null, CancellationToken cancellationToken = default)
     {
         lock (_sync)
         {
@@ -311,7 +326,13 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
             throw new ObjectDisposedException(nameof(RemotePlaybackSession));
         }
 
-        await RestartAsync(static _ => (0u, null), TimeSpan.Zero, keyOnly: null).ConfigureAwait(false);
+        uint target;
+        lock (_sync)
+        {
+            target = startPosition is { } position && position > TimeSpan.Zero ? IndexAt(position) : 0u;
+        }
+
+        await RestartAsync(map => SelectSeekStart(map, target), FrameTimeUnlocked(target), keyOnly: null).ConfigureAwait(false);
     }
 
     public void Play()

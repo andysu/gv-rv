@@ -20,6 +20,8 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource, IDisposable
     private readonly DateTime? _rangeEnd;
     private readonly string _cacheRoot;
     private readonly RemoteTimeoutProfile _timeoutProfile;
+    private readonly Dictionary<int, RemoteViewLogClient> _playbackClients = new();
+    private bool _disposed;
 
     public RemoteViewLogArchiveSource(
         RemoteViewLogConnectionOptions options,
@@ -157,6 +159,64 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource, IDisposable
         return new ArchiveIndexResult(allSegments, Array.Empty<string>(), sw.Elapsed);
     }
 
+    /// <summary>True when segments can be played while they download (<see cref="CreatePlaybackSession"/>).</summary>
+    public bool SupportsSessionPlayback => _tcpClient is not null;
+
+    /// <summary>Returns the local file of a segment that needs no download: a local file or a valid cached AVI.</summary>
+    public bool TryGetLocalSegmentPath(ArchiveSegment segment, out string path)
+    {
+        ArgumentNullException.ThrowIfNull(segment);
+        if (!segment.IsRemote && !string.IsNullOrWhiteSpace(segment.FilePath) && File.Exists(segment.FilePath))
+        {
+            path = segment.FilePath;
+            return true;
+        }
+
+        path = GetCachedAviPath(segment);
+        return File.Exists(path) && AviHeaderValidator.IsValidAviFile(path);
+    }
+
+    /// <summary>
+    /// Creates a playback session for a remote segment (not opened yet). Sessions with the same
+    /// <paramref name="connectionSlot"/> share one server connection, separate from the index connection;
+    /// two sessions reading at the same time need different slots.
+    /// </summary>
+    public RemotePlaybackSession CreatePlaybackSession(
+        ArchiveSegment segment,
+        int connectionSlot,
+        RemotePlaybackOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(segment);
+        if (_tcpClient is null)
+        {
+            throw new NotSupportedException("Playback sessions need the native 5552 connection.");
+        }
+
+        RemoteViewLogClient client;
+        lock (_playbackClients)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_playbackClients.TryGetValue(connectionSlot, out var existing))
+            {
+                client = existing;
+            }
+            else
+            {
+                client = new RemoteViewLogClient(
+                    _options.Host,
+                    _options.Port,
+                    _options.Username,
+                    _options.Password,
+                    _timeoutProfile);
+                _playbackClients[connectionSlot] = client;
+            }
+        }
+
+        return new RemotePlaybackSession(
+            new RemoteViewLogFrameSource(client, segment.CameraId, segment.StartTime),
+            options);
+    }
+
     public async Task<string> MaterializeSegmentAsync(ArchiveSegment segment, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(segment);
@@ -165,10 +225,7 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource, IDisposable
             return segment.FilePath;
         }
 
-        var recordId = !string.IsNullOrWhiteSpace(segment.RemoteRecordId)
-            ? segment.RemoteRecordId
-            : $"{segment.StartTime:yyyyMMddHHmmss}{segment.CameraId:D3}";
-        var cachedAvi = Path.Combine(_cacheRoot, $"cam{segment.CameraId:D2}", $"{recordId}.avi");
+        var cachedAvi = GetCachedAviPath(segment);
 
         if (File.Exists(cachedAvi) && AviHeaderValidator.IsValidAviFile(cachedAvi))
         {
@@ -286,6 +343,14 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource, IDisposable
         return slices;
     }
 
+    private string GetCachedAviPath(ArchiveSegment segment)
+    {
+        var recordId = !string.IsNullOrWhiteSpace(segment.RemoteRecordId)
+            ? segment.RemoteRecordId
+            : $"{segment.StartTime:yyyyMMddHHmmss}{segment.CameraId:D3}";
+        return Path.Combine(_cacheRoot, $"cam{segment.CameraId:D2}", $"{recordId}.avi");
+    }
+
     private static int CompareSegments(ArchiveSegment a, ArchiveSegment b)
     {
         var cmp = a.CameraId.CompareTo(b.CameraId);
@@ -295,5 +360,17 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource, IDisposable
     public void Dispose()
     {
         _tcpClient?.Dispose();
+        List<RemoteViewLogClient> clients;
+        lock (_playbackClients)
+        {
+            _disposed = true;
+            clients = _playbackClients.Values.ToList();
+            _playbackClients.Clear();
+        }
+
+        foreach (var client in clients)
+        {
+            client.Dispose();
+        }
     }
 }

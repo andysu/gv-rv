@@ -26,6 +26,12 @@
                       MediaEnded="Player_MediaEnded"
                       MediaFailed="Player_MediaFailed" />
 
+        <!-- Remote segments played while they download (RemotePlaybackSession) -->
+        <Image x:Name="FrameImage"
+               Stretch="Uniform"
+               RenderOptions.BitmapScalingMode="Fant"
+               Visibility="Collapsed" />
+
         <Border Background="{DynamicResource TileHeaderBgBrush}"
                 HorizontalAlignment="Left"
                 VerticalAlignment="Top"
