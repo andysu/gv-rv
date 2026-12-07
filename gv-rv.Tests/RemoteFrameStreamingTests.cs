@@ -127,6 +127,109 @@ public class RemoteFrameStreamingTests : IDisposable
     }
 
     [Fact]
+    public async Task ReadFrames_Cancelled_StopsSending_DrainsInFlight_AndKeepsStreamAligned()
+    {
+        var frames = BuildFrames(200, keyInterval: 50);
+        var server = new FakeVlsvrStream(frames);
+        using var cts = new CancellationTokenSource();
+        var received = new List<uint>();
+        var reqId = 1u;
+
+        var delivered = await RemoteViewLogClient.ReadFramesPipelinedAsync(
+            server, Channel, () => reqId++, FileHandle, RemoteViewLogClient.FrameRange(0, 200), "GMP4", 8,
+            TimeSpan.FromSeconds(5),
+            (frame, _) =>
+            {
+                received.Add(frame.Index);
+                if (frame.Index == 5)
+                {
+                    cts.Cancel();
+                }
+
+                return ValueTask.CompletedTask;
+            },
+            "test", 5552, cts.Token);
+
+        // No exception: the caller checks its token. Nothing after the cancelling frame is delivered.
+        Assert.Equal(6, delivered);
+        Assert.Equal(Enumerable.Range(0, 6).Select(i => (uint)i), received);
+        Assert.True(server.RequestsReceived <= 6 + 8, $"Requests kept going after cancellation: {server.RequestsReceived}");
+        Assert.Equal(0, server.UnreadBytes);
+
+        // The same stream serves the next read (a seek) without reconnecting.
+        var (next, nextDelivered) = await ReadAsync(server, RemoteViewLogClient.FrameRange(100, 5), window: 8);
+        Assert.Equal(5, nextDelivered);
+        Assert.Equal(Enumerable.Range(100, 5).Select(i => (uint)i), next.Select(f => f.Index));
+        Assert.Equal(frames[100], next[0].Data);
+    }
+
+    [Fact]
+    public async Task ReadFrames_ConsumerThrowsOnCancellation_IsDrainedNotFailed()
+    {
+        var server = new FakeVlsvrStream(BuildFrames(100, keyInterval: 25));
+        using var cts = new CancellationTokenSource();
+        var reqId = 1u;
+
+        var delivered = await RemoteViewLogClient.ReadFramesPipelinedAsync(
+            server, Channel, () => reqId++, FileHandle, RemoteViewLogClient.FrameRange(0, 100), "GMP4", 8,
+            TimeSpan.FromSeconds(5),
+            (frame, token) =>
+            {
+                if (frame.Index == 3)
+                {
+                    // Like a playback buffer whose write is cancelled by a seek.
+                    cts.Cancel();
+                    token.ThrowIfCancellationRequested();
+                }
+
+                return ValueTask.CompletedTask;
+            },
+            "test", 5552, cts.Token);
+
+        Assert.Equal(3, delivered);
+        Assert.Equal(0, server.UnreadBytes);
+    }
+
+    [Fact]
+    public async Task ReadFrames_Cancelled_DrainTimeout_ThrowsSoTheConnectionIsReset()
+    {
+        var server = new FakeVlsvrStream(BuildFrames(100, keyInterval: 25));
+        using var cts = new CancellationTokenSource();
+        var reqId = 1u;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RemoteViewLogClient.ReadFramesPipelinedAsync(
+            server, Channel, () => reqId++, FileHandle, RemoteViewLogClient.FrameRange(0, 100), "GMP4", 8,
+            TimeSpan.FromSeconds(5),
+            (frame, _) =>
+            {
+                if (frame.Index == 2)
+                {
+                    server.Stall = true; // the server stops answering
+                    cts.Cancel();
+                }
+
+                return ValueTask.CompletedTask;
+            },
+            "test", 5552, cts.Token, drainTimeout: TimeSpan.FromMilliseconds(100)));
+    }
+
+    [Fact]
+    public async Task ReadFrames_CancelledBeforeStart_SendsNothing()
+    {
+        var server = new FakeVlsvrStream(BuildFrames(10, keyInterval: 5));
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var reqId = 1u;
+
+        var delivered = await RemoteViewLogClient.ReadFramesPipelinedAsync(
+            server, Channel, () => reqId++, FileHandle, RemoteViewLogClient.FrameRange(0, 10), "GMP4", 4,
+            TimeSpan.FromSeconds(5), (_, _) => ValueTask.CompletedTask, "test", 5552, cts.Token);
+
+        Assert.Equal(0, delivered);
+        Assert.Equal(0, server.RequestsReceived);
+    }
+
+    [Fact]
     public void ProgressiveAviWriter_ProducesSameFileAsAviMuxer_AndMarksKeyFrames()
     {
         Directory.CreateDirectory(_tempDir);
@@ -245,6 +348,9 @@ public class RemoteFrameStreamingTests : IDisposable
 
         public long UnreadBytes => _outboundBase + _outbound.Length - _readPos;
 
+        /// <summary>When set, reads wait until cancelled (a server that stopped answering).</summary>
+        public bool Stall { get; set; }
+
         public override bool CanRead => true;
 
         public override bool CanSeek => false;
@@ -276,12 +382,17 @@ public class RemoteFrameStreamingTests : IDisposable
             return available;
         }
 
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
+            if (Stall)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
             var tmp = new byte[buffer.Length];
             var n = Read(tmp, 0, tmp.Length);
             tmp.AsSpan(0, n).CopyTo(buffer.Span);
-            return ValueTask.FromResult(n);
+            return n;
         }
 
         public override void Write(byte[] buffer, int offset, int count)

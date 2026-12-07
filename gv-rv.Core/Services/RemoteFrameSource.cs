@@ -24,8 +24,9 @@ public interface IRemoteFrameSource : IAsyncDisposable
 }
 
 /// <summary>
-/// <see cref="IRemoteFrameSource"/> over a VLSvr connection (port 5552). A failed or cancelled read resets the
-/// connection, which invalidates the file handle, so the next read opens the segment again.
+/// <see cref="IRemoteFrameSource"/> over a VLSvr connection (port 5552). A cancelled read keeps the connection and
+/// the open file (the next read continues on them); a failed read resets the connection, which invalidates the file
+/// handle, so the next read opens the segment again.
 /// </summary>
 public sealed class RemoteViewLogFrameSource : IRemoteFrameSource
 {
@@ -56,7 +57,9 @@ public sealed class RemoteViewLogFrameSource : IRemoteFrameSource
         Func<RemoteSegmentFrame, CancellationToken, ValueTask> onFrame,
         CancellationToken cancellationToken)
     {
-        var file = _file ?? await _client.OpenSegmentAsync(_cameraOneBased, _segmentStartLocal, cancellationToken).ConfigureAwait(false);
+        var file = _file is { } opened && _client.IsOpenOnCurrentConnection(opened)
+            ? opened
+            : await _client.OpenSegmentAsync(_cameraOneBased, _segmentStartLocal, cancellationToken).ConfigureAwait(false);
         _file = file;
         try
         {
@@ -67,9 +70,9 @@ public sealed class RemoteViewLogFrameSource : IRemoteFrameSource
                 RemoteViewLogClient.DefaultFrameWindow,
                 cancellationToken).ConfigureAwait(false);
         }
-        catch
+        catch when (!_client.IsOpenOnCurrentConnection(file))
         {
-            _file = null; // the client has reset the connection
+            _file = null; // the client has reset the connection; the next read opens the file again
             throw;
         }
     }
@@ -78,7 +81,7 @@ public sealed class RemoteViewLogFrameSource : IRemoteFrameSource
     {
         var file = _file;
         _file = null;
-        if (file is null)
+        if (file is null || !_client.IsOpenOnCurrentConnection(file))
         {
             return;
         }

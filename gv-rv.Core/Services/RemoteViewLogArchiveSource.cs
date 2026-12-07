@@ -21,6 +21,7 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource, IDisposable
     private readonly string _cacheRoot;
     private readonly RemoteTimeoutProfile _timeoutProfile;
     private readonly Dictionary<int, RemoteViewLogClient> _playbackClients = new();
+    private readonly SharedTaskRunner _downloads = new(StringComparer.OrdinalIgnoreCase);
     private bool _disposed;
 
     public RemoteViewLogArchiveSource(
@@ -234,10 +235,19 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource, IDisposable
 
         if (_tcpClient is not null)
         {
-            await _tcpClient.DownloadSegmentToAviAsync(
-                segment.CameraId,
-                segment.StartTime,
+            // Opening a segment and saving a clip may ask for the same file: they share one download.
+            var client = _tcpClient;
+            await _downloads.RunAsync(
                 cachedAvi,
+                async ct =>
+                {
+                    if (File.Exists(cachedAvi) && AviHeaderValidator.IsValidAviFile(cachedAvi))
+                    {
+                        return; // finished by a previous run meanwhile
+                    }
+
+                    await client.DownloadSegmentToAviAsync(segment.CameraId, segment.StartTime, cachedAvi, ct).ConfigureAwait(false);
+                },
                 cancellationToken).ConfigureAwait(false);
             return cachedAvi;
         }

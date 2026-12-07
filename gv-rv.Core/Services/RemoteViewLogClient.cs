@@ -24,7 +24,11 @@ public sealed record Remote5552OpenAviInfo(
     byte[] BitmapInfoHeader,
     DateTime StartTime,
     DateTime EndTime,
-    uint FrameCount);
+    uint FrameCount)
+{
+    /// <summary>Connection the handle belongs to; a reconnect invalidates it.</summary>
+    internal long ConnectionId { get; init; }
+}
 
 /// <summary>
 /// One compressed video frame read from a remote AVI (0x00/0x02). <see cref="IsKeyFrame"/> comes from the bitstream
@@ -47,6 +51,7 @@ public sealed class RemoteViewLogClient : IDisposable
 
     private TcpClient? _tcp;
     private NetworkStream? _stream;
+    private long _connectionId;
     private uint _reqId = 0x3D90;
     private readonly uint _channel = 0x1AAC;
     private readonly Dictionary<int, uint> _cameraHandles = new();
@@ -157,6 +162,19 @@ public sealed class RemoteViewLogClient : IDisposable
     public const int DefaultFrameWindow = 16;
 
     /// <summary>
+    /// How long a cancelled frame read may take to receive the responses already in flight. Within this time the
+    /// connection and the open file stay usable; past it the connection is reset.
+    /// </summary>
+    public static readonly TimeSpan DefaultCancelDrainTimeout = TimeSpan.FromSeconds(1);
+
+    /// <summary>True when <paramref name="file"/> was opened on the current connection (no reset since).</summary>
+    public bool IsOpenOnCurrentConnection(Remote5552OpenAviInfo file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return Volatile.Read(ref _stream) is not null && file.ConnectionId == Interlocked.Read(ref _connectionId);
+    }
+
+    /// <summary>
     /// Downloads a whole remote segment into a playable AVI. Frames are streamed straight into the file
     /// (<see cref="ProgressiveAviWriter"/>) with a sliding window of frame requests.
     /// </summary>
@@ -167,6 +185,7 @@ public sealed class RemoteViewLogClient : IDisposable
         CancellationToken cancellationToken = default)
     {
         await _ioGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var cancelledCleanly = false;
         try
         {
             await EnsureConnectedCoreAsync(cancellationToken).ConfigureAwait(false);
@@ -201,6 +220,13 @@ public sealed class RemoteViewLogClient : IDisposable
                 await TrySendCloseAsync(openInfo.FileHandle).ConfigureAwait(false);
             }
 
+            if (cancellationToken.IsCancellationRequested)
+            {
+                // The read drained its responses: the connection stays usable, the partial file is dropped.
+                cancelledCleanly = true;
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             if (writer.FrameCount == 0)
             {
                 throw new InvalidOperationException($"No video frames read for Cam{cameraOneBased:D2} at {segmentStartLocal:yyyy-MM-dd HH:mm:ss}.");
@@ -208,7 +234,7 @@ public sealed class RemoteViewLogClient : IDisposable
 
             writer.Complete(ComputeFps(openInfo, (uint)writer.FrameCount));
         }
-        catch
+        catch when (!cancelledCleanly)
         {
             ResetConnection();
             throw;
@@ -248,8 +274,10 @@ public sealed class RemoteViewLogClient : IDisposable
     /// <summary>
     /// Reads the given frames of an opened remote AVI, keeping up to <paramref name="window"/> requests in flight,
     /// and passes each frame to <paramref name="onFrame"/> in request order. Stops early at the end of the file.
-    /// Frame indices may be sparse (e.g. key frames only). On cancellation or error the connection is reset,
-    /// which invalidates the file handle.
+    /// Frame indices may be sparse (e.g. key frames only). On cancellation no new requests are sent and the responses
+    /// in flight are received and dropped (up to <see cref="DefaultCancelDrainTimeout"/>), so the connection and the
+    /// file handle stay usable; then <see cref="OperationCanceledException"/> is thrown. On an error, or when draining
+    /// takes too long, the connection is reset, which invalidates the file handle (<see cref="IsOpenOnCurrentConnection"/>).
     /// </summary>
     /// <returns>The number of frames delivered.</returns>
     public async Task<int> ReadFramesAsync(
@@ -263,15 +291,18 @@ public sealed class RemoteViewLogClient : IDisposable
         ArgumentNullException.ThrowIfNull(frameIndices);
         ArgumentNullException.ThrowIfNull(onFrame);
 
+        int delivered;
         await _ioGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (_stream is null || file.ConnectionId != _connectionId)
+        {
+            // A stale handle: the current connection is fine and is not reset.
+            _ioGate.Release();
+            throw new InvalidOperationException("Connection was reset; the remote AVI must be opened again.");
+        }
+
         try
         {
-            if (_stream is null)
-            {
-                throw new InvalidOperationException("Connection was reset; the remote AVI must be opened again.");
-            }
-
-            return await ReadFramesPipelinedAsync(
+            delivered = await ReadFramesPipelinedAsync(
                 _stream,
                 _channel,
                 NextReqId,
@@ -294,6 +325,10 @@ public sealed class RemoteViewLogClient : IDisposable
         {
             _ioGate.Release();
         }
+
+        // Cancelled after the in-flight responses were drained: the connection is kept.
+        cancellationToken.ThrowIfCancellationRequested();
+        return delivered;
     }
 
     /// <summary>Closes a remote AVI handle (best effort).</summary>
@@ -303,7 +338,11 @@ public sealed class RemoteViewLogClient : IDisposable
         await _ioGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            await TrySendCloseAsync(file.FileHandle).ConfigureAwait(false);
+            if (file.ConnectionId == _connectionId)
+            {
+                // A handle from an earlier connection is gone already; its number may belong to another file now.
+                await TrySendCloseAsync(file.FileHandle).ConfigureAwait(false);
+            }
         }
         finally
         {
@@ -383,8 +422,9 @@ public sealed class RemoteViewLogClient : IDisposable
         pathBytes.CopyTo(openReq, 85);
 
         var openResp = await SendAndReceiveAsync(openReq, cancellationToken).ConfigureAwait(false);
-        return ParseOpenAviResponse(openResp)
+        var info = ParseOpenAviResponse(openResp)
             ?? throw new InvalidDataException($"Failed to open remote AVI '{aviPath}'.");
+        return info with { ConnectionId = _connectionId };
     }
 
     private async Task TrySendCloseAsync(uint fileHandle)
@@ -691,6 +731,9 @@ public sealed class RemoteViewLogClient : IDisposable
     /// Keeps between <c>window/2</c> and <c>window</c> read requests (0x00/0x02) in flight, matches responses by
     /// request order, detects key frames from the bitstream and stops sending at the first end-of-file response,
     /// draining the requests already in flight so the stream stays aligned.
+    /// Cancellation works the same way: nothing more is sent, the responses in flight are received and dropped within
+    /// <paramref name="drainTimeout"/>, and the method returns normally (the stream is aligned; callers check the token).
+    /// If draining takes longer, an <see cref="OperationCanceledException"/> is thrown and the stream must be dropped.
     /// </summary>
     internal static async Task<int> ReadFramesPipelinedAsync(
         Stream stream,
@@ -704,7 +747,8 @@ public sealed class RemoteViewLogClient : IDisposable
         Func<RemoteSegmentFrame, CancellationToken, ValueTask> onFrame,
         string host,
         int port,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TimeSpan? drainTimeout = null)
     {
         const int requestSize = 85;
         window = Math.Clamp(window, 1, 256);
@@ -715,13 +759,65 @@ public sealed class RemoteViewLogClient : IDisposable
         var eofSeen = false;
 
         using var enumerator = frameIndices.GetEnumerator();
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        // Network operations use their own token: the caller's cancellation must not interrupt a frame half-read.
+        // It switches the timer to the drain deadline instead; the timer is not re-armed afterwards.
+        using var timeoutCts = new CancellationTokenSource();
         var ct = timeoutCts.Token;
+        var timerLock = new object();
+        var cancelled = false;
+        void ArmTimer(TimeSpan delay)
+        {
+            lock (timerLock)
+            {
+                if (!cancelled)
+                {
+                    timeoutCts.CancelAfter(delay);
+                }
+            }
+        }
+
+        using var cancelRegistration = cancellationToken.Register(() =>
+        {
+            lock (timerLock)
+            {
+                cancelled = true;
+                try
+                {
+                    timeoutCts.CancelAfter(drainTimeout ?? DefaultCancelDrainTimeout);
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The read has already finished.
+                }
+            }
+        });
+
+        // Reads the token too: Cancel() sets it before it runs the callback above (callbacks run in reverse order,
+        // so a consumer's own registration may already have reacted).
+        bool IsCancelled()
+        {
+            lock (timerLock)
+            {
+                if (!cancelled && cancellationToken.IsCancellationRequested)
+                {
+                    cancelled = true;
+                    timeoutCts.CancelAfter(drainTimeout ?? DefaultCancelDrainTimeout);
+                }
+
+                return cancelled;
+            }
+        }
 
         try
         {
             while (true)
             {
+                if (!stopSending && IsCancelled())
+                {
+                    stopSending = true;
+                }
+
                 if (!stopSending && inFlight.Count <= window / 2)
                 {
                     var queued = 0;
@@ -741,7 +837,7 @@ public sealed class RemoteViewLogClient : IDisposable
 
                     if (queued > 0)
                     {
-                        timeoutCts.CancelAfter(inactivityTimeout);
+                        ArmTimer(inactivityTimeout);
                         await stream.WriteAsync(sendBuffer.AsMemory(0, queued * requestSize), ct).ConfigureAwait(false);
                         await stream.FlushAsync(ct).ConfigureAwait(false);
                     }
@@ -752,9 +848,13 @@ public sealed class RemoteViewLogClient : IDisposable
                     break;
                 }
 
-                timeoutCts.CancelAfter(inactivityTimeout);
+                ArmTimer(inactivityTimeout);
                 var response = await ReadFrameAsync(stream, ct).ConfigureAwait(false);
                 var index = inFlight.Dequeue();
+                if (IsCancelled())
+                {
+                    continue; // draining after cancellation
+                }
 
                 var dataLen = response.Length > 93
                     ? (int)BinaryPrimitives.ReadUInt32LittleEndian(response.AsSpan(73, 4))
@@ -775,14 +875,28 @@ public sealed class RemoteViewLogClient : IDisposable
                 var payload = response.AsSpan(93, dataLen).ToArray();
                 var isKey = index == 0 || VideoKeyFrameDetector.IsKeyFrame(payload, fourCc);
                 // The consumer may hold the frame back (a full playback buffer); that is not network inactivity.
-                timeoutCts.CancelAfter(Timeout.InfiniteTimeSpan);
-                await onFrame(new RemoteSegmentFrame(index, payload, isKey), cancellationToken).ConfigureAwait(false);
-                delivered++;
+                ArmTimer(Timeout.InfiniteTimeSpan);
+                try
+                {
+                    await onFrame(new RemoteSegmentFrame(index, payload, isKey), cancellationToken).ConfigureAwait(false);
+                    delivered++;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    // The consumer gave up on this frame: drain the rest below.
+                }
             }
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (!IsCancelled())
         {
             throw new TimeoutException($"Timed out reading video frames from {host}:{port}.");
+        }
+        catch (OperationCanceledException)
+        {
+            // The drain deadline passed: the stream is not aligned any more.
+            throw new OperationCanceledException(
+                $"Cancelled while reading video frames from {host}:{port}; responses in flight were not drained in time.",
+                cancellationToken);
         }
 
         return delivered;
@@ -859,6 +973,7 @@ public sealed class RemoteViewLogClient : IDisposable
 
     private void ResetConnection()
     {
+        Interlocked.Increment(ref _connectionId);
         _cameraHandles.Clear();
         try { _stream?.Dispose(); } catch { }
         try { _tcp?.Dispose(); } catch { }

@@ -348,7 +348,10 @@ if ($PublishRelease) {
         if ($oldTag -ne $tagName) {
             Write-Host "    Removing old release $oldTag..." -ForegroundColor Yellow
             & $ghExe release delete $oldTag --yes --cleanup-tag
-            git tag -d $oldTag 2>$null | Out-Null
+            # Delete the local tag only if it exists: a missing tag makes git write to stderr, which stops the script.
+            if (git tag --list $oldTag) {
+                git tag -d $oldTag | Out-Null
+            }
         }
     }
 }
