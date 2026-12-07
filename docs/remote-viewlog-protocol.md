@@ -69,6 +69,7 @@
 - **Відповідь (`S->C`, 153 B):** повертає `fileHandle` (`bytes[73..76]`), `BITMAPINFOHEADER` (`bytes[77..116]`, `704x576`, FourCC `GMP4`), `SYSTEMTIME` початку й завершення фрагмента та кількість кадрів (`bytes[149..152]`, `uint32_le`).
 - **Читання кадру (`C->S`, 85 B):** `Type=0x00, Cmd=0x02`, `bytes[73..76]` = `frameIndex` (`uint32_le`), `bytes[77..80]` = `0`, `bytes[81..84]` = `fileHandle` (`uint32_le`). Відповідь (`93 + dataLen` B): `bytes[73..76]` = `dataLen`, `bytes[93..]` = сирий кадр (`GMP4`). (Також існує блочне читання `Type=0x01, Cmd=0x02`, `77 B`).
 - **Закриття (`C->S`, 73 B):** `Type=0x00, Cmd=0x01` + `fileHandle`.
+- **Ключові кадри:** байти метаданих відповіді на читання кадру (`bytes[77..92]`) на перевіреному сервері нульові, тому ключовий кадр визначається за самим потоком (`VideoKeyFrameDetector`): у `GMP4` код `00 00 01 B6` із `vop_coding_type == 0` є лише в ключових кадрах, інші кадри цього коду не містять. Інтервал ключових кадрів — 135–168 кадрів (~5,4–6,7 с), декодування можливе лише з ключового кадру; перший вихід нового VFW-декодера відрізняється від послідовного, з другого кадру після ключового — збігається.
 
 ---
 
@@ -79,5 +80,14 @@
 dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -- proxy 5552 192.0.2.10 5552 scratch\proxy_5552.log
 
 # Перевірка нативного клієнта порту 5552 (авторизація, камера, пошук, відкриття й читання кадрів)
-dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -c Release -- vl5552 192.0.2.10 5552 <user> <pwd> 1
+dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -c Release -- vl5552 192.0.2.10 5552 <user> <pwd> 1 [yyyy-MM-ddTHH:mm:ss]
+
+# Заміри: вхід, індекс, завантаження N фрагментів, скасування й повторне відкриття (через RemoteViewLogClient)
+dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -c Release -- bench5552 192.0.2.10 5552 <user> <pwd> 1 5 [yyyy-MM-dd]
+
+# Один фрагмент одночасно через 1, 2, 4 і знову 1 з'єднання
+dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -c Release -- par5552 192.0.2.10 5552 <user> <pwd> 1 [yyyy-MM-dd] [HH:mm:ss]
+
+# Офлайн-аналіз AVI: ключові кадри за потоком і в idx1, інтервал, час VFW-декодування
+dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -c Release -- avikeys <file.avi | directory>
 ```
