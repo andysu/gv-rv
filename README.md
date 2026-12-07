@@ -94,17 +94,24 @@ gv-rv/
 │       ├── GeoVisionFileNameParser.cs  # Парсинг камер і міток часу з шляхів GeoVision
 │       ├── GitHubUpdateService.cs      # Перевірка релізів на GitHub та завантаження інсталятора
 │       ├── IocpFrameCodec.cs           # Фреймінг IOCPLink, заголовок GVNetHeader і SYSTEMTIME
+│       ├── IVideoFrameDecoder.cs       # Інтерфейс декодера кадрів у BGR24 (VfwFrameDecoder, тестові заглушки)
+│       ├── KeyFrameMap.cs              # Відомі й передбачені ключові кадри фрагмента, старт читання для переходу
 │       ├── LocalDirectoryArchiveSource.cs # Читання локальних/SMB архівів
 │       ├── MotionDetector.cs           # Сітка яскравості, ігнорування OSD та інтервали руху
+│       ├── PlaybackClock.cs            # Годинник відтворення: швидкість, пауза, перехід
+│       ├── ProgressiveAviWriter.cs     # Покадровий запис AVI у .part, idx1 і заголовки при завершенні
 │       ├── RemoteHttpArchiveClient.cs  # HTTP-клієнт індексу GeoHttpServer (/webcam_login, PlayBack)
 │       ├── RemoteViewLogArchiveSource.cs # Реалізація IArchiveSource для віддаленого сервера
 │       ├── RemoteWsPlaybackClient.cs   # WebSocket /rpb клієнт завантаження кадрів у локальний AVI
-│       ├── RemoteViewLogClient.cs      # Нативний TCP-клієнт Remote ViewLog (порт 5552, RSA, AVI)
+│       ├── RemoteViewLogClient.cs      # Нативний TCP-клієнт Remote ViewLog (порт 5552, RSA, AVI, ковзне вікно запитів кадрів)
+│       ├── RemoteFrameSource.cs        # Джерело кадрів віддаленого фрагмента для сесії відтворення (порт 5552)
+│       ├── RemotePlaybackSession.cs    # Відтворення віддаленого фрагмента під час завантаження (буфер, декодування, швидкості)
 │       ├── RemoteLiveClient.cs         # Клієнт живого відео Live View (порти 4550 / 5550)
 │       ├── RemoteLatencyProbe.cs       # Замір пінгу (ICMP/TCP RTT) та адаптивні таймаути
 │       ├── SecretProtector.cs          # Шифрування паролів сервера через Windows DPAPI
 │       ├── TimelineService.cs          # Швидкий пошук сегментів за часом O(log N)
-│       └── VfwFrameDecoder.cs          # Потоковий VFW-декодер кадрів (msvfw32.dll -> BGR24)
+│       ├── VfwFrameDecoder.cs          # Потоковий VFW-декодер кадрів (msvfw32.dll -> BGR24)
+│       └── VideoKeyFrameDetector.cs    # Визначення ключових кадрів за потоком MPEG-4 / H.264
 ├── gv-rv/                              # WPF-клієнт (net8.0-windows, win-x86, EN/UK)
 │   ├── Effects/VideoAdjustmentEffect.cs# WPF ShaderEffect (яскравість, контраст, згладжування)
 │   ├── Shaders/VideoAdjust.hlsl(.ps)   # Скомпільований HLSL pixel shader (ps_2_0)
