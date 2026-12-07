@@ -29,7 +29,7 @@
         <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,10"
                    Text="{Binding [RemoteHostLabel], Source={x:Static loc:Loc.Instance}}" />
         <TextBox x:Name="HostTextBox" Grid.Row="0" Grid.Column="1" Margin="0,0,0,10" Padding="6,4"
-                 Text="192.0.2.10" />
+                 Text="" />
 
         <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,10"
                    Text="{Binding [RemoteViewLogPortLabel], Source={x:Static loc:Loc.Instance}}" />

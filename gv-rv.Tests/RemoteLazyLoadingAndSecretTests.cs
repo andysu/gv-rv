@@ -151,6 +151,41 @@ public class RemoteLazyLoadingAndSecretTests
         Assert.Equal(new[] { 1, 2 }, controller.AvailableCameras);
     }
 
+    [Fact]
+    public void AppSettingsStore_PersistsRemote5552CredentialsAndSettings()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"gv-rv-settings-{Guid.NewGuid():N}.json");
+        try
+        {
+            var store = new AppSettingsStore(tempFile);
+            var protectedPwd = SecretProtector.Protect("my-secret-pass");
+            var saved = store.TrySave(new AppSettings(
+                Language: "uk",
+                RemoteHost: " 192.0.2.10 ",
+                RemoteViewLogPort: 5552,
+                RemoteDaysToLoad: 5,
+                RemoteUsername: " operator1 ",
+                RemoteEncryptedPassword: protectedPwd));
+
+            Assert.True(saved);
+
+            var loaded = store.Load();
+            Assert.Equal("192.0.2.10", loaded.RemoteHost);
+            Assert.Equal(5552, loaded.RemoteViewLogPort);
+            Assert.Equal(5, loaded.RemoteDaysToLoad);
+            Assert.Equal("operator1", loaded.RemoteUsername);
+            Assert.Equal(protectedPwd, loaded.RemoteEncryptedPassword);
+            Assert.Equal("my-secret-pass", SecretProtector.Unprotect(loaded.RemoteEncryptedPassword));
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
+
     private static HttpResponseMessage OkHtml(string html) =>
         new(HttpStatusCode.OK)
         {

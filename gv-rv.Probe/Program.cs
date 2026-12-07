@@ -28,14 +28,14 @@ internal static class Program
         {
             case "tcp":
             {
-                var host = args.Length > 1 ? args[1] : "192.0.2.10";
+                var host = args.Length > 1 ? args[1] : "127.0.0.1";
                 var port = args.Length > 2 && int.TryParse(args[2], out var p) ? p : 5552;
                 await ProbeTcpAsync(host, port);
                 break;
             }
             case "ws":
             {
-                var host = args.Length > 1 ? args[1] : "192.0.2.10";
+                var host = args.Length > 1 ? args[1] : "127.0.0.1";
                 var port = args.Length > 2 && int.TryParse(args[2], out var p) ? p : 80;
                 var path = args.Length > 3 ? args[3] : "/rpb";
                 await ProbeWebSocketAsync(host, port, path);
@@ -44,7 +44,7 @@ internal static class Program
             case "proxy":
             {
                 var listenPort = args.Length > 1 && int.TryParse(args[1], out var lp) ? lp : 5552;
-                var targetHost = args.Length > 2 ? args[2] : "192.0.2.10";
+                var targetHost = args.Length > 2 ? args[2] : "127.0.0.1";
                 var targetPort = args.Length > 3 && int.TryParse(args[3], out var tp) ? tp : 5552;
                 var logFile = args.Length > 4 ? args[4] : null;
                 await RunHexProxyAsync(listenPort, targetHost, targetPort, logFile);
@@ -74,7 +74,7 @@ internal static class Program
             }
             case "ws-rpb":
             {
-                var host = args.Length > 1 ? args[1] : "192.0.2.10";
+                var host = args.Length > 1 ? args[1] : "127.0.0.1";
                 var port = args.Length > 2 && int.TryParse(args[2], out var p) ? p : 80;
                 var cam = args.Length > 3 && int.TryParse(args[3], out var c) ? c : 1;
                 var start = args.Length > 4 && DateTime.TryParse(args[4], out var dt)

@@ -8,7 +8,7 @@ internal static class GeoWsStreamClient
     public static async Task RunPlaybackProbeAsync(string host, int port, int camOneBased, DateTime startLocal, int durationSec)
     {
         var endLocal = startLocal.AddSeconds(durationSec);
-        var options = new RemoteViewLogConnectionOptions(host, 5552, "test-user", "test-password");
+        var options = new RemoteViewLogConnectionOptions(host, 5552, "user", "password");
         var source = new RemoteViewLogArchiveSource(options, httpPort: port);
         var segment = new ArchiveSegment(
             CameraId: camOneBased,

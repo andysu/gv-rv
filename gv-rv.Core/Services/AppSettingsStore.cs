@@ -46,29 +46,7 @@ public sealed class AppSettingsStore
                 return new AppSettings(Language: defaultLang);
             }
 
-            var lang = string.IsNullOrWhiteSpace(parsed.Language)
-                ? defaultLang
-                : NormalizeLanguage(parsed.Language);
-
-            var dir = string.IsNullOrWhiteSpace(parsed.ArchiveDirectory)
-                ? null
-                : parsed.ArchiveDirectory.Trim();
-
-            var resolvedTheme = parsed.ResolveThemeMode();
-            if (!Enum.IsDefined(resolvedTheme))
-            {
-                resolvedTheme = parsed.IsDarkTheme ? AppThemeMode.Dark : AppThemeMode.Light;
-            }
-
-            return new AppSettings(
-                lang,
-                resolvedTheme == AppThemeMode.Dark,
-                dir,
-                ClampFinite(parsed.VideoBrightness, -0.5, 0.5, 0.0),
-                ClampFinite(parsed.VideoContrast, 0.5, 2.0, 1.0),
-                ClampFinite(parsed.VideoSmoothness, 0.0, 1.0, 0.0),
-                parsed.AutoCheckUpdates,
-                resolvedTheme);
+            return NormalizeSettings(parsed, defaultLang);
         }
         catch (IOException)
         {
@@ -88,21 +66,7 @@ public sealed class AppSettingsStore
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        var resolvedTheme = settings.ResolveThemeMode();
-        if (!Enum.IsDefined(resolvedTheme))
-        {
-            resolvedTheme = AppThemeMode.Light;
-        }
-
-        var normalized = new AppSettings(
-            NormalizeLanguage(settings.Language),
-            resolvedTheme == AppThemeMode.Dark,
-            string.IsNullOrWhiteSpace(settings.ArchiveDirectory) ? null : settings.ArchiveDirectory.Trim(),
-            ClampFinite(settings.VideoBrightness, -0.5, 0.5, 0.0),
-            ClampFinite(settings.VideoContrast, 0.5, 2.0, 1.0),
-            ClampFinite(settings.VideoSmoothness, 0.0, 1.0, 0.0),
-            settings.AutoCheckUpdates,
-            resolvedTheme);
+        var normalized = NormalizeSettings(settings, "en");
 
         try
         {
@@ -124,6 +88,48 @@ public sealed class AppSettingsStore
         {
             return false;
         }
+    }
+
+    private static AppSettings NormalizeSettings(AppSettings source, string fallbackLanguage)
+    {
+        var lang = string.IsNullOrWhiteSpace(source.Language)
+            ? NormalizeLanguage(fallbackLanguage)
+            : NormalizeLanguage(source.Language);
+
+        var dir = string.IsNullOrWhiteSpace(source.ArchiveDirectory)
+            ? null
+            : source.ArchiveDirectory.Trim();
+
+        var resolvedTheme = source.ResolveThemeMode();
+        if (!Enum.IsDefined(resolvedTheme))
+        {
+            resolvedTheme = source.IsDarkTheme ? AppThemeMode.Dark : AppThemeMode.Light;
+        }
+
+        var remoteHost = string.IsNullOrWhiteSpace(source.RemoteHost) ? null : source.RemoteHost.Trim();
+        var remoteHttpPort = source.RemoteHttpPort is >= 1 and <= 65535 ? source.RemoteHttpPort : null;
+        var remoteViewLogPort = source.RemoteViewLogPort is >= 1 and <= 65535 ? source.RemoteViewLogPort : null;
+        var remoteDays = source.RemoteDaysToLoad is >= 1 and <= 90 ? source.RemoteDaysToLoad : null;
+        var remoteUsername = string.IsNullOrWhiteSpace(source.RemoteUsername) ? null : source.RemoteUsername.Trim();
+        var remoteEncryptedPassword = string.IsNullOrWhiteSpace(source.RemoteEncryptedPassword)
+            ? null
+            : source.RemoteEncryptedPassword.Trim();
+
+        return new AppSettings(
+            Language: lang,
+            IsDarkTheme: resolvedTheme == AppThemeMode.Dark,
+            ArchiveDirectory: dir,
+            VideoBrightness: ClampFinite(source.VideoBrightness, -0.5, 0.5, 0.0),
+            VideoContrast: ClampFinite(source.VideoContrast, 0.5, 2.0, 1.0),
+            VideoSmoothness: ClampFinite(source.VideoSmoothness, 0.0, 1.0, 0.0),
+            AutoCheckUpdates: source.AutoCheckUpdates,
+            ThemeMode: resolvedTheme,
+            RemoteHost: remoteHost,
+            RemoteHttpPort: remoteHttpPort,
+            RemoteViewLogPort: remoteViewLogPort,
+            RemoteDaysToLoad: remoteDays,
+            RemoteUsername: remoteUsername,
+            RemoteEncryptedPassword: remoteEncryptedPassword);
     }
 
     public static string NormalizeLanguage(string? languageCode) =>
