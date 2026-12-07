@@ -50,12 +50,14 @@ public class ResourceAndThemeParityTests
         return keys;
     }
 
-    [Fact]
-    public void LocalizationResources_HaveMatchingNonEmptyKeys()
+    [Theory]
+    [InlineData("gv-rv")]
+    [InlineData("gv-live")]
+    public void LocalizationResources_HaveMatchingNonEmptyKeys(string project)
     {
         var root = FindRepoRoot();
-        var en = ReadResxEntries(Path.Combine(root, "gv-rv", "Resources", "Strings.resx"));
-        var uk = ReadResxEntries(Path.Combine(root, "gv-rv", "Resources", "Strings.uk.resx"));
+        var en = ReadResxEntries(Path.Combine(root, project, "Resources", "Strings.resx"));
+        var uk = ReadResxEntries(Path.Combine(root, project, "Resources", "Strings.uk.resx"));
 
         Assert.NotEmpty(en);
         Assert.Equal(en.Keys.OrderBy(k => k), uk.Keys.OrderBy(k => k));
@@ -82,10 +84,24 @@ public class ResourceAndThemeParityTests
     }
 
     [Fact]
-    public void AppXamlAndResxFiles_AreValidXml()
+    public void LiveThemeDictionaries_HaveMatchingKeys()
     {
         var root = FindRepoRoot();
-        var appDir = Path.Combine(root, "gv-rv");
+        var themesDir = Path.Combine(root, "gv-live", "Themes");
+        var lightKeys = ReadThemeKeys(Path.Combine(themesDir, "LightTheme.xaml"));
+        var darkKeys = ReadThemeKeys(Path.Combine(themesDir, "DarkTheme.xaml"));
+
+        Assert.NotEmpty(lightKeys);
+        Assert.Equal(lightKeys.OrderBy(k => k), darkKeys.OrderBy(k => k));
+    }
+
+    [Theory]
+    [InlineData("gv-rv")]
+    [InlineData("gv-live")]
+    public void AppXamlAndResxFiles_AreValidXml(string project)
+    {
+        var root = FindRepoRoot();
+        var appDir = Path.Combine(root, project);
         var files = Directory.EnumerateFiles(appDir, "*.xaml", SearchOption.AllDirectories)
             .Concat(Directory.EnumerateFiles(appDir, "*.resx", SearchOption.AllDirectories))
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
