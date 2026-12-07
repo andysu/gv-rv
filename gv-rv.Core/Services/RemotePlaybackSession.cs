@@ -296,8 +296,15 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
             throw new InvalidDataException("The remote segment has no video frames.");
         }
 
-        var decoder = _decoderFactory(info.BitmapInfoHeader)
-            ?? throw new NotSupportedException($"No video decoder for '{RemoteViewLogClient.GetFourCc(info.BitmapInfoHeader)}'.");
+        var decoder = _decoderFactory(info.BitmapInfoHeader);
+        if (decoder is null)
+        {
+            var fourCc = RemoteViewLogClient.GetFourCc(info.BitmapInfoHeader);
+            AppLog.Warn("session", $"No video decoder for '{fourCc}'");
+            throw new NotSupportedException($"No video decoder for '{fourCc}'.");
+        }
+
+        AppLog.Info("session", $"Opened: {info.FrameCount} frames, {info.Fps:F1} fps, decoder {decoder.Width}x{decoder.Height}, start at {startPosition?.TotalSeconds ?? 0:F1} s");
 
         bool disposedMeanwhile;
         lock (_sync)
@@ -409,6 +416,8 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
 
             target = IndexAt(position);
         }
+
+        AppLog.Info("session", $"Seek to {position.TotalSeconds:F1} s (frame {target})");
 
         return RestartAsync(map => SelectSeekStart(map, target), FrameTimeUnlocked(target), keyOnly: null, catchUpTarget: target);
     }
@@ -677,6 +686,7 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
             if (generation == _generation && _error is null)
             {
                 _error = error;
+                AppLog.Warn("session", $"Failed: {error.GetType().Name}: {error.Message}");
             }
         }
     }

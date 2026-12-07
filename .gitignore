@@ -28,3 +28,6 @@ prereqs/codecs/*
 !.vscode/tasks.json
 !.vscode/launch.json
 !.vscode/extensions.json
+
+# Local server settings for gv-rv.Probe (credentials)
+.env

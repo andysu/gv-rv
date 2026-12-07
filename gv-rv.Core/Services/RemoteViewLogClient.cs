@@ -234,8 +234,9 @@ public sealed class RemoteViewLogClient : IDisposable
 
             writer.Complete(ComputeFps(openInfo, (uint)writer.FrameCount));
         }
-        catch when (!cancelledCleanly)
+        catch (Exception ex) when (!cancelledCleanly)
         {
+            LogFailure($"Download cam {cameraOneBased} {segmentStartLocal:yyyy-MM-dd HH:mm:ss}", ex, cancellationToken);
             ResetConnection();
             throw;
         }
@@ -260,8 +261,9 @@ public sealed class RemoteViewLogClient : IDisposable
             await EnsureConnectedCoreAsync(cancellationToken).ConfigureAwait(false);
             return await OpenSegmentCoreAsync(cameraOneBased, segmentStartLocal, cancellationToken).ConfigureAwait(false);
         }
-        catch
+        catch (Exception ex)
         {
+            LogFailure($"Open cam {cameraOneBased} {segmentStartLocal:yyyy-MM-dd HH:mm:ss}", ex, cancellationToken);
             ResetConnection();
             throw;
         }
@@ -316,8 +318,9 @@ public sealed class RemoteViewLogClient : IDisposable
                 _port,
                 cancellationToken).ConfigureAwait(false);
         }
-        catch
+        catch (Exception ex)
         {
+            LogFailure($"Read frames (handle 0x{file.FileHandle:X})", ex, cancellationToken);
             ResetConnection();
             throw;
         }
@@ -401,6 +404,10 @@ public sealed class RemoteViewLogClient : IDisposable
             BinaryPrimitives.WriteUInt32LittleEndian(findReq.AsSpan(89, 4), 4);
             var findResp = await SendAndReceiveAsync(findReq, cancellationToken).ConfigureAwait(false);
             aviPath = ParseFindFileResponse(findResp);
+            AppLog.Info("5552", $"Find file cam {cameraOneBased} handle 0x{camHandle:X} at {candidateTime:yyyy-MM-dd HH:mm:ss.fff}: " +
+                (string.IsNullOrWhiteSpace(aviPath)
+                    ? $"not found (len={findResp.Length}, status={(findResp.Length > 69 ? findResp[69] : -1)})"
+                    : $"'{aviPath}'"));
             if (!string.IsNullOrWhiteSpace(aviPath))
             {
                 break;
@@ -422,8 +429,17 @@ public sealed class RemoteViewLogClient : IDisposable
         pathBytes.CopyTo(openReq, 85);
 
         var openResp = await SendAndReceiveAsync(openReq, cancellationToken).ConfigureAwait(false);
-        var info = ParseOpenAviResponse(openResp)
-            ?? throw new InvalidDataException($"Failed to open remote AVI '{aviPath}'.");
+        var info = ParseOpenAviResponse(openResp);
+        if (info is null)
+        {
+            AppLog.Warn("5552", $"Open failed for '{aviPath}' (len={openResp.Length})");
+            throw new InvalidDataException($"Failed to open remote AVI '{aviPath}'.");
+        }
+
+        AppLog.Info("5552", $"Opened '{aviPath}': handle 0x{info.FileHandle:X}, {info.FrameCount} frames, " +
+            $"{GetFourCc(info.BitmapInfoHeader)} {BinaryPrimitives.ReadInt32LittleEndian(info.BitmapInfoHeader.AsSpan(4, 4))}x" +
+            $"{Math.Abs(BinaryPrimitives.ReadInt32LittleEndian(info.BitmapInfoHeader.AsSpan(8, 4)))}, " +
+            $"{info.StartTime:HH:mm:ss}-{info.EndTime:HH:mm:ss}");
         return info with { ConnectionId = _connectionId };
     }
 
@@ -640,6 +656,7 @@ public sealed class RemoteViewLogClient : IDisposable
         }
 
         ResetConnection();
+        var connectWatch = System.Diagnostics.Stopwatch.StartNew();
         var tcp = new TcpClient { NoDelay = true };
         using (var connectCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
         {
@@ -696,12 +713,15 @@ public sealed class RemoteViewLogClient : IDisposable
                 ServerName = svrEnd > 73
                     ? Encoding.ASCII.GetString(authResp, 73, svrEnd - 73)
                     : _host;
+                AppLog.Info("5552", $"Connected to {_host}:{_port} (server '{ServerName}') in {connectWatch.ElapsedMilliseconds} ms");
                 return;
             }
         }
 
         ResetConnection();
-        throw new UnauthorizedAccessException($"Remote ViewLog authentication failed for user '{_username}' on {_host}:{_port}.");
+        AppLog.Warn("5552", $"Authentication failed on {_host}:{_port}");
+        // The user name stays out of the message: it is shown on tiles and written to the log.
+        throw new UnauthorizedAccessException($"Remote ViewLog authentication failed on {_host}:{_port}.");
     }
 
     private async Task<byte[]> SendAndReceiveAsync(byte[] requestFrame, CancellationToken cancellationToken)
@@ -971,8 +991,25 @@ public sealed class RemoteViewLogClient : IDisposable
         }
     }
 
+    private static void LogFailure(string operation, Exception error, CancellationToken cancellationToken)
+    {
+        if (error is OperationCanceledException && cancellationToken.IsCancellationRequested)
+        {
+            AppLog.Info("5552", $"{operation}: cancelled ({error.Message})");
+        }
+        else
+        {
+            AppLog.Warn("5552", $"{operation} failed: {error.GetType().Name}: {error.Message}");
+        }
+    }
+
     private void ResetConnection()
     {
+        if (_stream is not null)
+        {
+            AppLog.Info("5552", $"Connection to {_host}:{_port} reset");
+        }
+
         Interlocked.Increment(ref _connectionId);
         _cameraHandles.Clear();
         try { _stream?.Dispose(); } catch { }

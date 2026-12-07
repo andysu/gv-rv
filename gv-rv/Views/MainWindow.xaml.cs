@@ -284,6 +284,7 @@ public partial class MainWindow : Window
 
         _archiveStatusKey = "IndexingArchive";
         UpdateArchiveStatusText();
+        AppLog.Info("archive", $"Open source {source.Kind} '{source.DisplayName}'");
 
         try
         {
@@ -325,6 +326,7 @@ public partial class MainWindow : Window
                 });
 
                 var finalResult = await remoteSource.LoadIndexAsync(progress, token);
+                LogIndexResult(finalResult);
                 _archiveSource = source;
                 if (!firstSuccessInvoked)
                 {
@@ -351,6 +353,7 @@ public partial class MainWindow : Window
             else
             {
                 var result = await source.LoadIndexAsync(token);
+                LogIndexResult(result);
                 _archiveSource = source;
                 _controller.LoadIndex(result);
                 _lastIndexResult = result;
@@ -374,6 +377,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("archive", "Indexing failed", ex);
             _lastIndexResult = null;
             _archiveStatusKey = "IndexingError";
             UpdateArchiveStatusText();
@@ -387,6 +391,16 @@ public partial class MainWindow : Window
             OpenArchiveButton.IsEnabled = true;
             OpenRemoteButton.IsEnabled = true;
         }
+    }
+
+    private static void LogIndexResult(ArchiveIndexResult result)
+    {
+        var cameras = result.Segments
+            .GroupBy(static s => s.CameraId)
+            .OrderBy(static g => g.Key)
+            .Select(static g => $"{g.Key}:{g.Count()}");
+        AppLog.Info("archive", $"Index: {result.Segments.Count} segments in {result.Elapsed.TotalMilliseconds:F0} ms, " +
+            $"{result.SkippedFiles.Count} skipped; by camera {string.Join(", ", cameras)}");
     }
 
     private void RefreshCameraList(bool selectFirst)
@@ -813,10 +827,12 @@ public partial class MainWindow : Window
 
         if (CanPlayAsSession(source, segment, out var remoteSource))
         {
+            AppLog.Info("tile", $"Tile {_tiles.IndexOf(tile)}: cam {cameraId} {segment.StartTime:yyyy-MM-dd HH:mm:ss} at {offset.TotalSeconds:F1} s via session");
             _ = StartTileSessionAsync(tile, remoteSource, cameraId, segment, offset, autoPlay && _isPlaying);
             return;
         }
 
+        AppLog.Info("tile", $"Tile {_tiles.IndexOf(tile)}: cam {cameraId} {segment.StartTime:yyyy-MM-dd HH:mm:ss} at {offset.TotalSeconds:F1} s via file");
         var cts = new CancellationTokenSource();
         _tileLoadCts[tile] = cts;
         _ = MaterializeAndLoadTileAsync(tile, source, cameraId, segment, offset, activeDate, autoPlay, cts.Token);
@@ -917,6 +933,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            AppLog.Warn("tile", $"Session start failed: cam {segment.CameraId} {segment.StartTime:yyyy-MM-dd HH:mm:ss}", ex);
             tile.FailCurrentSegment(segment, "InvalidAvi", ex.Message);
             ArchiveStatusText.Text = ex.Message;
         }
@@ -991,6 +1008,7 @@ public partial class MainWindow : Window
 
             if (!isValid)
             {
+                AppLog.Warn("tile", $"Segment file invalid: cam {segment.CameraId} {segment.StartTime:yyyy-MM-dd HH:mm:ss} '{playablePath}': {errorDetail}");
                 tile.FailCurrentSegment(segment, "InvalidAvi", errorDetail);
                 if (!string.IsNullOrWhiteSpace(errorDetail))
                 {
@@ -1527,8 +1545,11 @@ public partial class MainWindow : Window
         {
             var failures = _consecutiveFailures.GetValueOrDefault(tile) + 1;
             _consecutiveFailures[tile] = failures;
+            AppLog.Warn("tile", $"Tile {_tiles.IndexOf(tile)}: cam {failedSegment.CameraId} {failedSegment.StartTime:yyyy-MM-dd HH:mm:ss} failed " +
+                $"({failures} in a row): {tile.LastFailureDetail}");
             if (failures > MaxConsecutiveSegmentFailures)
             {
+                AppLog.Warn("tile", $"Tile {_tiles.IndexOf(tile)}: stopped after {MaxConsecutiveSegmentFailures} failed segments in a row");
                 _consecutiveFailures.Remove(tile);
                 CancelTileLoad(tile);
                 FinishNoNextSegment(tile, "CorruptedNoNext");
@@ -1683,7 +1704,9 @@ public partial class MainWindow : Window
 
     private void FinishNoNextSegment(CameraTileControl tile, string endMessageKey)
     {
-        tile.Clear(tile.CameraId, endMessageKey);
+        AppLog.Info("tile", $"Tile {_tiles.IndexOf(tile)}: cam {tile.CameraId} stopped ({endMessageKey})");
+        // After failures the reason of the last one stays visible.
+        tile.Clear(tile.CameraId, endMessageKey, endMessageKey == "CorruptedNoNext" ? tile.LastFailureDetail : null);
         if (tile.CameraId == _controller.PrimaryCameraId)
         {
             _isPlaying = false;

@@ -205,7 +205,10 @@ public partial class CameraTileControl : UserControl
         _standbyPlayer.Pause();
     }
 
-    public void Clear(int cameraId, string statusResourceKey = "")
+    /// <summary>Reason of the last failed segment (shown when the tile stops after failures).</summary>
+    public string? LastFailureDetail { get; private set; }
+
+    public void Clear(int cameraId, string statusResourceKey = "", string? statusDetail = null)
     {
         HideLoading();
         CameraId = cameraId;
@@ -213,7 +216,8 @@ public partial class CameraTileControl : UserControl
         _pendingSeekOffset = TimeSpan.Zero;
         _lastOverlaySecondStamp = -1;
         _statusKey = statusResourceKey;
-        _statusDetail = null;
+        _statusDetail = statusDetail;
+        LastFailureDetail = null;
 
         StopSession();
         _activePlayer.Stop();
@@ -607,6 +611,8 @@ public partial class CameraTileControl : UserControl
         ResetStandbyPlayer();
         _statusKey = statusResourceKey;
         _statusDetail = detail;
+        LastFailureDetail = detail;
+        AppLog.Warn("tile", $"Cam {segment.CameraId} {segment.StartTime:yyyy-MM-dd HH:mm:ss}: {statusResourceKey} {detail}");
         RefreshLocalizedText();
         SegmentFailed?.Invoke(this, segment);
     }
@@ -841,6 +847,8 @@ public partial class CameraTileControl : UserControl
         _statusDetail = IsGeoVisionCodecRegistered()
             ? e.ErrorException.Message
             : Loc.Instance["CodecMissingError"];
+        LastFailureDetail = _statusDetail;
+        AppLog.Warn("tile", $"Cam {CurrentSegment?.CameraId} {CurrentSegment?.StartTime:yyyy-MM-dd HH:mm:ss}: MediaElement failed: {e.ErrorException.Message}");
         RefreshLocalizedText();
 
         if (CurrentSegment is not null)
@@ -900,9 +908,13 @@ public partial class CameraTileControl : UserControl
         }
         else
         {
-            StatusText.Text = _statusDetail is not null
-                ? Loc.Instance.Format(_statusKey, _statusDetail)
-                : Loc.Instance[_statusKey];
+            // Messages without a {0} placeholder show the detail on the next line.
+            var message = Loc.Instance[_statusKey];
+            StatusText.Text = string.IsNullOrWhiteSpace(_statusDetail)
+                ? message
+                : message.Contains("{0}", StringComparison.Ordinal)
+                    ? Loc.Instance.Format(_statusKey, _statusDetail)
+                    : message + Environment.NewLine + _statusDetail;
             StatusText.Visibility = Visibility.Visible;
         }
     }

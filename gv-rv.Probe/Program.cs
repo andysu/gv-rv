@@ -12,6 +12,7 @@ internal static class Program
 
     private static async Task<int> Main(string[] args)
     {
+        args = ProbeEnv.Apply(args);
         if (args.Length == 0)
         {
             Console.WriteLine("Usage:");
@@ -25,6 +26,9 @@ internal static class Program
             Console.WriteLine("  dotnet run -- avikeys <file.avi | directory>");
             Console.WriteLine("  dotnet run -- bench5552 <host> <port> <user> <pwd> [cam1Based] [count] [yyyy-MM-dd]");
             Console.WriteLine("  dotnet run -- play5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-dd]");
+            Console.WriteLine();
+            Console.WriteLine("With a .env file (GVRV_HOST, GVRV_PORT, GVRV_USER, GVRV_PASSWORD) in the project folder,");
+            Console.WriteLine("<host> <port> <user> <pwd> may be omitted (play5552 9 2026-12-07) or given as '-'.");
             return 0;
         }
 
