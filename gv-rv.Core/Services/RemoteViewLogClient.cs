@@ -208,33 +208,14 @@ public sealed class RemoteViewLogClient : IDisposable
             var openInfo = ParseOpenAviResponse(openResp)
                 ?? throw new InvalidDataException($"Failed to open remote AVI '{aviPath}'.");
 
-            var frames = new List<RemoteVideoFrame>((int)Math.Min(openInfo.FrameCount, 65536));
+            List<RemoteVideoFrame> frames;
             try
             {
-                for (uint f = 0; f < openInfo.FrameCount; f++)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    var rfReq = BuildHeader(85, 0x00, 0x02, 0x01, _channel, _reqId++);
-                    BinaryPrimitives.WriteUInt32LittleEndian(rfReq.AsSpan(73, 4), f);
-                    BinaryPrimitives.WriteUInt32LittleEndian(rfReq.AsSpan(81, 4), openInfo.FileHandle);
-
-                    var rfResp = await SendAndReceiveAsync(rfReq, cancellationToken).ConfigureAwait(false);
-                    if (rfResp.Length <= 93)
-                    {
-                        break;
-                    }
-
-                    var dataLen = (int)BinaryPrimitives.ReadUInt32LittleEndian(rfResp.AsSpan(73, 4));
-                    if (dataLen <= 0 || 93 + dataLen > rfResp.Length)
-                    {
-                        break;
-                    }
-
-                    var payload = rfResp.AsSpan(93, dataLen).ToArray();
-                    var isKey = f == 0 || (rfResp[77] & 0x01) != 0;
-                    frames.Add(new RemoteVideoFrame(payload, isKey, default));
-                }
+                frames = await ReadFramesPipelinedAsync(
+                    _stream!,
+                    openInfo.FileHandle,
+                    openInfo.FrameCount,
+                    cancellationToken).ConfigureAwait(false);
             }
             finally
             {
@@ -297,7 +278,7 @@ public sealed class RemoteViewLogClient : IDisposable
             return null;
         }
 
-        GeoSystemTime.TryRead(resp.AsSpan(117, 16), out var lastWrite);
+        var hasValidLastWrite = GeoSystemTime.TryRead(resp.AsSpan(117, 16), out var lastWrite);
         var dates = new List<DateOnly>();
         for (var off = 134; off + 4 <= resp.Length; off += 4)
         {
@@ -321,6 +302,11 @@ public sealed class RemoteViewLogClient : IDisposable
                     // Skip invalid calendar date.
                 }
             }
+        }
+
+        if (!hasValidLastWrite || dates.Count == 0)
+        {
+            return null;
         }
 
         return new Remote5552Camera(cameraOneBased, camName, handle, lastWrite, dates);
@@ -468,7 +454,7 @@ public sealed class RemoteViewLogClient : IDisposable
         }
 
         ResetConnection();
-        var tcp = new TcpClient();
+        var tcp = new TcpClient { NoDelay = true };
         using (var connectCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
         {
             connectCts.CancelAfter(_timeoutProfile.HttpRequestTimeout);
@@ -554,21 +540,119 @@ public sealed class RemoteViewLogClient : IDisposable
         }
     }
 
+    private async Task<List<RemoteVideoFrame>> ReadFramesPipelinedAsync(
+        NetworkStream stream,
+        uint fileHandle,
+        uint frameCount,
+        CancellationToken cancellationToken)
+    {
+        const int batchSize = 16;
+        var frames = new List<RemoteVideoFrame>((int)Math.Min(frameCount, 65536));
+        var reqIdToIndex = new Dictionary<uint, int>(batchSize);
+        var batchFrames = new RemoteVideoFrame?[batchSize];
+
+        uint f = 0;
+        while (f < frameCount)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var count = (int)Math.Min(batchSize, frameCount - f);
+            var batchBuffer = new byte[count * 85];
+            reqIdToIndex.Clear();
+            Array.Clear(batchFrames, 0, count);
+
+            for (var i = 0; i < count; i++)
+            {
+                var reqId = _reqId++;
+                reqIdToIndex[reqId] = i;
+                var reqOffset = i * 85;
+                WriteHeader(batchBuffer.AsSpan(reqOffset, 85), 85, 0x00, 0x02, 0x01, _channel, reqId);
+                BinaryPrimitives.WriteUInt32LittleEndian(batchBuffer.AsSpan(reqOffset + 73, 4), f + (uint)i);
+                BinaryPrimitives.WriteUInt32LittleEndian(batchBuffer.AsSpan(reqOffset + 81, 4), fileHandle);
+            }
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(_timeoutProfile.HttpRequestTimeout);
+            var ct = timeoutCts.Token;
+
+            try
+            {
+                await stream.WriteAsync(batchBuffer, ct).ConfigureAwait(false);
+                await stream.FlushAsync(ct).ConfigureAwait(false);
+
+                var eofReached = false;
+                for (var i = 0; i < count; i++)
+                {
+                    var rfResp = await ReadFrameAsync(stream, ct).ConfigureAwait(false);
+                    if (rfResp.Length <= 93)
+                    {
+                        eofReached = true;
+                        continue;
+                    }
+
+                    var dataLen = (int)BinaryPrimitives.ReadUInt32LittleEndian(rfResp.AsSpan(73, 4));
+                    if (dataLen <= 0 || 93 + dataLen > rfResp.Length)
+                    {
+                        eofReached = true;
+                        continue;
+                    }
+
+                    var respReqId = BinaryPrimitives.ReadUInt32LittleEndian(rfResp.AsSpan(17, 4));
+                    var slot = reqIdToIndex.TryGetValue(respReqId, out var mapped) ? mapped : i;
+                    var frameIndex = f + (uint)slot;
+                    var payload = rfResp.AsSpan(93, dataLen).ToArray();
+                    var isKey = frameIndex == 0 || (rfResp[77] & 0x01) != 0;
+                    batchFrames[slot] = new RemoteVideoFrame(payload, isKey, default);
+                }
+
+                for (var i = 0; i < count; i++)
+                {
+                    if (batchFrames[i] is { } frame)
+                    {
+                        frames.Add(frame);
+                    }
+                    else
+                    {
+                        eofReached = true;
+                        break;
+                    }
+                }
+
+                if (eofReached)
+                {
+                    break;
+                }
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new TimeoutException($"Timed out reading video frames from {_host}:{_port}.");
+            }
+
+            f += (uint)count;
+        }
+
+        return frames;
+    }
+
     private static byte[] BuildHeader(int totalBytes, byte type, byte cmd, byte flags, uint channel, uint reqId)
     {
         var frame = new byte[totalBytes];
+        WriteHeader(frame, totalBytes, type, cmd, flags, channel, reqId);
+        return frame;
+    }
+
+    private static void WriteHeader(Span<byte> frame, int totalBytes, byte type, byte cmd, byte flags, uint channel, uint reqId)
+    {
         var payloadLen = (uint)(totalBytes - 5);
         frame[0] = 0x00;
-        BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(1, 4), payloadLen);
+        BinaryPrimitives.WriteUInt32LittleEndian(frame.Slice(1, 4), payloadLen);
         frame[5] = 0xB8;
         frame[6] = type;
         frame[7] = cmd;
         frame[8] = flags;
-        BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(9, 4), channel);
-        BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(13, 4), payloadLen);
-        BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(17, 4), reqId);
+        BinaryPrimitives.WriteUInt32LittleEndian(frame.Slice(9, 4), channel);
+        BinaryPrimitives.WriteUInt32LittleEndian(frame.Slice(13, 4), payloadLen);
+        BinaryPrimitives.WriteUInt32LittleEndian(frame.Slice(17, 4), reqId);
         frame[21] = 0x05;
-        return frame;
     }
 
     private static async Task SendFrameAsync(NetworkStream stream, byte[] frame, CancellationToken ct)

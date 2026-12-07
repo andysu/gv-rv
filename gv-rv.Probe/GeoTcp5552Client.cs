@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -16,7 +17,7 @@ internal static class GeoTcp5552Client
         int camIndex = 1,
         DateTime? seekTime = null)
     {
-        using var tcp = new TcpClient();
+        using var tcp = new TcpClient { NoDelay = true };
         await tcp.ConnectAsync(host, port);
         using var stream = tcp.GetStream();
         stream.ReadTimeout = 10000;
@@ -175,28 +176,59 @@ internal static class GeoTcp5552Client
         var frameCount = BinaryPrimitives.ReadUInt32LittleEndian(openResp.AsSpan(149, 4));
         Console.WriteLine($"OpenAVI -> fileHandle=0x{fileHandle:X}, {w}x{h} {fourcc}, frames={frameCount}");
 
-        // 7. Read all frames via 0x00/0x02 (idx@77, fh@81) and write AVI
+        // 7. Read all frames via pipelined 0x00/0x02 (batch=16, idx@73, fh@81) and write AVI
+        var sw = Stopwatch.StartNew();
         var frames = new List<RemoteVideoFrame>((int)frameCount);
         GeoSystemTime.TryRead(openResp.AsSpan(117, 16), out var aviStart);
         GeoSystemTime.TryRead(openResp.AsSpan(133, 16), out var aviEnd);
-        for (uint f = 0; f < frameCount; f++)
+        const int batchSize = 16;
+        uint f = 0;
+        while (f < frameCount)
         {
-            var rfReq = BuildHeader(85, 0x00, 0x02, 0x01, channel, reqId++);
-            BinaryPrimitives.WriteUInt32LittleEndian(rfReq.AsSpan(73, 4), f);
-            BinaryPrimitives.WriteUInt32LittleEndian(rfReq.AsSpan(81, 4), fileHandle);
-            await SendFrameAsync(stream, rfReq);
-            var rfResp = await ReadFrameAsync(stream);
-            if (rfResp.Length <= 93) break;
-            var dataLen = (int)BinaryPrimitives.ReadUInt32LittleEndian(rfResp.AsSpan(73, 4));
-            if (dataLen <= 0 || 93 + dataLen > rfResp.Length) break;
-            if (f < 3)
+            var count = (int)Math.Min(batchSize, frameCount - f);
+            var batchBuf = new byte[count * 85];
+            for (var i = 0; i < count; i++)
             {
-                Console.WriteLine($"Frame[{f}]: dataLen={dataLen}, meta={BitConverter.ToString(rfResp, 77, 16)}");
+                var rfReq = BuildHeader(85, 0x00, 0x02, 0x01, channel, reqId++);
+                BinaryPrimitives.WriteUInt32LittleEndian(rfReq.AsSpan(73, 4), f + (uint)i);
+                BinaryPrimitives.WriteUInt32LittleEndian(rfReq.AsSpan(81, 4), fileHandle);
+                rfReq.CopyTo(batchBuf, i * 85);
             }
-            var payload = rfResp.AsSpan(93, dataLen).ToArray();
-            var isKey = f == 0 || (rfResp[77] & 1) != 0;
-            frames.Add(new RemoteVideoFrame(payload, isKey, default));
+
+            await SendFrameAsync(stream, batchBuf);
+            var eof = false;
+            for (var i = 0; i < count; i++)
+            {
+                var rfResp = await ReadFrameAsync(stream);
+                if (rfResp.Length <= 93)
+                {
+                    eof = true;
+                    continue;
+                }
+
+                var dataLen = (int)BinaryPrimitives.ReadUInt32LittleEndian(rfResp.AsSpan(73, 4));
+                if (dataLen <= 0 || 93 + dataLen > rfResp.Length)
+                {
+                    eof = true;
+                    continue;
+                }
+
+                var idx = f + (uint)i;
+                if (idx < 3)
+                {
+                    Console.WriteLine($"Frame[{idx}]: dataLen={dataLen}, meta={BitConverter.ToString(rfResp, 77, 16)}");
+                }
+
+                var payload = rfResp.AsSpan(93, dataLen).ToArray();
+                var isKey = idx == 0 || (rfResp[77] & 1) != 0;
+                frames.Add(new RemoteVideoFrame(payload, isKey, default));
+            }
+
+            if (eof) break;
+            f += (uint)count;
         }
+        sw.Stop();
+        Console.WriteLine($"Downloaded {frames.Count} frames in {sw.ElapsedMilliseconds} ms (pipelined batch={batchSize}).");
 
         var outAvi = Path.Combine(Path.GetTempPath(), "gv-rv-test-5552.avi");
         var durSec = (aviEnd - aviStart).TotalSeconds;

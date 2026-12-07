@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using GvRv.Core.Services;
@@ -31,6 +33,39 @@ public class RemoteViewLogClientTests
         Assert.Equal(0x8Cu, cam.CameraHandle);
         Assert.Equal(new DateTime(2026, 12, 6, 19, 15, 22), cam.LastWriteTime);
         Assert.Equal(new[] { new DateOnly(2026, 12, 5), new DateOnly(2026, 12, 6) }, cam.AvailableDates);
+    }
+
+    [Fact]
+    public void ParseCameraInfoResponse_ReturnsNullWhenNoAvailableDates()
+    {
+        var pkt = new byte[142];
+        pkt[5] = 0x50;
+        pkt[6] = 0x05;
+        pkt[7] = 0x11;
+        pkt[69] = 0x01;
+        Encoding.ASCII.GetBytes("Camera 9\0").CopyTo(pkt, 77);
+        BinaryPrimitives.WriteUInt32LittleEndian(pkt.AsSpan(113, 4), 0x8C);
+        GeoSystemTime.Write(pkt.AsSpan(117, 16), new DateTime(2026, 12, 6, 19, 15, 22));
+        BinaryPrimitives.WriteUInt32LittleEndian(pkt.AsSpan(134, 4), 0);
+
+        Assert.Null(RemoteViewLogClient.ParseCameraInfoResponse(pkt, 9));
+    }
+
+    [Fact]
+    public void ParseCameraInfoResponse_ReturnsNullWhenLastWriteInvalid()
+    {
+        var pkt = new byte[142];
+        pkt[5] = 0x50;
+        pkt[6] = 0x05;
+        pkt[7] = 0x11;
+        pkt[69] = 0x01;
+        Encoding.ASCII.GetBytes("Camera 10\0").CopyTo(pkt, 77);
+        BinaryPrimitives.WriteUInt32LittleEndian(pkt.AsSpan(113, 4), 0x8C);
+        // Zeroed LastWriteTime at 117..132
+        BinaryPrimitives.WriteUInt32LittleEndian(pkt.AsSpan(134, 4), 20261206);
+        BinaryPrimitives.WriteUInt32LittleEndian(pkt.AsSpan(138, 4), 0);
+
+        Assert.Null(RemoteViewLogClient.ParseCameraInfoResponse(pkt, 10));
     }
 
     [Fact]
@@ -129,5 +164,159 @@ public class RemoteViewLogClientTests
         var cipherBe = cipherLe.Reverse().ToArray();
         var decrypted = rsa.Decrypt(cipherBe, RSAEncryptionPadding.Pkcs1);
         Assert.Equal(plain, decrypted);
+    }
+
+    [Fact]
+    public async Task DownloadSegmentToAviAsync_ReadsFramesPipelinedAndWritesValidAvi()
+    {
+        using var rsa = RSA.Create(1024);
+        var rsaParams = rsa.ExportParameters(false);
+        var rsaBlob = new byte[20 + rsaParams.Modulus!.Length];
+        rsaBlob[0] = 0x06;
+        rsaBlob[1] = 0x02;
+        BinaryPrimitives.WriteUInt32LittleEndian(rsaBlob.AsSpan(8, 4), 0x31415352);
+        BinaryPrimitives.WriteInt32LittleEndian(rsaBlob.AsSpan(12, 4), 1024);
+        rsaParams.Exponent!.Reverse().ToArray().CopyTo(rsaBlob, 16);
+        rsaParams.Modulus.Reverse().ToArray().CopyTo(rsaBlob, 20);
+
+        const int totalFrames = 35; // 16 + 16 + 3
+        var closeReceived = false;
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        var serverTask = Task.Run(async () =>
+        {
+            using var client = await listener.AcceptTcpClientAsync();
+            using var stream = client.GetStream();
+            while (true)
+            {
+                var hdr = new byte[5];
+                var read = 0;
+                while (read < 5)
+                {
+                    var n = await stream.ReadAsync(hdr.AsMemory(read, 5 - read));
+                    if (n == 0) return;
+                    read += n;
+                }
+
+                var len = BinaryPrimitives.ReadInt32LittleEndian(hdr.AsSpan(1, 4));
+                var req = new byte[5 + len];
+                hdr.CopyTo(req, 0);
+                var bodyRead = 0;
+                while (bodyRead < len)
+                {
+                    var n = await stream.ReadAsync(req.AsMemory(5 + bodyRead, len - bodyRead));
+                    if (n == 0) return;
+                    bodyRead += n;
+                }
+
+                var type = req[6];
+                var cmd = req[7];
+                var reqId = BinaryPrimitives.ReadUInt32LittleEndian(req.AsSpan(17, 4));
+
+                if (type == 0x04 && cmd == 0x00)
+                {
+                    var resp = MakeServerResp(77, type, cmd, reqId);
+                    BinaryPrimitives.WriteInt32LittleEndian(resp.AsSpan(69, 4), 4);
+                    Encoding.ASCII.GetBytes("E:\\\0").CopyTo(resp, 73);
+                    await stream.WriteAsync(resp);
+                }
+                else if (type == 0x04 && cmd == 0x03)
+                {
+                    var resp = MakeServerResp(73 + rsaBlob.Length, type, cmd, reqId);
+                    BinaryPrimitives.WriteInt32LittleEndian(resp.AsSpan(69, 4), rsaBlob.Length);
+                    rsaBlob.CopyTo(resp, 73);
+                    await stream.WriteAsync(resp);
+                }
+                else if (type == 0x04 && cmd == 0x04)
+                {
+                    var resp = MakeServerResp(84, type, cmd, reqId);
+                    resp[69] = 0x01;
+                    Encoding.ASCII.GetBytes("TESTSVR\0").CopyTo(resp, 73);
+                    await stream.WriteAsync(resp);
+                }
+                else if (type == 0x05 && cmd == 0x11)
+                {
+                    var resp = MakeServerResp(142, type, cmd, reqId);
+                    resp[69] = 0x01;
+                    Encoding.ASCII.GetBytes("Camera 1\0").CopyTo(resp, 77);
+                    BinaryPrimitives.WriteUInt32LittleEndian(resp.AsSpan(113, 4), 0x8C);
+                    GeoSystemTime.Write(resp.AsSpan(117, 16), new DateTime(2026, 12, 6, 12, 0, 0));
+                    BinaryPrimitives.WriteUInt32LittleEndian(resp.AsSpan(134, 4), 20261206);
+                    await stream.WriteAsync(resp);
+                }
+                else if (type == 0x05 && cmd == 0x08)
+                {
+                    var pathBytes = Encoding.ASCII.GetBytes(@"E:\cam01\1206\Event20261206120000001.Avi");
+                    var resp = MakeServerResp(73 + pathBytes.Length, type, cmd, reqId);
+                    resp[69] = 0x01;
+                    BinaryPrimitives.WriteUInt16LittleEndian(resp.AsSpan(71, 2), (ushort)pathBytes.Length);
+                    pathBytes.CopyTo(resp, 73);
+                    await stream.WriteAsync(resp);
+                }
+                else if (type == 0x00 && cmd == 0x12)
+                {
+                    var resp = MakeServerResp(153, 0x00, 0x00, reqId);
+                    BinaryPrimitives.WriteUInt32LittleEndian(resp.AsSpan(73, 4), 0x10);
+                    BinaryPrimitives.WriteInt32LittleEndian(resp.AsSpan(77, 4), 40);
+                    BinaryPrimitives.WriteInt32LittleEndian(resp.AsSpan(81, 4), 320);
+                    BinaryPrimitives.WriteInt32LittleEndian(resp.AsSpan(85, 4), 240);
+                    Encoding.ASCII.GetBytes("GMP4").CopyTo(resp, 93);
+                    GeoSystemTime.Write(resp.AsSpan(117, 16), new DateTime(2026, 12, 6, 12, 0, 0));
+                    GeoSystemTime.Write(resp.AsSpan(133, 16), new DateTime(2026, 12, 6, 12, 0, 5));
+                    BinaryPrimitives.WriteUInt32LittleEndian(resp.AsSpan(149, 4), totalFrames);
+                    await stream.WriteAsync(resp);
+                }
+                else if (type == 0x00 && cmd == 0x02)
+                {
+                    var frameIdx = BinaryPrimitives.ReadUInt32LittleEndian(req.AsSpan(73, 4));
+                    var payload = new byte[128];
+                    BinaryPrimitives.WriteUInt32LittleEndian(payload, frameIdx);
+                    var resp = MakeServerResp(93 + payload.Length, type, cmd, reqId);
+                    BinaryPrimitives.WriteInt32LittleEndian(resp.AsSpan(73, 4), payload.Length);
+                    resp[77] = (byte)(frameIdx == 0 ? 0x01 : 0x00);
+                    payload.CopyTo(resp, 93);
+                    await stream.WriteAsync(resp);
+                }
+                else if (type == 0x00 && cmd == 0x01)
+                {
+                    closeReceived = true;
+                    return;
+                }
+            }
+        });
+
+        var tempAvi = Path.Combine(Path.GetTempPath(), $"gv-rv-test-{Guid.NewGuid():N}.avi");
+        try
+        {
+            using var client = new RemoteViewLogClient("127.0.0.1", port, "admin", "pass");
+            await client.DownloadSegmentToAviAsync(1, new DateTime(2026, 12, 6, 12, 0, 0), tempAvi);
+            await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.True(closeReceived);
+            Assert.True(File.Exists(tempAvi));
+            Assert.True(AviHeaderValidator.IsValidAviFile(tempAvi));
+        }
+        finally
+        {
+            if (File.Exists(tempAvi))
+            {
+                File.Delete(tempAvi);
+            }
+        }
+    }
+
+    private static byte[] MakeServerResp(int totalBytes, byte type, byte cmd, uint reqId)
+    {
+        var frame = new byte[totalBytes];
+        var payloadLen = (uint)(totalBytes - 5);
+        frame[0] = 0x00;
+        BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(1, 4), payloadLen);
+        frame[5] = 0x50;
+        frame[6] = type;
+        frame[7] = cmd;
+        BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(17, 4), reqId);
+        return frame;
     }
 }
