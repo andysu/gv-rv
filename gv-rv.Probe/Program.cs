@@ -24,6 +24,7 @@ internal static class Program
             Console.WriteLine("  dotnet run -- par5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-dd] [HH:mm:ss]");
             Console.WriteLine("  dotnet run -- avikeys <file.avi | directory>");
             Console.WriteLine("  dotnet run -- bench5552 <host> <port> <user> <pwd> [cam1Based] [count] [yyyy-MM-dd]");
+            Console.WriteLine("  dotnet run -- play5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-dd]");
             return 0;
         }
 
@@ -120,6 +121,21 @@ internal static class Program
                 var count = args.Length > 6 && int.TryParse(args[6], out var n) ? Math.Clamp(n, 1, 50) : 5;
                 DateOnly? day = args.Length > 7 && DateOnly.TryParseExact(args[7], "yyyy-MM-dd", out var d) ? d : null;
                 await Bench5552.RunAsync(host, port, args[3], args[4], cam, count, day);
+                break;
+            }
+            case "play5552":
+            {
+                if (args.Length < 5)
+                {
+                    Console.WriteLine("Usage: play5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-dd]");
+                    return 1;
+                }
+
+                var host = args[1];
+                var port = int.TryParse(args[2], out var p) ? p : 5552;
+                var cam = args.Length > 5 && int.TryParse(args[5], out var c) ? c : 1;
+                DateOnly? day = args.Length > 6 && DateOnly.TryParseExact(args[6], "yyyy-MM-dd", out var d) ? d : null;
+                await Play5552.RunAsync(host, port, args[3], args[4], cam, day);
                 break;
             }
             case "par5552":

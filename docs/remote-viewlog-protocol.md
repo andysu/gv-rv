@@ -94,6 +94,9 @@ dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -c Release -- vl5552 192.0.2
 # Заміри: вхід, індекс, завантаження N фрагментів, скасування й повторне відкриття (через RemoteViewLogClient)
 dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -c Release -- bench5552 192.0.2.10 5552 <user> <pwd> 1 5 [yyyy-MM-dd]
 
+# Відтворення під час завантаження (RemotePlaybackSession + VFW): перший кадр, переходи, 8x, наступний фрагмент звичайний і підготовлений, повне завантаження для порівняння
+dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -c Release -- play5552 192.0.2.10 5552 <user> <pwd> 1 [yyyy-MM-dd]
+
 # Один фрагмент одночасно через 1, 2, 4 і знову 1 з'єднання
 dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -c Release -- par5552 192.0.2.10 5552 <user> <pwd> 1 [yyyy-MM-dd] [HH:mm:ss]
 
