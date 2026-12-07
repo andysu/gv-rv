@@ -63,27 +63,42 @@ public sealed class GitHubUpdateServiceTests : IDisposable
     [Fact]
     public async Task CheckForUpdatesAsync_DetectsNewerVersionAndSameVersion()
     {
-        const string json = """
-        {
-          "tag_name": "v1.0.11",
-          "html_url": "https://github.com/andysu/gv-rv/releases/tag/v1.0.11",
-          "body": "Release notes",
-          "assets": []
-        }
+        const string assetsHtml = """
+        <ul>
+          <li><a href="/andysu/gv-rv/releases/download/v1.0.33/gv-rv-setup-v1.0.33-win-x86.exe">setup</a></li>
+          <li><a href="/andysu/gv-rv/releases/download/v1.0.33/gv-rv-update-v1.0.33-win-x86.exe">update</a></li>
+        </ul>
         """;
 
-        using var client = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        using var client = new HttpClient(new StubHttpHandler(req =>
         {
-            Content = new StringContent(json, Encoding.UTF8, "application/json")
+            if (req.RequestUri!.AbsolutePath.EndsWith("/releases/latest", StringComparison.Ordinal))
+            {
+                var resp = new HttpResponseMessage(HttpStatusCode.Found);
+                resp.Headers.Location = new Uri("/andysu/gv-rv/releases/tag/v1.0.33", UriKind.Relative);
+                return resp;
+            }
+
+            if (req.RequestUri.AbsolutePath.EndsWith("/releases/expanded_assets/v1.0.33", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(assetsHtml, Encoding.UTF8, "text/html")
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
         }));
         using var service = new GitHubUpdateService(client);
 
-        var newer = await service.CheckForUpdatesAsync(new Version(1, 0, 10, 0));
+        var newer = await service.CheckForUpdatesAsync(new Version(1, 0, 32, 0));
         Assert.True(newer.IsUpdateAvailable);
         Assert.Null(newer.ErrorMessage);
-        Assert.Equal(new Version(1, 0, 11, 0), newer.LatestRelease?.Version);
+        Assert.Equal(new Version(1, 0, 33, 0), newer.LatestRelease?.Version);
+        Assert.Equal("gv-rv-update-v1.0.33-win-x86.exe", newer.LatestRelease?.InstallerAsset?.Name);
+        Assert.Equal("https://github.com/andysu/gv-rv/releases/download/v1.0.33/gv-rv-update-v1.0.33-win-x86.exe", newer.LatestRelease?.InstallerAsset?.DownloadUrl);
 
-        var same = await service.CheckForUpdatesAsync(new Version(1, 0, 11, 0));
+        var same = await service.CheckForUpdatesAsync(new Version(1, 0, 33, 0));
         Assert.False(same.IsUpdateAvailable);
         Assert.Null(same.ErrorMessage);
     }
@@ -107,29 +122,31 @@ public sealed class GitHubUpdateServiceTests : IDisposable
     [Fact]
     public async Task CheckForUpdatesAsync_FallsBackToReleasesListOn404ForPreReleaseOrEmptyReleases()
     {
-        const string preReleaseListJson = """
-        [
-          {
-            "tag_name": "v1.0.12",
-            "prerelease": true,
-            "draft": false,
-            "html_url": "https://github.com/andysu/gv-rv/releases/tag/v1.0.12",
-            "body": "Pre-release build",
-            "assets": []
-          }
-        ]
+        const string preReleaseHtml = """
+        <a href="/andysu/gv-rv/releases/tag/v1.0.12">v1.0.12</a>
         """;
 
         using var preReleaseClient = new HttpClient(new StubHttpHandler(req =>
         {
             if (req.RequestUri!.AbsolutePath.EndsWith("/releases/latest", StringComparison.Ordinal))
             {
-                return new HttpResponseMessage(HttpStatusCode.NotFound) { ReasonPhrase = "Not Found" };
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("<html><body>No latest</body></html>", Encoding.UTF8, "text/html")
+                };
+            }
+
+            if (req.RequestUri.AbsolutePath.EndsWith("/releases", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(preReleaseHtml, Encoding.UTF8, "text/html")
+                };
             }
 
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(preReleaseListJson, Encoding.UTF8, "application/json")
+                Content = new StringContent(string.Empty, Encoding.UTF8, "text/html")
             };
         }));
         using var service = new GitHubUpdateService(preReleaseClient);
@@ -143,17 +160,9 @@ public sealed class GitHubUpdateServiceTests : IDisposable
         Assert.False(current.IsUpdateAvailable);
         Assert.Null(current.ErrorMessage);
 
-        using var emptyClient = new HttpClient(new StubHttpHandler(req =>
+        using var emptyClient = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            if (req.RequestUri!.AbsolutePath.EndsWith("/releases/latest", StringComparison.Ordinal))
-            {
-                return new HttpResponseMessage(HttpStatusCode.NotFound) { ReasonPhrase = "Not Found" };
-            }
-
-            return new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent("[]", Encoding.UTF8, "application/json")
-            };
+            Content = new StringContent("<html><body>No releases</body></html>", Encoding.UTF8, "text/html")
         }));
         using var emptyService = new GitHubUpdateService(emptyClient);
 
@@ -197,30 +206,26 @@ public sealed class GitHubUpdateServiceTests : IDisposable
     [Fact]
     public async Task CheckForUpdatesAsync_PrefersLiteUpdateInstallerOverFullSetup()
     {
-        const string json = """
-            {
-              "tag_name": "v1.0.22",
-              "html_url": "https://github.com/andysu/gv-rv/releases/tag/v1.0.22",
-              "body": "Release 1.0.22",
-              "draft": false,
-              "assets": [
-                {
-                  "name": "gv-rv-setup-v1.0.22-win-x86.exe",
-                  "size": 70000000,
-                  "browser_download_url": "https://github.com/andysu/gv-rv/releases/download/v1.0.22/gv-rv-setup-v1.0.22-win-x86.exe"
-                },
-                {
-                  "name": "gv-rv-update-v1.0.22-win-x86.exe",
-                  "size": 12000000,
-                  "browser_download_url": "https://github.com/andysu/gv-rv/releases/download/v1.0.22/gv-rv-update-v1.0.22-win-x86.exe"
-                }
-              ]
-            }
+        const string assetsHtml = """
+            <ul>
+              <li><a href="/andysu/gv-rv/releases/download/v1.0.22/gv-rv-setup-v1.0.22-win-x86.exe">setup</a></li>
+              <li><a href="/andysu/gv-rv/releases/download/v1.0.22/gv-rv-update-v1.0.22-win-x86.exe">update</a></li>
+            </ul>
             """;
 
-        using var client = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        using var client = new HttpClient(new StubHttpHandler(req =>
         {
-            Content = new StringContent(json, Encoding.UTF8, "application/json")
+            if (req.RequestUri!.AbsolutePath.EndsWith("/releases/latest", StringComparison.Ordinal))
+            {
+                var resp = new HttpResponseMessage(HttpStatusCode.Found);
+                resp.Headers.Location = new Uri("https://github.com/andysu/gv-rv/releases/tag/v1.0.22");
+                return resp;
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(assetsHtml, Encoding.UTF8, "text/html")
+            };
         }));
         using var service = new GitHubUpdateService(client);
 
@@ -229,31 +234,30 @@ public sealed class GitHubUpdateServiceTests : IDisposable
         Assert.True(result.IsUpdateAvailable);
         Assert.NotNull(result.LatestRelease?.InstallerAsset);
         Assert.Equal("gv-rv-update-v1.0.22-win-x86.exe", result.LatestRelease!.InstallerAsset!.Name);
-        Assert.Equal(12000000, result.LatestRelease.InstallerAsset.SizeBytes);
     }
 
     [Fact]
     public async Task CheckForUpdatesAsync_FallsBackToFullSetupWhenLiteAssetIsMissing()
     {
-        const string json = """
-            {
-              "tag_name": "v1.0.21",
-              "html_url": "https://github.com/andysu/gv-rv/releases/tag/v1.0.21",
-              "body": "Release 1.0.21",
-              "draft": false,
-              "assets": [
-                {
-                  "name": "gv-rv-setup-v1.0.21-win-x86.exe",
-                  "size": 70342753,
-                  "browser_download_url": "https://github.com/andysu/gv-rv/releases/download/v1.0.21/gv-rv-setup-v1.0.21-win-x86.exe"
-                }
-              ]
-            }
+        const string assetsHtml = """
+            <ul>
+              <li><a href="/andysu/gv-rv/releases/download/v1.0.21/gv-rv-setup-v1.0.21-win-x86.exe">setup</a></li>
+            </ul>
             """;
 
-        using var client = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        using var client = new HttpClient(new StubHttpHandler(req =>
         {
-            Content = new StringContent(json, Encoding.UTF8, "application/json")
+            if (req.RequestUri!.AbsolutePath.EndsWith("/releases/latest", StringComparison.Ordinal))
+            {
+                var resp = new HttpResponseMessage(HttpStatusCode.Found);
+                resp.Headers.Location = new Uri("https://github.com/andysu/gv-rv/releases/tag/v1.0.21");
+                return resp;
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(assetsHtml, Encoding.UTF8, "text/html")
+            };
         }));
         using var service = new GitHubUpdateService(client);
 

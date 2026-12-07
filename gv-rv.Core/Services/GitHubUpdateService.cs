@@ -1,6 +1,8 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using GvRv.Core.Models;
 
 namespace GvRv.Core.Services;
@@ -18,8 +20,10 @@ public sealed class GitHubUpdateService : IDisposable
 
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
-    private readonly string _latestReleaseApiUrl;
-    private readonly string _releasesListApiUrl;
+    private readonly string _owner;
+    private readonly string _repo;
+    private readonly string _latestReleaseWebUrl;
+    private readonly string _releasesListWebUrl;
 
     public GitHubUpdateService(
         HttpClient? httpClient = null,
@@ -40,8 +44,10 @@ public sealed class GitHubUpdateService : IDisposable
             _ownsHttpClient = false;
         }
 
-        _latestReleaseApiUrl = $"https://api.github.com/repos/{owner}/{repo}/releases/latest";
-        _releasesListApiUrl = $"https://api.github.com/repos/{owner}/{repo}/releases?per_page=10";
+        _owner = owner;
+        _repo = repo;
+        _latestReleaseWebUrl = $"https://github.com/{owner}/{repo}/releases/latest";
+        _releasesListWebUrl = $"https://github.com/{owner}/{repo}/releases";
     }
 
     public static Version GetCurrentAppVersion(Assembly? assembly = null)
@@ -244,14 +250,15 @@ public sealed class GitHubUpdateService : IDisposable
 
         try
         {
-            using var response = await SendGitHubGetAsync(_latestReleaseApiUrl, normalizedCurrent, cancellationToken);
-            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            using var response = await SendGitHubWebGetAsync(_latestReleaseWebUrl, normalizedCurrent, cancellationToken);
+            if (!response.IsSuccessStatusCode &&
+                response.StatusCode is not HttpStatusCode.Found and not HttpStatusCode.MovedPermanently and not HttpStatusCode.RedirectKeepVerb)
             {
-                return await CheckReleasesListFallbackAsync(normalizedCurrent, cancellationToken);
-            }
+                if (response.StatusCode == HttpStatusCode.NotFound)
+                {
+                    return new UpdateCheckResult(false, normalizedCurrent, null);
+                }
 
-            if (!response.IsSuccessStatusCode)
-            {
                 return new UpdateCheckResult(
                     IsUpdateAvailable: false,
                     CurrentVersion: normalizedCurrent,
@@ -259,16 +266,68 @@ public sealed class GitHubUpdateService : IDisposable
                     ErrorMessage: $"HTTP {(int)response.StatusCode} ({response.ReasonPhrase})");
             }
 
-            var json = await response.Content.ReadAsStringAsync(cancellationToken);
-            var release = ParseLatestReleaseJson(json);
-            if (release is null)
+            var tagName = ExtractTagFromUri(response.Headers.Location)
+                          ?? ExtractTagFromUri(response.RequestMessage?.RequestUri);
+
+            var pageHtml = response.Content is not null
+                ? await response.Content.ReadAsStringAsync(cancellationToken)
+                : string.Empty;
+
+            if (string.IsNullOrWhiteSpace(tagName))
+            {
+                tagName = ExtractFirstTagFromHtml(pageHtml, _owner, _repo);
+            }
+
+            if (string.IsNullOrWhiteSpace(tagName))
+            {
+                using var listResponse = await SendGitHubWebGetAsync(_releasesListWebUrl, normalizedCurrent, cancellationToken);
+                if (listResponse.IsSuccessStatusCode && listResponse.Content is not null)
+                {
+                    var listHtml = await listResponse.Content.ReadAsStringAsync(cancellationToken);
+                    tagName = ExtractFirstTagFromHtml(listHtml, _owner, _repo);
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(tagName))
+            {
+                return new UpdateCheckResult(
+                    IsUpdateAvailable: false,
+                    CurrentVersion: normalizedCurrent,
+                    LatestRelease: null);
+            }
+
+            var parsedVersion = TryParseVersion(tagName);
+            if (parsedVersion is null)
             {
                 return new UpdateCheckResult(
                     IsUpdateAvailable: false,
                     CurrentVersion: normalizedCurrent,
                     LatestRelease: null,
-                    ErrorMessage: "Invalid GitHub release metadata.");
+                    ErrorMessage: "Invalid GitHub release tag.");
             }
+
+            var assetsUrl = $"https://github.com/{_owner}/{_repo}/releases/expanded_assets/{Uri.EscapeDataString(tagName)}";
+            GitHubReleaseAsset? installerAsset = null;
+            using (var assetsResp = await SendGitHubWebGetAsync(assetsUrl, normalizedCurrent, cancellationToken))
+            {
+                if (assetsResp.IsSuccessStatusCode && assetsResp.Content is not null)
+                {
+                    var assetsHtml = await assetsResp.Content.ReadAsStringAsync(cancellationToken);
+                    installerAsset = ParseInstallerAssetFromExpandedAssetsHtml(assetsHtml, _owner, _repo, tagName);
+                }
+            }
+
+            installerAsset ??= new GitHubReleaseAsset(
+                $"{DefaultLiteInstallerPrefix}{tagName}{DefaultInstallerSuffix}",
+                $"https://github.com/{_owner}/{_repo}/releases/download/{Uri.EscapeDataString(tagName)}/{DefaultLiteInstallerPrefix}{tagName}{DefaultInstallerSuffix}",
+                0);
+
+            var release = new GitHubReleaseInfo(
+                TagName: tagName,
+                Version: parsedVersion,
+                HtmlUrl: $"https://github.com/{_owner}/{_repo}/releases/tag/{Uri.EscapeDataString(tagName)}",
+                ReleaseNotes: $"GitHub Release {tagName}",
+                InstallerAsset: installerAsset);
 
             var isNewer = release.Version > normalizedCurrent;
             return new UpdateCheckResult(isNewer, normalizedCurrent, release);
@@ -287,42 +346,91 @@ public sealed class GitHubUpdateService : IDisposable
         }
     }
 
-    private async Task<UpdateCheckResult> CheckReleasesListFallbackAsync(
-        Version normalizedCurrent,
-        CancellationToken cancellationToken)
+    public static string? ExtractTagFromUri(Uri? uri)
     {
-        using var response = await SendGitHubGetAsync(_releasesListApiUrl, normalizedCurrent, cancellationToken);
-        if (!response.IsSuccessStatusCode)
+        if (uri is null)
         {
-            return new UpdateCheckResult(
-                IsUpdateAvailable: false,
-                CurrentVersion: normalizedCurrent,
-                LatestRelease: null,
-                ErrorMessage: $"HTTP {(int)response.StatusCode} ({response.ReasonPhrase})");
+            return null;
         }
 
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
-        var release = ParseLatestFromReleasesListJson(json);
-        if (release is null)
+        var path = uri.IsAbsoluteUri ? uri.AbsolutePath : uri.OriginalString;
+        const string marker = "/releases/tag/";
+        var idx = path.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (idx < 0)
         {
-            return new UpdateCheckResult(
-                IsUpdateAvailable: false,
-                CurrentVersion: normalizedCurrent,
-                LatestRelease: null);
+            return null;
         }
 
-        var isNewer = release.Version > normalizedCurrent;
-        return new UpdateCheckResult(isNewer, normalizedCurrent, release);
+        var tag = path[(idx + marker.Length)..].Trim('/');
+        var queryIdx = tag.IndexOfAny(['?', '#']);
+        if (queryIdx >= 0)
+        {
+            tag = tag[..queryIdx];
+        }
+
+        return string.IsNullOrWhiteSpace(tag) ? null : Uri.UnescapeDataString(tag);
     }
 
-    private Task<HttpResponseMessage> SendGitHubGetAsync(
+    public static string? ExtractFirstTagFromHtml(string? html, string owner = DefaultOwner, string repo = DefaultRepo)
+    {
+        if (string.IsNullOrWhiteSpace(html))
+        {
+            return null;
+        }
+
+        var pattern = $@"/{Regex.Escape(owner)}/{Regex.Escape(repo)}/releases/tag/([^""'/?#\s<]+)";
+        var match = Regex.Match(html, pattern, RegexOptions.IgnoreCase);
+        return match.Success ? Uri.UnescapeDataString(match.Groups[1].Value) : null;
+    }
+
+    public static GitHubReleaseAsset? ParseInstallerAssetFromExpandedAssetsHtml(
+        string? html,
+        string owner = DefaultOwner,
+        string repo = DefaultRepo,
+        string? tagName = null)
+    {
+        if (string.IsNullOrWhiteSpace(html))
+        {
+            return null;
+        }
+
+        var pattern = $@"href=[""'](/{Regex.Escape(owner)}/{Regex.Escape(repo)}/releases/download/[^""']+)[""']";
+        var matches = Regex.Matches(html, pattern, RegexOptions.IgnoreCase);
+        GitHubReleaseAsset? liteAsset = null;
+        GitHubReleaseAsset? fullAsset = null;
+
+        foreach (Match match in matches)
+        {
+            var relUrl = match.Groups[1].Value;
+            var fileName = Uri.UnescapeDataString(Path.GetFileName(relUrl));
+            if (!IsWindowsX86InstallerAsset(fileName))
+            {
+                continue;
+            }
+
+            var absUrl = $"https://github.com{relUrl}";
+            var asset = new GitHubReleaseAsset(fileName, absUrl, 0);
+            if (IsLiteWindowsX86InstallerAsset(fileName))
+            {
+                liteAsset ??= asset;
+            }
+            else
+            {
+                fullAsset ??= asset;
+            }
+        }
+
+        return liteAsset ?? fullAsset;
+    }
+
+    private Task<HttpResponseMessage> SendGitHubWebGetAsync(
         string url,
         Version normalizedCurrent,
         CancellationToken cancellationToken)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue("gv-rv", normalizedCurrent.ToString(3)));
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/html"));
         return _httpClient.SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
     }
 
