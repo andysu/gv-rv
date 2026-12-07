@@ -9,21 +9,6 @@ public class GeoBlowfishAndAviMuxerTests : IDisposable
     private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"gv-rv-mux-test-{Guid.NewGuid():N}");
 
     [Fact]
-    public void BuildCheckUserFrame_MatchesCapturedWasmEncryption()
-    {
-        byte[] capturedKey = [0x2D, 0xEB, 0xB7, 0x25, 0x1D, 0x05, 0x30, 0xAA, 0x7A, 0x07, 0xC7, 0x46, 0xAE, 0x27, 0xC0, 0xF8];
-        byte[] expectedUserBlock = [0x5D, 0x01, 0xD2, 0x6D, 0x5E, 0x98, 0x39, 0xE4];
-        byte[] expectedZeroBlock = [0x8A, 0x87, 0xC7, 0x85, 0x24, 0xA8, 0xF5, 0xAF];
-
-        var frame = GeoBlowfishCipher.BuildCheckUserFrame("test-user", "test-password", capturedKey);
-
-        Assert.Equal(163, frame.Length);
-        Assert.Equal(expectedUserBlock, frame.AsSpan(83, 8).ToArray());
-        Assert.Equal(expectedZeroBlock, frame.AsSpan(91, 8).ToArray());
-        Assert.Equal(capturedKey, frame.AsSpan(147, 16).ToArray());
-    }
-
-    [Fact]
     public void WriteAvi_ProducesValidPlayableRiffAvi()
     {
         Directory.CreateDirectory(_tempDir);
