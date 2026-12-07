@@ -160,9 +160,11 @@ $iscc = Resolve-InnoSetupCompiler
 $repoRoot = $PSScriptRoot
 $propsPath = Join-Path $repoRoot 'Directory.Build.props'
 $appProjectPath = Join-Path $repoRoot 'gv-rv\gv-rv.csproj'
+$liveProjectPath = Join-Path $repoRoot 'gv-live\gv-live.csproj'
 $testsProjectPath = Join-Path $repoRoot 'gv-rv.Tests\gv-rv.Tests.csproj'
 $issPath = Join-Path $repoRoot 'installer\gv-rv.iss'
-$stagingAppDir = Join-Path $OutputDir '_staging\app'
+$stagingAppDir = Join-Path $OutputDir '_staging\gv-rv'
+$stagingLiveDir = Join-Path $OutputDir '_staging\gv-live'
 $stagingCodecDir = Join-Path $OutputDir '_staging\codecs'
 
 $resolvedVersion = Resolve-BuildVersion -PropsPath $propsPath -RequestedVersion $Version -BumpMode $Bump
@@ -186,21 +188,28 @@ if (Test-Path $stagingRoot) {
     Remove-Item -Path $stagingRoot -Recurse -Force
 }
 New-Item -Path $stagingAppDir -ItemType Directory -Force | Out-Null
+New-Item -Path $stagingLiveDir -ItemType Directory -Force | Out-Null
 
-Write-Host "==> Publishing gv-rv v$resolvedVersion (win-x86, framework-dependent, multi-file, en/uk)..." -ForegroundColor Cyan
-& $dotnet publish $appProjectPath -c $Configuration -p:Version=$resolvedVersion -p:DebugType=none -p:DebugSymbols=false -o $stagingAppDir
-if ($LASTEXITCODE -ne 0) {
-    throw "dotnet publish failed with exit code $LASTEXITCODE."
+function Publish-WinX86App {
+    param([string]$ProjectPath, [string]$OutDir, [string]$AppName)
+
+    Write-Host "==> Publishing $AppName v$resolvedVersion (win-x86, framework-dependent, multi-file, en/uk)..." -ForegroundColor Cyan
+    & $dotnet publish $ProjectPath -c $Configuration -p:Version=$resolvedVersion -p:DebugType=none -p:DebugSymbols=false -o $OutDir
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet publish ($AppName) failed with exit code $LASTEXITCODE."
+    }
+
+    $allowedFolders = @('en', 'uk', 'runtimes')
+    $unexpectedCultures = Get-ChildItem -Path $OutDir -Directory |
+        Where-Object { $allowedFolders -notcontains $_.Name }
+    if ($unexpectedCultures) {
+        $names = ($unexpectedCultures | ForEach-Object { $_.Name }) -join ', '
+        throw "Unexpected satellite/output folders found in $AppName publish output: $names"
+    }
 }
 
-# Verify only allowed localization folders (en / uk) exist
-$allowedFolders = @('en', 'uk', 'runtimes')
-$unexpectedCultures = Get-ChildItem -Path $stagingAppDir -Directory |
-    Where-Object { $allowedFolders -notcontains $_.Name }
-if ($unexpectedCultures) {
-    $names = ($unexpectedCultures | ForEach-Object { $_.Name }) -join ', '
-    throw "Unexpected satellite/output folders found in publish output: $names"
-}
+Publish-WinX86App -ProjectPath $appProjectPath -OutDir $stagingAppDir -AppName 'gv-rv'
+Publish-WinX86App -ProjectPath $liveProjectPath -OutDir $stagingLiveDir -AppName 'gv-live'
 
 # 1. Ensure .NET 8 Desktop Runtime (x86) and VC++ 2008 SP1 (x86) installers are cached
 $dotnetCachedFile = Join-Path $repoRoot 'prereqs\dotnet\windowsdesktop-runtime-8-win-x86.exe'
@@ -262,6 +271,7 @@ $installerBaseName = "gv-rv-setup-v$resolvedVersion-win-x86"
 $isccArgs = @(
     "/DAppVersion=$resolvedVersion",
     "/DPublishDir=$stagingAppDir",
+    "/DLivePublishDir=$stagingLiveDir",
     "/DDotNetInstaller=$dotnetCachedFile",
     "/DVCRedist2008Installer=$vc2008CachedFile",
     "/DOutputDir=$OutputDir",
@@ -283,6 +293,7 @@ $liteIsccArgs = @(
     "/DLiteInstaller=1",
     "/DAppVersion=$resolvedVersion",
     "/DPublishDir=$stagingAppDir",
+    "/DLivePublishDir=$stagingLiveDir",
     "/DOutputDir=$OutputDir",
     "/DOutputBaseFilename=$liteInstallerBaseName",
     $issPath

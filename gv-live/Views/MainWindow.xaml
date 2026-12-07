@@ -2,12 +2,13 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:GvLive.Localization"
-        Title="{Binding Source={x:Static loc:Loc.Instance}, Path=[AppTitle]}"
+        Title="gv-live"
         Width="1280"
         Height="780"
         MinWidth="820"
         MinHeight="520"
         WindowStartupLocation="CenterScreen"
+        WindowState="Maximized"
         Background="{DynamicResource WindowBgBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}">
     <Grid>

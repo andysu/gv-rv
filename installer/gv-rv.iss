@@ -4,6 +4,9 @@
 #ifndef PublishDir
   #error "PublishDir must be defined via /DPublishDir=..."
 #endif
+#ifndef LivePublishDir
+  #error "LivePublishDir must be defined via /DLivePublishDir=..."
+#endif
 #ifndef LiteInstaller
   #ifndef DotNetInstaller
     #error "DotNetInstaller must be defined via /DDotNetInstaller=..."
@@ -71,6 +74,22 @@ english.UninstallSuccess=gv-rv has been uninstalled successfully.
 ukrainian.UninstallSuccess=Програму gv-rv успішно видалено.
 english.UninstallFailed=Failed to uninstall existing gv-rv (exit code: %1).
 ukrainian.UninstallFailed=Не вдалося видалити встановлену версію gv-rv (код виходу: %1).
+english.TypeFull=Both applications (gv-rv + gv-live)
+ukrainian.TypeFull=Обидва додатки (gv-rv + gv-live)
+english.TypeCustom=Custom selection
+ukrainian.TypeCustom=Вибіркове встановлення
+english.CompGvRv=gv-rv — Archive Viewer (playback, timeline, motion search)
+ukrainian.CompGvRv=gv-rv — Перегляд архіву (відтворення, таймлайн, пошук руху)
+english.CompGvLive=gv-live — Live View (real-time cameras 1/4/6/8)
+ukrainian.CompGvLive=gv-live — Живий перегляд (камери наживо 1/4/6/8)
+
+[Types]
+Name: "full"; Description: "{cm:TypeFull}"
+Name: "custom"; Description: "{cm:TypeCustom}"; Flags: iscustom
+
+[Components]
+Name: "gvrv"; Description: "{cm:CompGvRv}"; Types: full custom
+Name: "gvlive"; Description: "{cm:CompGvLive}"; Types: full custom
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -79,7 +98,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "{app}"; Permissions: users-modify
 
 [Files]
-Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: gvrv
+Source: "{#LivePublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: gvlive
 #ifndef LiteInstaller
 Source: "{#DotNetInstaller}"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsDotNet8X86
 Source: "{#VCRedist2008Installer}"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsVCRedist2008X86
@@ -97,9 +117,11 @@ Source: "{#CodecDir}\D3dx9d_43.dll"; DestDir: "{sys}"; Flags: onlyifdoesntexist 
 #endif
 
 [Icons]
-Name: "{group}\gv-rv"; Filename: "{app}\gv-rv.exe"
+Name: "{group}\gv-rv"; Filename: "{app}\gv-rv.exe"; Components: gvrv
+Name: "{group}\gv-live"; Filename: "{app}\gv-live.exe"; Components: gvlive
 Name: "{group}\{cm:UninstallProgram,gv-rv}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\gv-rv"; Filename: "{app}\gv-rv.exe"; Tasks: desktopicon
+Name: "{autodesktop}\gv-rv"; Filename: "{app}\gv-rv.exe"; Tasks: desktopicon; Components: gvrv
+Name: "{autodesktop}\gv-live"; Filename: "{app}\gv-live.exe"; Tasks: desktopicon; Components: gvlive
 
 [Run]
 #ifndef LiteInstaller
@@ -123,7 +145,8 @@ Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection Default
 Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\GeoAudioEx.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
 #endif
 #endif
-Filename: "{app}\gv-rv.exe"; Description: "{cm:LaunchProgram,gv-rv}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\gv-rv.exe"; Description: "{cm:LaunchProgram,gv-rv}"; Flags: nowait postinstall skipifsilent; Components: gvrv
+Filename: "{app}\gv-live.exe"; Description: "{cm:LaunchProgram,gv-live}"; Flags: nowait postinstall skipifsilent unchecked; Components: gvlive
 
 [Code]
 const

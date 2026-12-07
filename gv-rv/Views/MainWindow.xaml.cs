@@ -2016,6 +2016,7 @@ public partial class MainWindow : Window
 
     private void RefreshLocalizedUi()
     {
+        Title = AppVersionHelper.FormatWindowTitle(Loc.Instance["AppTitle"], typeof(MainWindow).Assembly);
         UpdateArchiveStatusText();
         UpdatePlayPauseButtonText();
         UpdateThemeButtonText();

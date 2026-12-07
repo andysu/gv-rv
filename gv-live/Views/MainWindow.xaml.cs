@@ -35,6 +35,7 @@ public partial class MainWindow : Window
 
         UpdateToolbarSelectionStyles();
         UpdateConnectionButtonState();
+        UpdateWindowTitle();
         ApplyGridLayout();
         Loaded += OnWindowLoaded;
     }
@@ -407,6 +408,7 @@ public partial class MainWindow : Window
         Loc.Instance.SetLanguage(next);
         App.SaveSettings(App.CurrentSettings with { Language = next });
         UpdateConnectionButtonState();
+        UpdateWindowTitle();
         if (_activeOptions is not null && _cameras.Count > 0)
         {
             ConnectionStatusText.Text = string.Format(Loc.Instance["StatusConnected"], _cameras.Count);
@@ -415,6 +417,11 @@ public partial class MainWindow : Window
         {
             ConnectionStatusText.Text = Loc.Instance["StatusDisconnected"];
         }
+    }
+
+    private void UpdateWindowTitle()
+    {
+        Title = AppVersionHelper.FormatWindowTitle(Loc.Instance["AppTitle"], typeof(MainWindow).Assembly);
     }
 
     protected override void OnClosing(CancelEventArgs e)

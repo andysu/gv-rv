@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:GvRv.Localization"
         xmlns:vm="clr-namespace:GvRv.ViewModels"
-        Title="{Binding [AppTitle], Source={x:Static loc:Loc.Instance}}"
+        Title="gv-rv"
         Icon="pack://application:,,,/Resources/gv-rv.ico"
         Width="1360"
         Height="820"
@@ -13,6 +13,7 @@
         Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="Segoe UI"
         WindowStartupLocation="CenterScreen"
+        WindowState="Maximized"
         PreviewKeyDown="Window_PreviewKeyDown">
     <Grid>
         <Grid.RowDefinitions>
