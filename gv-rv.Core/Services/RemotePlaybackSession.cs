@@ -124,6 +124,10 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
     private bool _paused;
     private bool _buffering = true;
     private bool _restarting;
+
+    // After a seek in all-frames mode: frames from the key frame up to this index are shown as fast as they are
+    // decoded (the clock waits at the target), then playback continues from the target.
+    private uint? _catchUpTarget;
     private bool _readerCompleted;
     private bool _decodeCompleted;
     private bool _ended;
@@ -332,7 +336,7 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
             target = startPosition is { } position && position > TimeSpan.Zero ? IndexAt(position) : 0u;
         }
 
-        await RestartAsync(map => SelectSeekStart(map, target), FrameTimeUnlocked(target), keyOnly: null).ConfigureAwait(false);
+        await RestartAsync(map => SelectSeekStart(map, target), FrameTimeUnlocked(target), keyOnly: null, catchUpTarget: target).ConfigureAwait(false);
     }
 
     public void Play()
@@ -377,13 +381,14 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
 
             _requestedKeyOnly = keyOnly;
             // After a seek the shown frame is the old one until Tick shows a new one; the clock already holds the target.
-            current = !_presentedStale && _presented is not null ? _presented.Index : IndexAt(_clock.GetTime(ts));
+            current = _catchUpTarget
+                ?? (!_presentedStale && _presented is not null ? _presented.Index : IndexAt(_clock.GetTime(ts)));
         }
 
         var clockTime = FrameTimeUnlocked(current);
         return keyOnly
             ? RestartAsync(map => (map.FindKeyAfter(current) ?? Math.Min(current + 1, map.FrameCount - 1), null), clockTime, keyOnly: true)
-            : RestartAsync(map => SelectSeekStart(map, current), clockTime, keyOnly: false);
+            : RestartAsync(map => SelectSeekStart(map, current), clockTime, keyOnly: false, catchUpTarget: current);
     }
 
     /// <summary>Moves playback to <paramref name="position"/>; it continues from the key frame at or before it.</summary>
@@ -405,7 +410,7 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
             target = IndexAt(position);
         }
 
-        return RestartAsync(map => SelectSeekStart(map, target), FrameTimeUnlocked(target), keyOnly: null);
+        return RestartAsync(map => SelectSeekStart(map, target), FrameTimeUnlocked(target), keyOnly: null, catchUpTarget: target);
     }
 
     /// <summary>
@@ -420,6 +425,35 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
             if (!_opened || _disposed || _restarting)
             {
                 return null;
+            }
+
+            if (_catchUpTarget is uint catchUp)
+            {
+                // Frames before the seek target: show the newest decoded one at once, without the clock.
+                FrameSlot? latest = null;
+                while (_ready.Count > 0 && _ready.Peek().Index < catchUp)
+                {
+                    if (latest is not null)
+                    {
+                        ReturnSlot(latest);
+                    }
+
+                    latest = _ready.Dequeue();
+                }
+
+                var reached = _ready.Count > 0 || (_readerCompleted && _decodeCompleted) || _error is not null;
+                var shown = latest is not null ? Present(latest) : null;
+                if (reached)
+                {
+                    // The target frame is shown next as the first frame after the seek; the clock starts from it.
+                    _catchUpTarget = null;
+                    _presentedStale = true;
+                }
+
+                if (shown is not null || !reached)
+                {
+                    return shown;
+                }
             }
 
             FrameSlot? chosen = null;
@@ -463,26 +497,7 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
                 chosen = _ready.Dequeue();
             }
 
-            PlaybackFrame? frame = null;
-            if (chosen is not null)
-            {
-                if (_presented is not null)
-                {
-                    ReturnSlot(_presented);
-                }
-
-                _presented = chosen;
-                _presentedStale = false;
-                _lastPresentedTime = chosen.MediaTime;
-                frame = new PlaybackFrame(
-                    chosen.Index,
-                    chosen.MediaTime,
-                    chosen.IsKeyFrame,
-                    chosen.Pixels,
-                    _decoder!.Width,
-                    _decoder.Height,
-                    _decoder.OutputStride);
-            }
+            var frame = chosen is not null ? Present(chosen) : null;
 
             if (!_buffering && !_ended && _clock.IsRunning && _ready.Count == 0)
             {
@@ -504,6 +519,27 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
 
             return frame;
         }
+    }
+
+    /// <summary>Makes <paramref name="slot"/> the shown frame (under the lock).</summary>
+    private PlaybackFrame Present(FrameSlot slot)
+    {
+        if (_presented is not null)
+        {
+            ReturnSlot(_presented);
+        }
+
+        _presented = slot;
+        _presentedStale = false;
+        _lastPresentedTime = slot.MediaTime;
+        return new PlaybackFrame(
+            slot.Index,
+            slot.MediaTime,
+            slot.IsKeyFrame,
+            slot.Pixels,
+            _decoder!.Width,
+            _decoder.Height,
+            _decoder.OutputStride);
     }
 
     public async ValueTask DisposeAsync()
@@ -649,7 +685,11 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
     /// Stops reading and decoding, drops buffered frames and starts again at the frame chosen by
     /// <paramref name="selectStart"/> (called under the lock with the key frame map).
     /// </summary>
-    private async Task RestartAsync(Func<KeyFrameMap, (uint Start, uint? ScanTarget)> selectStart, TimeSpan clockTime, bool? keyOnly)
+    private async Task RestartAsync(
+        Func<KeyFrameMap, (uint Start, uint? ScanTarget)> selectStart,
+        TimeSpan clockTime,
+        bool? keyOnly,
+        uint? catchUpTarget = null)
     {
         await _controlGate.WaitAsync().ConfigureAwait(false);
         try
@@ -674,6 +714,7 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
                 _decodeCompleted = false;
                 _error = null;
                 _presentedStale = true;
+                _catchUpTarget = null;
                 _clock.Stop(ts);
                 _clock.Set(clockTime, ts);
                 _ready.Clear();
@@ -721,6 +762,7 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
 
                 var generation = _generation;
                 var (start, scanTarget) = selectStart(_map!);
+                _catchUpTarget = !_keyOnly && catchUpTarget is uint goal && goal > start ? goal : null;
                 var run = new ReadRun(this, generation, start, scanTarget, _keyOnly);
                 var cts = new CancellationTokenSource();
                 var ct = cts.Token;

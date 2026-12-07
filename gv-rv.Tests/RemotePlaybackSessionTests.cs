@@ -53,8 +53,9 @@ public class RemotePlaybackSessionTests
         await WaitUntilAsync(() => session.ReadyFrameCount >= 1, "first frame");
 
         Assert.Equal(40u, source.Calls[0][0]);
-        Assert.Equal(40u, session.Tick()?.Index);
-        Assert.Equal(TimeSpan.FromSeconds(4), session.Position);
+        Assert.InRange(session.Tick()!.Index, 40u, 44u); // on the way from the key frame to the target
+        Assert.Equal(TimeSpan.FromSeconds(4.5), session.Position);
+        Assert.Equal(45u, (await TickUntilAsync(session, f => f.Index >= 45)).Index);
     }
 
     [Fact]
@@ -126,10 +127,10 @@ public class RemotePlaybackSessionTests
         Assert.Equal(PlaybackState.Buffering, session.State);
         await WaitUntilAsync(() => session.ReadyFrameCount >= 1, "frames after seek");
 
-        var frame = session.Tick(); // shown as a still before buffering completes
+        var frame = session.Tick(); // on the way to the target, before buffering completes
 
-        Assert.Equal(40u, frame?.Index);
-        Assert.Equal(TimeSpan.FromSeconds(4), session.Position);
+        Assert.InRange(frame!.Index, 40u, 44u);
+        Assert.Equal(TimeSpan.FromSeconds(4.5), session.Position);
         Assert.Equal(40u, source.Calls[^1][0]);
         Assert.True(ContainsPair(decoder.Calls, 40), "key frame after seek must be decoded twice");
     }
@@ -144,11 +145,49 @@ public class RemotePlaybackSessionTests
         await session.SeekAsync(TimeSpan.FromSeconds(4.5)); // frame 45; FallbackScanFrames = 10
         await WaitUntilAsync(() => session.ReadyFrameCount >= 1, "frames after seek");
 
-        Assert.Equal(40u, session.Tick()?.Index);
-        Assert.Equal(TimeSpan.FromSeconds(4), session.Position);
+        Assert.InRange(session.Tick()!.Index, 40u, 44u);
+        Assert.Equal(TimeSpan.FromSeconds(4.5), session.Position);
         Assert.Equal(35u, source.Calls[^1][0]);
         Assert.DoesNotContain(decoder.Calls, i => i > 10 && i < 40);
         Assert.True(ContainsPair(decoder.Calls, 40), "key frame after seek must be decoded twice");
+    }
+
+    [Fact]
+    public async Task Seek_ShowsFramesUpToTargetWithoutWaitingForTheClock_ThenPlaysFromTarget()
+    {
+        var source = new FakeFrameSource(100, 20);
+        var (session, _, time) = await OpenPlayingAsync(source, Options(hint: 20));
+        await using var sessionScope = session;
+
+        await session.SeekAsync(TimeSpan.FromSeconds(5.8)); // frame 58, key frame 40
+        var shown = new List<uint>();
+        var target = await TickUntilAsync(session, f => f.Index >= 58, shown.Add); // the clock does not move
+
+        Assert.Equal(58u, target.Index);
+        Assert.True(shown.Count >= 2, $"expected intermediate frames, got [{string.Join(",", shown)}]");
+        Assert.All(shown.Take(shown.Count - 1), i => Assert.InRange(i, 40u, 57u));
+        Assert.Equal(shown.OrderBy(i => i), shown);
+        Assert.Equal(TimeSpan.FromSeconds(5.8), session.Position);
+
+        // Then normal playback from the target.
+        await WaitUntilAsync(() => session.LastEnqueuedIndex >= 64 && session.ReadyFrameCount >= 1, "prebuffer after target");
+        session.Tick();
+        time.Advance(100);
+        Assert.Equal(59u, (await TickUntilAsync(session, f => f.Index >= 59)).Index);
+    }
+
+    [Fact]
+    public async Task Seek_WhilePaused_StillReachesTheTargetFrame()
+    {
+        var (session, _, _) = await OpenPlayingAsync(new FakeFrameSource(100, 20), Options(hint: 20));
+        await using var sessionScope = session;
+        session.Pause();
+
+        await session.SeekAsync(TimeSpan.FromSeconds(3.3));
+
+        Assert.Equal(33u, (await TickUntilAsync(session, f => f.Index >= 33)).Index);
+        await WaitUntilAsync(() => { session.Tick(); return session.State == PlaybackState.Paused; }, "paused after seek");
+        Assert.Equal(TimeSpan.FromSeconds(3.3), session.Position);
     }
 
     [Fact]
@@ -337,6 +376,31 @@ public class RemotePlaybackSessionTests
         await WaitUntilAsync(() => session.LastEnqueuedIndex >= 5 && session.ReadyFrameCount >= 1, "prebuffer");
         Assert.Equal(0u, session.Tick()?.Index);
         return (session, decoder, time);
+    }
+
+    /// <summary>Calls Tick() like the render loop until a shown frame matches; time does not advance.</summary>
+    private static async Task<PlaybackFrame> TickUntilAsync(
+        RemotePlaybackSession session,
+        Func<PlaybackFrame, bool> match,
+        Action<uint>? onShown = null,
+        int timeoutMs = 5000)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds <= timeoutMs)
+        {
+            if (session.Tick() is { } frame)
+            {
+                onShown?.Invoke(frame.Index);
+                if (match(frame))
+                {
+                    return frame;
+                }
+            }
+
+            await Task.Delay(2);
+        }
+
+        throw new TimeoutException("Timed out waiting for the frame.");
     }
 
     private static bool ContainsPair(IReadOnlyList<uint> calls, uint index)

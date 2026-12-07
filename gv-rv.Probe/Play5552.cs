@@ -150,10 +150,35 @@ internal static class Play5552
         var halfFrame = TimeSpan.FromSeconds(0.5 / Math.Max(1.0, session.Fps));
         sw.Restart();
         await session.SeekAsync(target);
-        var shown = await WaitFrameAsync(session, sw);
-        var atTarget = await WaitFrameAsync(session, sw, f => f.MediaTime >= target - halfFrame);
+        long? shown = null;
+        long? moving = null;
+        long? atTarget = null;
+        var frames = 0;
+        var deadline = sw.Elapsed + StepTimeout;
+        while (atTarget is null && sw.Elapsed < deadline)
+        {
+            if (session.Tick() is { } frame)
+            {
+                frames++;
+                shown ??= sw.ElapsedMilliseconds;
+                if (frames == 2)
+                {
+                    moving = sw.ElapsedMilliseconds;
+                }
+
+                if (frame.MediaTime >= target - halfFrame)
+                {
+                    atTarget = sw.ElapsedMilliseconds;
+                }
+            }
+
+            ThrowIfFailed(session);
+            await Task.Delay(10);
+        }
+
         var playing = await WaitStateAsync(session, sw, PlaybackState.Playing);
         Row($"{label}: first frame", shown, $"target {target.TotalSeconds:F1} s (key frame before it)");
+        Row($"{label}: first motion (2nd frame)", moving, $"{frames} frames shown up to the target");
         Row($"{label}: frame at target", atTarget, string.Empty);
         Row($"{label}: playing", playing, string.Empty);
     }
