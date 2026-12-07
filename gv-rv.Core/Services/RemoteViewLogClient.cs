@@ -27,6 +27,12 @@ public sealed record Remote5552OpenAviInfo(
     uint FrameCount);
 
 /// <summary>
+/// One compressed video frame read from a remote AVI (0x00/0x02). <see cref="IsKeyFrame"/> comes from the bitstream
+/// (<see cref="VideoKeyFrameDetector"/>) because the server leaves the frame metadata bytes empty.
+/// </summary>
+public sealed record RemoteSegmentFrame(uint Index, byte[] Data, bool IsKeyFrame);
+
+/// <summary>
 /// Native TCP client for GeoVision Remote ViewLog server (VLSvr, port 5552).
 /// Uses IOCPLink framing ([0x00, uint32_le len]) and GVNet_Header packets.
 /// </summary>
@@ -147,6 +153,13 @@ public sealed class RemoteViewLogClient : IDisposable
         }
     }
 
+    /// <summary>Number of frame read requests kept in flight on the connection.</summary>
+    public const int DefaultFrameWindow = 16;
+
+    /// <summary>
+    /// Downloads a whole remote segment into a playable AVI. Frames are streamed straight into the file
+    /// (<see cref="ProgressiveAviWriter"/>) with a sliding window of frame requests.
+    /// </summary>
     public async Task DownloadSegmentToAviAsync(
         int cameraOneBased,
         DateTime segmentStartLocal,
@@ -157,97 +170,43 @@ public sealed class RemoteViewLogClient : IDisposable
         try
         {
             await EnsureConnectedCoreAsync(cancellationToken).ConfigureAwait(false);
+            var openInfo = await OpenSegmentCoreAsync(cameraOneBased, segmentStartLocal, cancellationToken).ConfigureAwait(false);
 
-            if (!_cameraHandles.TryGetValue(cameraOneBased, out var camHandle) || camHandle == 0)
-            {
-                var camReq = BuildHeader(117, 0x05, 0x11, 0x01, _channel, _reqId++);
-                camReq[69] = (byte)cameraOneBased;
-                camReq[71] = 0x04;
-                var camResp = await SendAndReceiveAsync(camReq, cancellationToken).ConfigureAwait(false);
-                var cam = ParseCameraInfoResponse(camResp, cameraOneBased)
-                    ?? throw new InvalidOperationException($"Camera {cameraOneBased} is not available on {_host}:{_port}.");
-                camHandle = cam.CameraHandle;
-                _cameraHandles[cameraOneBased] = camHandle;
-            }
-
-            string? aviPath = null;
-            foreach (var candidateTime in new[]
-                     {
-                         segmentStartLocal.AddMilliseconds(1),
-                         segmentStartLocal,
-                         segmentStartLocal.AddSeconds(1)
-                     })
-            {
-                var findReq = BuildHeader(93, 0x05, 0x08, 0x01, _channel, _reqId++);
-                BinaryPrimitives.WriteUInt32LittleEndian(findReq.AsSpan(69, 4), camHandle);
-                GeoSystemTime.Write(findReq.AsSpan(73, 16), candidateTime);
-                BinaryPrimitives.WriteUInt32LittleEndian(findReq.AsSpan(89, 4), 4);
-                var findResp = await SendAndReceiveAsync(findReq, cancellationToken).ConfigureAwait(false);
-                aviPath = ParseFindFileResponse(findResp);
-                if (!string.IsNullOrWhiteSpace(aviPath))
-                {
-                    break;
-                }
-            }
-
-            if (string.IsNullOrWhiteSpace(aviPath))
-            {
-                throw new FileNotFoundException(
-                    $"Remote AVI not found for Cam{cameraOneBased:D2} at {segmentStartLocal:yyyy-MM-dd HH:mm:ss}.");
-            }
-
-            var pathBytes = Encoding.ASCII.GetBytes(aviPath);
-            var openReq = BuildHeader(85 + pathBytes.Length, 0x00, 0x12, 0x01, _channel, _reqId++);
-            BinaryPrimitives.WriteUInt32LittleEndian(openReq.AsSpan(69, 4), 1);
-            BinaryPrimitives.WriteUInt16LittleEndian(openReq.AsSpan(73, 2), 1);
-            BinaryPrimitives.WriteUInt16LittleEndian(openReq.AsSpan(75, 2), (ushort)pathBytes.Length);
-            BinaryPrimitives.WriteUInt32LittleEndian(openReq.AsSpan(77, 4), 0x20);
-            pathBytes.CopyTo(openReq, 85);
-
-            var openResp = await SendAndReceiveAsync(openReq, cancellationToken).ConfigureAwait(false);
-            var openInfo = ParseOpenAviResponse(openResp)
-                ?? throw new InvalidDataException($"Failed to open remote AVI '{aviPath}'.");
-
-            List<RemoteVideoFrame> frames;
+            using var writer = ProgressiveAviWriter.Create(
+                outputAviPath,
+                openInfo.BitmapInfoHeader,
+                ComputeFps(openInfo, openInfo.FrameCount));
             try
             {
-                frames = await ReadFramesPipelinedAsync(
+                await ReadFramesPipelinedAsync(
                     _stream!,
+                    _channel,
+                    NextReqId,
                     openInfo.FileHandle,
-                    openInfo.FrameCount,
+                    FrameRange(0, openInfo.FrameCount),
+                    GetFourCc(openInfo.BitmapInfoHeader),
+                    DefaultFrameWindow,
+                    _timeoutProfile.HttpRequestTimeout,
+                    (frame, _) =>
+                    {
+                        writer.WriteFrame(frame.Data, frame.IsKeyFrame);
+                        return ValueTask.CompletedTask;
+                    },
+                    _host,
+                    _port,
                     cancellationToken).ConfigureAwait(false);
             }
             finally
             {
-                try
-                {
-                    var closeReq = BuildHeader(73, 0x00, 0x01, 0x00, _channel, _reqId++);
-                    BinaryPrimitives.WriteUInt32LittleEndian(closeReq.AsSpan(69, 4), openInfo.FileHandle);
-                    await SendFrameAsync(_stream!, closeReq, CancellationToken.None).ConfigureAwait(false);
-                }
-                catch
-                {
-                    // Best-effort handle close.
-                }
+                await TrySendCloseAsync(openInfo.FileHandle).ConfigureAwait(false);
             }
 
-            if (frames.Count == 0)
+            if (writer.FrameCount == 0)
             {
-                throw new InvalidOperationException($"No video frames read from '{aviPath}'.");
+                throw new InvalidOperationException($"No video frames read for Cam{cameraOneBased:D2} at {segmentStartLocal:yyyy-MM-dd HH:mm:ss}.");
             }
 
-            var durSec = (openInfo.EndTime - openInfo.StartTime).TotalSeconds;
-            var fps = durSec > 0.2 ? frames.Count / durSec : 15.0;
-
-            var dir = Path.GetDirectoryName(outputAviPath);
-            if (!string.IsNullOrWhiteSpace(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            var tempPath = outputAviPath + ".tmp";
-            AviMuxer.WriteAvi(tempPath, openInfo.BitmapInfoHeader, frames, fps);
-            File.Move(tempPath, outputAviPath, overwrite: true);
+            writer.Complete(ComputeFps(openInfo, (uint)writer.FrameCount));
         }
         catch
         {
@@ -257,6 +216,193 @@ public sealed class RemoteViewLogClient : IDisposable
         finally
         {
             _ioGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Finds and opens the remote AVI that starts at <paramref name="segmentStartLocal"/>.
+    /// The returned handle is valid on this connection until <see cref="CloseSegmentAsync"/> or a reconnect.
+    /// </summary>
+    public async Task<Remote5552OpenAviInfo> OpenSegmentAsync(
+        int cameraOneBased,
+        DateTime segmentStartLocal,
+        CancellationToken cancellationToken = default)
+    {
+        await _ioGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await EnsureConnectedCoreAsync(cancellationToken).ConfigureAwait(false);
+            return await OpenSegmentCoreAsync(cameraOneBased, segmentStartLocal, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            ResetConnection();
+            throw;
+        }
+        finally
+        {
+            _ioGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Reads the given frames of an opened remote AVI, keeping up to <paramref name="window"/> requests in flight,
+    /// and passes each frame to <paramref name="onFrame"/> in request order. Stops early at the end of the file.
+    /// Frame indices may be sparse (e.g. key frames only). On cancellation or error the connection is reset,
+    /// which invalidates the file handle.
+    /// </summary>
+    /// <returns>The number of frames delivered.</returns>
+    public async Task<int> ReadFramesAsync(
+        Remote5552OpenAviInfo file,
+        IEnumerable<uint> frameIndices,
+        Func<RemoteSegmentFrame, CancellationToken, ValueTask> onFrame,
+        int window = DefaultFrameWindow,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(frameIndices);
+        ArgumentNullException.ThrowIfNull(onFrame);
+
+        await _ioGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_stream is null)
+            {
+                throw new InvalidOperationException("Connection was reset; the remote AVI must be opened again.");
+            }
+
+            return await ReadFramesPipelinedAsync(
+                _stream,
+                _channel,
+                NextReqId,
+                file.FileHandle,
+                frameIndices,
+                GetFourCc(file.BitmapInfoHeader),
+                window,
+                _timeoutProfile.HttpRequestTimeout,
+                onFrame,
+                _host,
+                _port,
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            ResetConnection();
+            throw;
+        }
+        finally
+        {
+            _ioGate.Release();
+        }
+    }
+
+    /// <summary>Closes a remote AVI handle (best effort).</summary>
+    public async Task CloseSegmentAsync(Remote5552OpenAviInfo file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        await _ioGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await TrySendCloseAsync(file.FileHandle).ConfigureAwait(false);
+        }
+        finally
+        {
+            _ioGate.Release();
+        }
+    }
+
+    /// <summary>Frames per second from the open response time span; 15 fps when the span is unusable.</summary>
+    public static double ComputeFps(Remote5552OpenAviInfo info, uint frameCount)
+    {
+        var durSec = (info.EndTime - info.StartTime).TotalSeconds;
+        return durSec > 0.2 && frameCount > 0 ? frameCount / durSec : 15.0;
+    }
+
+    public static string GetFourCc(byte[] bitmapInfoHeader) =>
+        bitmapInfoHeader is { Length: >= 20 } ? Encoding.ASCII.GetString(bitmapInfoHeader, 16, 4) : string.Empty;
+
+    public static IEnumerable<uint> FrameRange(uint first, uint count)
+    {
+        for (var i = 0u; i < count; i++)
+        {
+            yield return first + i;
+        }
+    }
+
+    private uint NextReqId() => _reqId++;
+
+    private async Task<Remote5552OpenAviInfo> OpenSegmentCoreAsync(
+        int cameraOneBased,
+        DateTime segmentStartLocal,
+        CancellationToken cancellationToken)
+    {
+        if (!_cameraHandles.TryGetValue(cameraOneBased, out var camHandle) || camHandle == 0)
+        {
+            var camReq = BuildHeader(117, 0x05, 0x11, 0x01, _channel, _reqId++);
+            camReq[69] = (byte)cameraOneBased;
+            camReq[71] = 0x04;
+            var camResp = await SendAndReceiveAsync(camReq, cancellationToken).ConfigureAwait(false);
+            var cam = ParseCameraInfoResponse(camResp, cameraOneBased)
+                ?? throw new InvalidOperationException($"Camera {cameraOneBased} is not available on {_host}:{_port}.");
+            camHandle = cam.CameraHandle;
+            _cameraHandles[cameraOneBased] = camHandle;
+        }
+
+        string? aviPath = null;
+        foreach (var candidateTime in new[]
+                 {
+                     segmentStartLocal.AddMilliseconds(1),
+                     segmentStartLocal,
+                     segmentStartLocal.AddSeconds(1)
+                 })
+        {
+            var findReq = BuildHeader(93, 0x05, 0x08, 0x01, _channel, _reqId++);
+            BinaryPrimitives.WriteUInt32LittleEndian(findReq.AsSpan(69, 4), camHandle);
+            GeoSystemTime.Write(findReq.AsSpan(73, 16), candidateTime);
+            BinaryPrimitives.WriteUInt32LittleEndian(findReq.AsSpan(89, 4), 4);
+            var findResp = await SendAndReceiveAsync(findReq, cancellationToken).ConfigureAwait(false);
+            aviPath = ParseFindFileResponse(findResp);
+            if (!string.IsNullOrWhiteSpace(aviPath))
+            {
+                break;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(aviPath))
+        {
+            throw new FileNotFoundException(
+                $"Remote AVI not found for Cam{cameraOneBased:D2} at {segmentStartLocal:yyyy-MM-dd HH:mm:ss}.");
+        }
+
+        var pathBytes = Encoding.ASCII.GetBytes(aviPath);
+        var openReq = BuildHeader(85 + pathBytes.Length, 0x00, 0x12, 0x01, _channel, _reqId++);
+        BinaryPrimitives.WriteUInt32LittleEndian(openReq.AsSpan(69, 4), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(openReq.AsSpan(73, 2), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(openReq.AsSpan(75, 2), (ushort)pathBytes.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(openReq.AsSpan(77, 4), 0x20);
+        pathBytes.CopyTo(openReq, 85);
+
+        var openResp = await SendAndReceiveAsync(openReq, cancellationToken).ConfigureAwait(false);
+        return ParseOpenAviResponse(openResp)
+            ?? throw new InvalidDataException($"Failed to open remote AVI '{aviPath}'.");
+    }
+
+    private async Task TrySendCloseAsync(uint fileHandle)
+    {
+        if (_stream is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var closeReq = BuildHeader(73, 0x00, 0x01, 0x00, _channel, _reqId++);
+            BinaryPrimitives.WriteUInt32LittleEndian(closeReq.AsSpan(69, 4), fileHandle);
+            await SendFrameAsync(_stream, closeReq, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Best-effort handle close.
         }
     }
 
@@ -540,97 +686,114 @@ public sealed class RemoteViewLogClient : IDisposable
         }
     }
 
-    private async Task<List<RemoteVideoFrame>> ReadFramesPipelinedAsync(
-        NetworkStream stream,
+    /// <summary>
+    /// Sliding-window frame reader over any duplex stream (testable without a network).
+    /// Keeps between <c>window/2</c> and <c>window</c> read requests (0x00/0x02) in flight, matches responses by
+    /// request order, detects key frames from the bitstream and stops sending at the first end-of-file response,
+    /// draining the requests already in flight so the stream stays aligned.
+    /// </summary>
+    internal static async Task<int> ReadFramesPipelinedAsync(
+        Stream stream,
+        uint channel,
+        Func<uint> nextReqId,
         uint fileHandle,
-        uint frameCount,
+        IEnumerable<uint> frameIndices,
+        string? fourCc,
+        int window,
+        TimeSpan inactivityTimeout,
+        Func<RemoteSegmentFrame, CancellationToken, ValueTask> onFrame,
+        string host,
+        int port,
         CancellationToken cancellationToken)
     {
-        const int batchSize = 16;
-        var frames = new List<RemoteVideoFrame>((int)Math.Min(frameCount, 65536));
-        var reqIdToIndex = new Dictionary<uint, int>(batchSize);
-        var batchFrames = new RemoteVideoFrame?[batchSize];
+        const int requestSize = 85;
+        window = Math.Clamp(window, 1, 256);
+        var inFlight = new Queue<uint>(window);
+        var sendBuffer = new byte[window * requestSize];
+        var delivered = 0;
+        var stopSending = false;
+        var eofSeen = false;
 
-        uint f = 0;
-        while (f < frameCount)
+        using var enumerator = frameIndices.GetEnumerator();
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var ct = timeoutCts.Token;
+
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var count = (int)Math.Min(batchSize, frameCount - f);
-            var batchBuffer = new byte[count * 85];
-            reqIdToIndex.Clear();
-            Array.Clear(batchFrames, 0, count);
-
-            for (var i = 0; i < count; i++)
+            while (true)
             {
-                var reqId = _reqId++;
-                reqIdToIndex[reqId] = i;
-                var reqOffset = i * 85;
-                WriteHeader(batchBuffer.AsSpan(reqOffset, 85), 85, 0x00, 0x02, 0x01, _channel, reqId);
-                BinaryPrimitives.WriteUInt32LittleEndian(batchBuffer.AsSpan(reqOffset + 73, 4), f + (uint)i);
-                BinaryPrimitives.WriteUInt32LittleEndian(batchBuffer.AsSpan(reqOffset + 81, 4), fileHandle);
-            }
-
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(_timeoutProfile.HttpRequestTimeout);
-            var ct = timeoutCts.Token;
-
-            try
-            {
-                await stream.WriteAsync(batchBuffer, ct).ConfigureAwait(false);
-                await stream.FlushAsync(ct).ConfigureAwait(false);
-
-                var eofReached = false;
-                for (var i = 0; i < count; i++)
+                if (!stopSending && inFlight.Count <= window / 2)
                 {
-                    var rfResp = await ReadFrameAsync(stream, ct).ConfigureAwait(false);
-                    if (rfResp.Length <= 93)
+                    var queued = 0;
+                    while (inFlight.Count < window)
                     {
-                        eofReached = true;
-                        continue;
+                        if (!enumerator.MoveNext())
+                        {
+                            stopSending = true;
+                            break;
+                        }
+
+                        var frameIndex = enumerator.Current;
+                        WriteReadFrameRequest(sendBuffer, queued * requestSize, channel, nextReqId(), frameIndex, fileHandle);
+                        inFlight.Enqueue(frameIndex);
+                        queued++;
                     }
 
-                    var dataLen = (int)BinaryPrimitives.ReadUInt32LittleEndian(rfResp.AsSpan(73, 4));
-                    if (dataLen <= 0 || 93 + dataLen > rfResp.Length)
+                    if (queued > 0)
                     {
-                        eofReached = true;
-                        continue;
-                    }
-
-                    var respReqId = BinaryPrimitives.ReadUInt32LittleEndian(rfResp.AsSpan(17, 4));
-                    var slot = reqIdToIndex.TryGetValue(respReqId, out var mapped) ? mapped : i;
-                    var frameIndex = f + (uint)slot;
-                    var payload = rfResp.AsSpan(93, dataLen).ToArray();
-                    var isKey = frameIndex == 0 || (rfResp[77] & 0x01) != 0;
-                    batchFrames[slot] = new RemoteVideoFrame(payload, isKey, default);
-                }
-
-                for (var i = 0; i < count; i++)
-                {
-                    if (batchFrames[i] is { } frame)
-                    {
-                        frames.Add(frame);
-                    }
-                    else
-                    {
-                        eofReached = true;
-                        break;
+                        timeoutCts.CancelAfter(inactivityTimeout);
+                        await stream.WriteAsync(sendBuffer.AsMemory(0, queued * requestSize), ct).ConfigureAwait(false);
+                        await stream.FlushAsync(ct).ConfigureAwait(false);
                     }
                 }
 
-                if (eofReached)
+                if (inFlight.Count == 0)
                 {
                     break;
                 }
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                throw new TimeoutException($"Timed out reading video frames from {_host}:{_port}.");
-            }
 
-            f += (uint)count;
+                timeoutCts.CancelAfter(inactivityTimeout);
+                var response = await ReadFrameAsync(stream, ct).ConfigureAwait(false);
+                var index = inFlight.Dequeue();
+
+                var dataLen = response.Length > 93
+                    ? (int)BinaryPrimitives.ReadUInt32LittleEndian(response.AsSpan(73, 4))
+                    : 0;
+                if (eofSeen)
+                {
+                    continue; // draining requests sent before the end of file was detected
+                }
+
+                if (dataLen <= 0 || dataLen > response.Length - 93)
+                {
+                    // End of file (or an empty/invalid frame): send nothing more, drain what is in flight.
+                    eofSeen = true;
+                    stopSending = true;
+                    continue;
+                }
+
+                var payload = response.AsSpan(93, dataLen).ToArray();
+                var isKey = index == 0 || VideoKeyFrameDetector.IsKeyFrame(payload, fourCc);
+                await onFrame(new RemoteSegmentFrame(index, payload, isKey), cancellationToken).ConfigureAwait(false);
+                delivered++;
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"Timed out reading video frames from {host}:{port}.");
         }
 
-        return frames;
+        return delivered;
+    }
+
+    /// <summary>Builds an 85-byte read-frame request (0x00/0x02): frame index at 73, file handle at 81.</summary>
+    internal static void WriteReadFrameRequest(byte[] buffer, int offset, uint channel, uint reqId, uint frameIndex, uint fileHandle)
+    {
+        var request = buffer.AsSpan(offset, 85);
+        request.Clear();
+        WriteHeader(request, 85, 0x00, 0x02, 0x01, channel, reqId);
+        BinaryPrimitives.WriteUInt32LittleEndian(request.Slice(73, 4), frameIndex);
+        BinaryPrimitives.WriteUInt32LittleEndian(request.Slice(81, 4), fileHandle);
     }
 
     private static byte[] BuildHeader(int totalBytes, byte type, byte cmd, byte flags, uint channel, uint reqId)
@@ -655,13 +818,13 @@ public sealed class RemoteViewLogClient : IDisposable
         frame[21] = 0x05;
     }
 
-    private static async Task SendFrameAsync(NetworkStream stream, byte[] frame, CancellationToken ct)
+    private static async Task SendFrameAsync(Stream stream, byte[] frame, CancellationToken ct)
     {
         await stream.WriteAsync(frame, ct).ConfigureAwait(false);
         await stream.FlushAsync(ct).ConfigureAwait(false);
     }
 
-    private static async Task<byte[]> ReadFrameAsync(NetworkStream stream, CancellationToken ct)
+    private static async Task<byte[]> ReadFrameAsync(Stream stream, CancellationToken ct)
     {
         var hdr = new byte[5];
         await ReadExactAsync(stream, hdr, 0, 5, ct).ConfigureAwait(false);
@@ -677,7 +840,7 @@ public sealed class RemoteViewLogClient : IDisposable
         return full;
     }
 
-    private static async Task ReadExactAsync(NetworkStream stream, byte[] buf, int offset, int count, CancellationToken ct)
+    private static async Task ReadExactAsync(Stream stream, byte[] buf, int offset, int count, CancellationToken ct)
     {
         var read = 0;
         while (read < count)
