@@ -353,6 +353,37 @@ public sealed class RemoteViewLogClient : IDisposable
         }
     }
 
+    /// <summary>
+    /// Diagnostics (Probe find5552): sends a find-file request (0x05/0x08) with the given camera field (offset 69),
+    /// time and mode field (offset 89) and returns the raw response.
+    /// </summary>
+    public async Task<byte[]> SendFindFileRequestAsync(
+        uint cameraField,
+        DateTime time,
+        uint modeField,
+        CancellationToken cancellationToken = default)
+    {
+        await _ioGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await EnsureConnectedCoreAsync(cancellationToken).ConfigureAwait(false);
+            var findReq = BuildHeader(93, 0x05, 0x08, 0x01, _channel, _reqId++);
+            BinaryPrimitives.WriteUInt32LittleEndian(findReq.AsSpan(69, 4), cameraField);
+            GeoSystemTime.Write(findReq.AsSpan(73, 16), time);
+            BinaryPrimitives.WriteUInt32LittleEndian(findReq.AsSpan(89, 4), modeField);
+            return await SendAndReceiveAsync(findReq, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            ResetConnection();
+            throw;
+        }
+        finally
+        {
+            _ioGate.Release();
+        }
+    }
+
     /// <summary>Frames per second from the open response time span; 15 fps when the span is unusable.</summary>
     public static double ComputeFps(Remote5552OpenAviInfo info, uint frameCount)
     {

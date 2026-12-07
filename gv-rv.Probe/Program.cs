@@ -26,6 +26,7 @@ internal static class Program
             Console.WriteLine("  dotnet run -- avikeys <file.avi | directory>");
             Console.WriteLine("  dotnet run -- bench5552 <host> <port> <user> <pwd> [cam1Based] [count] [yyyy-MM-dd]");
             Console.WriteLine("  dotnet run -- play5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-dd]");
+            Console.WriteLine("  dotnet run -- find5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-dd] [HH:mm:ss]");
             Console.WriteLine();
             Console.WriteLine("With a .env file (GVRV_HOST, GVRV_PORT, GVRV_USER, GVRV_PASSWORD) in the project folder,");
             Console.WriteLine("<host> <port> <user> <pwd> may be omitted (play5552 9 2026-12-07) or given as '-'.");
@@ -140,6 +141,22 @@ internal static class Program
                 var cam = args.Length > 5 && int.TryParse(args[5], out var c) ? c : 1;
                 DateOnly? day = args.Length > 6 && DateOnly.TryParseExact(args[6], "yyyy-MM-dd", out var d) ? d : null;
                 await Play5552.RunAsync(host, port, args[3], args[4], cam, day);
+                break;
+            }
+            case "find5552":
+            {
+                if (args.Length < 5)
+                {
+                    Console.WriteLine("Usage: find5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-dd] [HH:mm:ss]");
+                    return 1;
+                }
+
+                var host = args[1];
+                var port = int.TryParse(args[2], out var p) ? p : 5552;
+                var cam = args.Length > 5 && int.TryParse(args[5], out var c) ? c : 1;
+                DateOnly? day = args.Length > 6 && DateOnly.TryParseExact(args[6], "yyyy-MM-dd", out var d) ? d : null;
+                TimeOnly? time = args.Length > 7 && TimeOnly.TryParseExact(args[7], "HH:mm:ss", out var t) ? t : null;
+                await Find5552.RunAsync(host, port, args[3], args[4], cam, day, time);
                 break;
             }
             case "par5552":
