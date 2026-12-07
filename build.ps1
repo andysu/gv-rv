@@ -9,6 +9,7 @@ param(
     [switch]$SkipTests,
     [switch]$RefreshPrereqs,
     [switch]$RequireCodec,
+    [switch]$AllowWithoutCodecs,
     [switch]$KeepStaging,
     [switch]$PublishRelease,
     [string]$ReleaseNotes = ''
@@ -247,8 +248,8 @@ else {
 
 if ([string]::IsNullOrWhiteSpace($resolvedCodecDir)) {
     $msg = "GeoCodec 8.9.1 files were not found in 'prereqs\codecs\GeoCodecReg' (and -CodecSource was not provided)."
-    if ($RequireCodec) {
-        throw $msg
+    if ($RequireCodec -or ($PublishRelease -and -not $AllowWithoutCodecs)) {
+        throw "$msg Pass -AllowWithoutCodecs to publish without codecs."
     }
     Write-Warning "$msg Building installer WITHOUT bundled codecs."
 }
