@@ -17,8 +17,11 @@ internal static class GeoTcp5552Client
         int camIndex = 1,
         DateTime? seekTime = null)
     {
+        var stage = Stopwatch.StartNew();
         using var tcp = new TcpClient { NoDelay = true };
         await tcp.ConnectAsync(host, port);
+        Console.WriteLine($"[t] TCP connect: {stage.ElapsedMilliseconds} ms");
+        stage.Restart();
         using var stream = tcp.GetStream();
         stream.ReadTimeout = 10000;
         stream.WriteTimeout = 10000;
@@ -34,7 +37,8 @@ internal static class GeoTcp5552Client
         var rootPath = rootLen > 0 && 73 + rootLen <= hsResp.Length
             ? Encoding.ASCII.GetString(hsResp, 73, rootLen).TrimEnd('\0')
             : string.Empty;
-        Console.WriteLine($"Handshake OK: root={rootPath}");
+        Console.WriteLine($"Handshake OK: root={rootPath} [t] {stage.ElapsedMilliseconds} ms");
+        stage.Restart();
 
         // 2. Get RSA Public Key 0x04/0x03
         var keyReq = BuildHeader(69, 0x04, 0x03, 0x01, channel, reqId++);
@@ -42,7 +46,8 @@ internal static class GeoTcp5552Client
         var keyResp = await ReadFrameAsync(stream);
         var blobLen = BinaryPrimitives.ReadInt32LittleEndian(keyResp.AsSpan(69, 4));
         var blob = keyResp.AsSpan(73, blobLen).ToArray();
-        Console.WriteLine($"RSA key blob: {blobLen} B, magic={Encoding.ASCII.GetString(blob, 8, 4)}");
+        Console.WriteLine($"RSA key blob: {blobLen} B, magic={Encoding.ASCII.GetString(blob, 8, 4)} [t] {stage.ElapsedMilliseconds} ms");
+        stage.Restart();
 
         // 3. Login 0x04/0x04 (try '@' first, then '~^o^y~', then ':')
         byte[]? authResp = null;
@@ -76,11 +81,13 @@ internal static class GeoTcp5552Client
 
         var svrNameEnd = Array.IndexOf(authResp, (byte)0, 73);
         var svrName = svrNameEnd > 73 ? Encoding.ASCII.GetString(authResp, 73, svrNameEnd - 73) : "?";
-        Console.WriteLine($"Auth OK (delim='{usedDelim}'): server={svrName}");
+        Console.WriteLine($"Auth OK (delim='{usedDelim}'): server={svrName} [t] {stage.ElapsedMilliseconds} ms");
+        stage.Restart();
 
         // 4. Query camera info & dates 0x05/0x11
         uint camHandle = 0;
         DateTime lastWrite = default;
+        var dates = new List<uint>();
         var camReq = BuildHeader(117, 0x05, 0x11, 0x01, channel, reqId++);
         camReq[69] = (byte)camIndex;
         camReq[71] = 0x04;
@@ -92,14 +99,14 @@ internal static class GeoTcp5552Client
             var camName = nameEnd > 77 ? Encoding.ASCII.GetString(camResp, 77, nameEnd - 77) : $"Camera {camIndex}";
             camHandle = BinaryPrimitives.ReadUInt32LittleEndian(camResp.AsSpan(113, 4));
             GeoSystemTime.TryRead(camResp.AsSpan(117, 16), out lastWrite);
-            var dates = new List<uint>();
             for (var off = 134; off + 4 <= camResp.Length; off += 4)
             {
                 var d = BinaryPrimitives.ReadUInt32LittleEndian(camResp.AsSpan(off, 4));
                 if (d == 0) break;
                 dates.Add(d);
             }
-            Console.WriteLine($"Camera {camIndex}: name='{camName}', handle=0x{camHandle:X}, lastWrite={lastWrite:yyyy-MM-dd HH:mm:ss}, dates=[{string.Join(", ", dates)}]");
+            Console.WriteLine($"Camera {camIndex}: name='{camName}', handle=0x{camHandle:X}, lastWrite={lastWrite:yyyy-MM-dd HH:mm:ss}, dates=[{string.Join(", ", dates)}] [t] {stage.ElapsedMilliseconds} ms");
+            stage.Restart();
         }
 
         if (camHandle == 0)
@@ -108,9 +115,10 @@ internal static class GeoTcp5552Client
             return;
         }
 
-        // 4b. Query timeline 0x05/0x02 for 20261206 and 20261207
+        // 4b. Query timeline 0x05/0x02 for the newest available date
         DateTime? firstSegmentTime = null;
-        foreach (var tlDate in new uint[] { 20261206, 20261207 })
+        var newestDate = dates.Count > 0 ? dates.Max() : 0u;
+        foreach (var tlDate in newestDate != 0 ? new[] { newestDate } : Array.Empty<uint>())
         {
             var tlReq = BuildHeader(81, 0x05, 0x02, 0x01, channel, reqId++);
             BinaryPrimitives.WriteUInt32LittleEndian(tlReq.AsSpan(69, 4), tlDate);
@@ -119,7 +127,7 @@ internal static class GeoTcp5552Client
             await SendFrameAsync(stream, tlReq);
             var tlResp = await ReadFrameAsync(stream);
             var tlCount = tlResp.Length >= 73 ? BinaryPrimitives.ReadUInt16LittleEndian(tlResp.AsSpan(71, 2)) : 0;
-            Console.WriteLine($"Timeline {tlDate}: len={tlResp.Length}, count={tlCount}");
+            Console.WriteLine($"Timeline {tlDate}: len={tlResp.Length}, count={tlCount} [t] {stage.ElapsedMilliseconds} ms");
             var date = DateOnly.FromDateTime(DateTime.ParseExact(tlDate.ToString(), "yyyyMMdd", null));
             for (var i = 0; i < tlCount; i++)
             {
@@ -129,7 +137,7 @@ internal static class GeoTcp5552Client
                 var mm = (int)((hhmmss / 100) % 100);
                 var ss = (int)(hhmmss % 100);
                 var segDt = date.ToDateTime(new TimeOnly(hh, mm, ss));
-                if (tlDate == 20261206 && i == 1)
+                if (i == Math.Max(0, tlCount - 2))
                 {
                     firstSegmentTime = segDt.AddMilliseconds(1);
                 }
@@ -143,8 +151,15 @@ internal static class GeoTcp5552Client
             }
         }
 
-        // 5. Find AVI file 0x05/0x08
-        var targetTime = seekTime ?? firstSegmentTime ?? new DateTime(2026, 12, 6, 0, 1, 39, 1);
+        // 5. Find AVI file 0x05/0x08 (default: last complete segment of the newest date)
+        if (seekTime is null && firstSegmentTime is null)
+        {
+            Console.WriteLine("No segments found on the newest date.");
+            return;
+        }
+
+        stage.Restart();
+        var targetTime = seekTime ?? firstSegmentTime!.Value;
         var findReq = BuildHeader(93, 0x05, 0x08, 0x01, channel, reqId++);
         BinaryPrimitives.WriteUInt32LittleEndian(findReq.AsSpan(69, 4), camHandle);
         GeoSystemTime.Write(findReq.AsSpan(73, 16), targetTime);
@@ -155,7 +170,8 @@ internal static class GeoTcp5552Client
         var aviPath = pathLen > 0 && 73 + pathLen <= findResp.Length
             ? Encoding.ASCII.GetString(findResp, 73, pathLen).TrimEnd('\0')
             : string.Empty;
-        Console.WriteLine($"FindFile ({targetTime:yyyy-MM-dd HH:mm:ss.fff}) -> len={findResp.Length}, ok={findResp[69]}, path='{aviPath}'");
+        Console.WriteLine($"FindFile ({targetTime:yyyy-MM-dd HH:mm:ss.fff}) -> len={findResp.Length}, ok={findResp[69]}, path='{aviPath}' [t] {stage.ElapsedMilliseconds} ms");
+        stage.Restart();
         if (string.IsNullOrEmpty(aviPath)) return;
 
         // 6. Open AVI 0x00/0x12
@@ -174,7 +190,7 @@ internal static class GeoTcp5552Client
         var h = BinaryPrimitives.ReadInt32LittleEndian(bih.AsSpan(8, 4));
         var fourcc = Encoding.ASCII.GetString(bih, 16, 4);
         var frameCount = BinaryPrimitives.ReadUInt32LittleEndian(openResp.AsSpan(149, 4));
-        Console.WriteLine($"OpenAVI -> fileHandle=0x{fileHandle:X}, {w}x{h} {fourcc}, frames={frameCount}");
+        Console.WriteLine($"OpenAVI -> fileHandle=0x{fileHandle:X}, {w}x{h} {fourcc}, frames={frameCount} [t] {stage.ElapsedMilliseconds} ms");
 
         // 7. Read all frames via pipelined 0x00/0x02 (batch=16, idx@73, fh@81) and write AVI
         var sw = Stopwatch.StartNew();
@@ -228,7 +244,9 @@ internal static class GeoTcp5552Client
             f += (uint)count;
         }
         sw.Stop();
-        Console.WriteLine($"Downloaded {frames.Count} frames in {sw.ElapsedMilliseconds} ms (pipelined batch={batchSize}).");
+        var totalBytes = frames.Sum(static fr => (long)fr.Data.Length);
+        var mbps = sw.ElapsedMilliseconds > 0 ? totalBytes / 1024.0 / 1024.0 / (sw.ElapsedMilliseconds / 1000.0) : 0;
+        Console.WriteLine($"Downloaded {frames.Count} frames ({totalBytes} B) in {sw.ElapsedMilliseconds} ms, {mbps:F2} MB/s (pipelined batch={batchSize}).");
 
         var outAvi = Path.Combine(Path.GetTempPath(), "gv-rv-test-5552.avi");
         var durSec = (aviEnd - aviStart).TotalSeconds;
