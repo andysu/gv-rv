@@ -99,6 +99,22 @@ internal static class Program
                 await GeoTcp5552Client.RunAsync(host, port, user, pwd, cam);
                 break;
             }
+            case "live4550":
+            {
+                if (args.Length < 4)
+                {
+                    Console.WriteLine("Usage: live4550 <host> <user> <pwd> [cam0Based] [seconds]");
+                    return 1;
+                }
+
+                var host = args[1];
+                var user = args[2];
+                var pwd = args[3];
+                var cam0 = args.Length > 4 && int.TryParse(args[4], out var c) ? c : 0;
+                var sec = args.Length > 5 && int.TryParse(args[5], out var s) ? s : 5;
+                await GeoLive4550Client.RunAsync(host, 4550, 5550, user, pwd, cam0, sec);
+                break;
+            }
             default:
                 Console.WriteLine($"Unknown mode: {mode}");
                 return 1;
@@ -222,14 +238,19 @@ internal static class Program
 
     private static void ParseAndLogFrames(int id, string dir, List<byte> acc, StreamWriter? logWriter)
     {
-        while (acc.Count >= 5)
+        while (acc.Count > 0)
         {
             if (acc[0] != 0x00)
             {
-                // Not standard IOCPLink framing: dump raw chunk and clear.
+                // Not standard IOCPLink framing: dump raw chunk immediately (even 1-4 bytes) and clear.
                 var raw = acc.ToArray();
                 acc.Clear();
                 LogPacket(id, dir, "RAW", raw, logWriter);
+                return;
+            }
+
+            if (acc.Count < 5)
+            {
                 return;
             }
 
