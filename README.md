@@ -203,7 +203,7 @@ gv-rv/
 │       └── RemoteConnectDialog.axaml(.cs) # Підключення до сервера (порт 5552)
 ├── packaging/linux/                    # .desktop-файли й іконки застосунків Avalonia для Linux
 ├── gv-rv.Tests/                        # Юніт-тести (net10.0, xUnit)
-├── gv-rv.Probe/                        # Окремий дослідницький CLI для протоколів (80 / 5552)
+├── gv-rv.Probe/                        # Окремий CLI для перевірки з'єднань із сервером (80 / 4550 / 5550 / 5552)
 ├── TODO.md                             # План та журнал змін
 └── README.md                           # Документація проєкту
 ```
@@ -287,7 +287,7 @@ dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -c Release -- find5552 9 202
 ## 5. Ліцензія, сторонні компоненти та правове застереження
 
 - **Ліцензія проєкту:** вихідний код `gv-rv`, HLSL-шейдер (`VideoAdjust.hlsl`), XAML-теми (включно з темою-стилізацією `ClassicViewLogTheme.xaml`) та іконка [`gv-rv.ico`](gv-rv/Resources/gv-rv.ico) розроблені з нуля для цього проєкту й поширюються за ліцензією **MIT** (див. [`LICENSE`](LICENSE)).
-- **Кодеки GeoVision (`GeoCodec`):** кодеки виробника (`GMP4`, `G264` тощо) перебувають у вільному доступі для користувачів обладнання GeoVision. Проєкт лише використовує їх у незмінному вигляді для декодування наявних архівів користувача — без реверс-інжинірингу, декомпіляції чи модифікації. Кодеки не є частиною відкритого коду `gv-rv` і не підпадають під дію ліцензії MIT; усі права на них належать **GeoVision Inc.**
+- **Кодеки GeoVision (`GeoCodec`):** кодеки виробника (`GMP4`, `G264` тощо) перебувають у вільному доступі для користувачів обладнання GeoVision. Проєкт лише використовує їх у незмінному вигляді для декодування наявних архівів користувача. Кодеки не є частиною відкритого коду `gv-rv` і не підпадають під дію ліцензії MIT; усі права на них належать **GeoVision Inc.**
 - **FFmpeg і FFmpeg.AutoGen:** `gv-rv.Media.FFmpeg` використовує бібліотеки [FFmpeg](https://ffmpeg.org) (LGPL 2.1 або новіша) через пакет [FFmpeg.AutoGen](https://github.com/Ruslan-B/FFmpeg.AutoGen) (LGPL 3.0). Бібліотеки FFmpeg завантажуються динамічно й у репозиторій не входять.
 - **Avalonia:** `gv-live.Avalonia` і `gv-rv.Avalonia` використовують [Avalonia](https://avaloniaui.net) (MIT).
 - **Шрифти Google Fonts:** [Material Symbols Rounded](https://fonts.google.com/icons) (Apache 2.0, [`LICENSE-MaterialSymbols.txt`](gv-rv.UI.Avalonia/Assets/Fonts/LICENSE-MaterialSymbols.txt)) і [Noto Sans](https://fonts.google.com/noto/specimen/Noto+Sans) (SIL OFL 1.1, [`OFL-NotoSans.txt`](gv-rv.UI.Avalonia/Assets/Fonts/OFL-NotoSans.txt)).
