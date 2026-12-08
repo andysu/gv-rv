@@ -63,6 +63,7 @@ public class LiveAvaloniaTests
     [InlineData("ThemeDay")]
     [InlineData("ThemeNight")]
     [InlineData("BtnMore")]
+    [InlineData("TileMotion")]
     [InlineData("TileQualityHiToolTip")]
     [InlineData("TileQualityLowToolTip")]
     [InlineData("LblLanguage")]

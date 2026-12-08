@@ -182,7 +182,8 @@ public sealed class RemoteLiveClient
             FourCc = fourCc,
             Width = width,
             Height = height,
-            Payload = payload
+            Payload = payload,
+            Header = buffer[..FrameHeaderSize].ToArray()
         };
         bytesConsumed = totalLen;
         return true;
@@ -209,10 +210,11 @@ public sealed class RemoteLiveClient
         Func<byte[], ValueTask> onStreamHeader,
         Func<RemoteLiveFrame, ValueTask> onFrame,
         CancellationToken ct = default,
-        RemoteLiveStreamProfile streamProfile = RemoteLiveStreamProfile.Stream2)
+        RemoteLiveStreamProfile streamProfile = RemoteLiveStreamProfile.Stream2,
+        Action<uint>? onMotionMask = null)
     {
         ArgumentNullException.ThrowIfNull(options);
-        await StreamCameraAsync(options, StartCommands(cameraIndexZeroBased, streamProfile), onStreamHeader, onFrame, ct)
+        await StreamCameraAsync(options, StartCommands(cameraIndexZeroBased, streamProfile), onStreamHeader, onFrame, ct, onMotionMask: onMotionMask)
             .ConfigureAwait(false);
     }
 
@@ -252,7 +254,9 @@ public sealed class RemoteLiveClient
         IReadOnlyList<StartCommand> startCommands,
         Func<byte[], ValueTask> onStreamHeader,
         Func<RemoteLiveFrame, ValueTask> onFrame,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Action<int, byte[]>? onOtherChannelData = null,
+        Action<uint>? onMotionMask = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(onStreamHeader);
@@ -276,6 +280,52 @@ public sealed class RemoteLiveClient
         var bmi = ParseStreamHeaderBitmapInfo(headerBuf)
             ?? throw new InvalidDataException("Invalid 5550-VID stream header (BITMAPINFOHEADER not found).");
         await onStreamHeader(bmi).ConfigureAwait(false);
+
+        // The second media connection carries status records (cameras with motion); the probe also looks at what
+        // the control channels send while the video plays (1, 2 — control channels, 3 — second media connection).
+        var status = new RemoteLiveStatusReader();
+        var otherChannels = new List<(int Channel, NetworkStream Stream)>();
+        if (onMotionMask is not null || onOtherChannelData is not null)
+        {
+            otherChannels.Add((3, session.MediaStream2));
+        }
+
+        if (onOtherChannelData is not null)
+        {
+            otherChannels.Add((1, session.Stream1));
+            otherChannels.Add((2, session.Stream2));
+        }
+
+        foreach (var (channel, stream) in otherChannels)
+        {
+            _ = Task.Run(async () =>
+            {
+                var buffer = new byte[4096];
+                try
+                {
+                    while (!ct.IsCancellationRequested)
+                    {
+                        var read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false);
+                        if (read <= 0)
+                        {
+                            return;
+                        }
+
+                        onOtherChannelData?.Invoke(channel, buffer[..read]);
+                        if (channel == 3 && onMotionMask is not null)
+                        {
+                            foreach (var mask in status.Feed(buffer.AsSpan(0, read)))
+                            {
+                                onMotionMask(mask);
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
+                {
+                }
+            }, CancellationToken.None);
+        }
 
         // Read and parse continuous 5550-VID frames
         var accumulator = new List<byte>(131072);

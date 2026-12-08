@@ -51,4 +51,7 @@ public sealed class RemoteLiveFrame
     public int Width { get; init; }
     public int Height { get; init; }
     public byte[] Payload { get; init; } = [];
+
+    /// <summary>Frame header as received (for the probe).</summary>
+    internal byte[] Header { get; init; } = [];
 }

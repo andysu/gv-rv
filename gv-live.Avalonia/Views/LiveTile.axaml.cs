@@ -29,6 +29,8 @@ public partial class LiveTile : UserControl
     private bool _narrow;
     private RemoteLiveConnectionOptions? _options;
     private RemoteLiveStreamProfile _profile = RemoteLiveStreamProfile.Stream2;
+    private readonly MotionHold _motion = new();
+    private readonly DispatcherTimer _motionTimer = new();
 
     public LiveTile()
     {
@@ -39,6 +41,7 @@ public partial class LiveTile : UserControl
         PointerEntered += (_, _) => UpdateTileButtons(hovered: true);
         PointerExited += (_, _) => UpdateTileButtons(hovered: false);
         CloseTileButton.Content = Icons.Close;
+        _motionTimer.Tick += (_, _) => ShowMotion(_motion.IsOn(DateTime.UtcNow));
         // Narrow tiles keep the camera name; size and FPS give way first.
         SizeChanged += (_, e) =>
         {
@@ -67,6 +70,7 @@ public partial class LiveTile : UserControl
         var hi = _profile == RemoteLiveStreamProfile.Stream1;
         QualityButton.Content = hi ? "HI" : "LOW";
         QualityButton.Classes.Set("hi", hi);
+        AutomationProperties.SetItemStatus(this, MotionFrame.IsVisible ? Loc.Instance["TileMotion"] : string.Empty);
         var quality = Loc.Instance[hi ? "TileQualityHiToolTip" : "TileQualityLowToolTip"];
         AutomationProperties.SetName(QualityButton, quality);
         ToolTip.SetTip(QualityButton, quality);
@@ -107,6 +111,9 @@ public partial class LiveTile : UserControl
             cts.Cancel();
             cts.Dispose();
         }
+
+        _motion.Reset();
+        ShowMotion(false);
 
         if (clearCamera)
         {
@@ -181,7 +188,14 @@ public partial class LiveTile : UserControl
                     return ValueTask.CompletedTask;
                 },
                 ct,
-                profile).ConfigureAwait(false);
+                profile,
+                onMotionMask: mask => Dispatcher.UIThread.Post(() =>
+                {
+                    if (!ct.IsCancellationRequested)
+                    {
+                        ShowMotion(_motion.Update(RemoteLiveStatusReader.HasMotion(mask, camera.Index), DateTime.UtcNow));
+                    }
+                })).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -255,6 +269,24 @@ public partial class LiveTile : UserControl
         _statusKey = key;
         _statusDetail = detail;
         ApplyTexts();
+    }
+
+    /// <summary>Shows or hides the motion frame and wakes up when a held frame has to go off.</summary>
+    private void ShowMotion(bool on)
+    {
+        if (MotionFrame.IsVisible != on)
+        {
+            MotionFrame.IsVisible = on;
+            // Screen readers hear "Motion" as the state of the tile.
+            AutomationProperties.SetItemStatus(this, on ? Loc.Instance["TileMotion"] : string.Empty);
+        }
+
+        _motionTimer.Stop();
+        if (on && _motion.OffAt is { } offAt)
+        {
+            _motionTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(50, (offAt - DateTime.UtcNow).TotalMilliseconds + 20));
+            _motionTimer.Start();
+        }
     }
 
     private void UpdateTileButtons(bool hovered)

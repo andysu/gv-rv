@@ -45,7 +45,7 @@ internal static class DecodeAvi
     }
 
     /// <summary>24-bit BMP from top-down BGR24 rows (BMP stores rows bottom-up).</summary>
-    private static byte[] ToBmp(byte[] bgr, int width, int height, int stride)
+    internal static byte[] ToBmp(byte[] bgr, int width, int height, int stride)
     {
         const int headerSize = 54;
         var bmp = new byte[headerSize + stride * height];

@@ -179,6 +179,21 @@ internal static class Program
                 await Live5550.RunAsync(args[1], args[3], args[4], cams, frames, stream, outDir, args.Length > 9 ? args[9] : "");
                 break;
             }
+            case "livemotion":
+            {
+                if (args.Length < 5)
+                {
+                    Console.WriteLine("Usage: livemotion <host> <port> <user> <pwd> [cam] [seconds] [hi | low] [outDir]");
+                    return 1;
+                }
+
+                var cam = args.Length > 5 && int.TryParse(args[5], out var c) ? c : 1;
+                var seconds = args.Length > 6 && int.TryParse(args[6], out var sec) ? sec : 60;
+                var hi = args.Length > 7 && args[7] == "hi";
+                var outDir = args.Length > 8 ? args[8] : Path.Combine(Path.GetTempPath(), "gv-rv-livemotion");
+                await LiveMotion.RunAsync(args[1], args[3], args[4], cam, seconds, hi, outDir);
+                break;
+            }
             case "get5552":
             {
                 if (args.Length < 5)
