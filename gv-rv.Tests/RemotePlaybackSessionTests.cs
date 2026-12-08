@@ -59,6 +59,22 @@ public class RemotePlaybackSessionTests
     }
 
     [Fact]
+    public async Task FrameTimes_FromSource_SetDurationSeekTargetAndFrameTime()
+    {
+        // Frames every 100 ms with a 1 s gap before frame 5 (irregular recording).
+        var times = Enumerable.Range(0, 10).Select(i => TimeSpan.FromMilliseconds(i * 100 + (i >= 5 ? 1000 : 0))).ToList();
+        var source = new FakeFrameSource(10, 5) { FrameTimes = times };
+        await using var session = new RemotePlaybackSession(source, Options(hint: 5), _ => new FakeDecoder(), new ManualTimeProvider());
+
+        await session.OpenAsync(TimeSpan.FromSeconds(1.45)); // inside the gap: frame 4 (0.4 s) is shown
+
+        Assert.Equal(TimeSpan.FromSeconds(2.0), session.Duration); // last frame 1.9 s + one step at 10 fps
+        var frame = await TickUntilAsync(session, f => f.Index >= 4);
+        Assert.Equal(0u, source.Calls[0][0]); // read from the key frame before the target
+        Assert.Equal(times[(int)frame.Index], frame.MediaTime);
+    }
+
+    [Fact]
     public async Task IsFullyRead_BecomesTrueWhenEveryFrameWasRead()
     {
         var source = new FakeFrameSource(10, 5);
@@ -511,6 +527,8 @@ public class RemotePlaybackSessionTests
 
         public bool Disposed { get; private set; }
 
+        public IReadOnlyList<TimeSpan>? FrameTimes { get; init; }
+
         public IReadOnlyList<IReadOnlyList<uint>> Calls
         {
             get { lock (_lock) { return _calls.Select(static c => (IReadOnlyList<uint>)c.ToList()).ToList(); } }
@@ -525,7 +543,7 @@ public class RemotePlaybackSessionTests
                 await OpenGate;
             }
 
-            return new RemoteFrameSourceInfo(new byte[40], _frameCount, 10.0);
+            return new RemoteFrameSourceInfo(new byte[40], _frameCount, 10.0) { FrameTimes = FrameTimes };
         }
 
         public async Task<int> ReadFramesAsync(

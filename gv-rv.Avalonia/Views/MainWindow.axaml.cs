@@ -1,12 +1,15 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using GvRv.Avalonia.ViewModels;
 using GvRv.Core.Models;
 using GvRv.Core.Services;
+using GvRv.Media.FFmpeg;
 using GvRv.UI;
 using static GvRv.UI.Ui;
 
@@ -14,7 +17,8 @@ namespace GvRv.Avalonia.Views;
 
 /// <summary>
 /// Archive window: local folder or server (port 5552), cameras, recordings by date and the camera grid.
-/// The same index and selection logic as the WPF gv-rv <c>MainWindow</c>; playback follows in item 64b.
+/// The same index, selection and playback rules as the WPF gv-rv <c>MainWindow</c>; local files and server
+/// segments play through the same <see cref="RemotePlaybackSession"/> pipeline with the FFmpeg decoder.
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -25,6 +29,9 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<ArchiveTreeNode> _treeNodes = new();
     private readonly ConcurrentDictionary<string, AviRepairService.AviInspectionResult> _inspectionCache =
         new(StringComparer.Ordinal);
+    private readonly Dictionary<ArchiveTile, int> _failures = new();
+    private readonly Dictionary<int, int> _keyIntervalByCamera = new();
+    private readonly DispatcherTimer _positionTimer;
 
     private IArchiveSource? _source;
     private ArchiveIndexResult? _lastIndex;
@@ -36,6 +43,7 @@ public partial class MainWindow : Window
     private string? _indexError;
     private bool _indexing;
     private bool _refreshingCameras;
+    private bool _playing;
 
     public MainWindow()
     {
@@ -44,11 +52,17 @@ public partial class MainWindow : Window
         for (var i = 0; i < ArchiveLayout.MaxTiles; i++)
         {
             var tile = new ArchiveTile();
+            tile.SegmentEnded += OnTileSegmentEnded;
+            tile.SegmentFailed += OnTileSegmentFailed;
             _tiles.Add(tile);
             VideoGrid.Children.Add(tile);
         }
 
         RecordingsTree.ItemsSource = _treeNodes;
+        _positionTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => UpdatePositionTexts());
+        _positionTimer.Start();
+        // Like PreviewKeyDown in WPF: playback keys work wherever the focus is.
+        AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
         Loc.Instance.LanguageChanged += (_, _) => ApplyTexts();
         ApplyTexts();
         ApplyGridLayout();
@@ -57,6 +71,8 @@ public partial class MainWindow : Window
         {
             _indexCts?.Cancel();
             _inspectCts?.Cancel();
+            _positionTimer.Stop();
+            StopAll();
             (_source as IDisposable)?.Dispose();
         };
     }
@@ -133,6 +149,7 @@ public partial class MainWindow : Window
         _indexCts = new CancellationTokenSource();
         var token = _indexCts.Token;
 
+        StopAll();
         var previous = _source;
         _source = null;
         (previous as IDisposable)?.Dispose();
@@ -245,6 +262,7 @@ public partial class MainWindow : Window
         }
 
         _controller.SelectPrimaryCamera(cameras[CameraListBox.SelectedIndex]);
+        StopAll();
         PopulateRecordingsTree(keepExpanded: false);
         ApplyGridLayout();
     }
@@ -353,12 +371,24 @@ public partial class MainWindow : Window
     {
         if (sender is MenuItem { Tag: string tag } && int.TryParse(tag, out var count) && Enum.IsDefined((GridLayoutMode)count))
         {
-            _controller.SetLayoutMode((GridLayoutMode)count);
-            ApplyGridLayout();
-            UpdateSelectionStyles();
+            SetLayout((GridLayoutMode)count);
         }
     }
 
+    private void SetLayout(GridLayoutMode mode)
+    {
+        var wall = PrimaryWallClock();
+        _controller.SetLayoutMode(mode);
+        ApplyGridLayout();
+        UpdateSelectionStyles();
+        if (wall is { } time)
+        {
+            // The new grid continues at the same moment (as in WPF).
+            PlayAt(time, _playing);
+        }
+    }
+
+    /// <summary>Tiles show the visible cameras; a tile whose camera changes stops its playback.</summary>
     private void ApplyGridLayout()
     {
         (VideoGrid.Rows, VideoGrid.Columns) = ArchiveLayout.Shape(_controller.LayoutMode);
@@ -366,9 +396,318 @@ public partial class MainWindow : Window
         IReadOnlyList<int> cameras = _lastIndex is null ? [] : _controller.GetVisibleCameraIds();
         for (var i = 0; i < _tiles.Count; i++)
         {
-            _tiles[i].IsVisible = i < visible;
-            _tiles[i].Assign(i < cameras.Count ? cameras[i] : null);
+            var tile = _tiles[i];
+            tile.IsVisible = i < visible;
+            int? camera = i < visible && i < cameras.Count ? cameras[i] : null;
+            if (tile.CameraId != camera || i >= visible && tile.HasSession)
+            {
+                tile.Assign(camera);
+            }
         }
+    }
+
+    private static IVideoFrameDecoder? CreateDecoder(byte[] bitmapInfoHeader) => FfmpegFrameDecoder.TryCreate(bitmapInfoHeader, out _);
+
+    private void OnRecordingDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (RecordingsTree.SelectedItem is SegmentTreeNode { CanPlay: true } node)
+        {
+            PlayFromSegment(node);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>All visible cameras start at the start of the chosen segment (as in WPF).</summary>
+    private void PlayFromSegment(SegmentTreeNode node)
+    {
+        _controller.SelectDate(node.Date);
+        _playing = true;
+        PlayAt(node.Segment.StartTime, autoPlay: true);
+    }
+
+    /// <summary>Every visible tile plays its camera from the recording at (or after) <paramref name="target"/>.</summary>
+    private void PlayAt(DateTime target, bool autoPlay)
+    {
+        if (_lastIndex is null)
+        {
+            return;
+        }
+
+        var positions = _controller.ResolvePositionsAt(target);
+        var cameras = _controller.GetVisibleCameraIds();
+        for (var i = 0; i < cameras.Count && i < _tiles.Count; i++)
+        {
+            var tile = _tiles[i];
+            if (positions.TryGetValue(cameras[i], out var position) && position is not null)
+            {
+                LoadTile(tile, cameras[i], position.Segment, position.Offset, autoPlay);
+            }
+            else
+            {
+                tile.Assign(cameras[i], "NoRecording");
+            }
+        }
+
+        UpdateTransport();
+    }
+
+    private void LoadTile(ArchiveTile tile, int cameraId, ArchiveSegment segment, TimeSpan offset, bool autoPlay)
+    {
+        if (tile.TrySeek(segment, offset))
+        {
+            if (autoPlay)
+            {
+                tile.Play();
+            }
+            else
+            {
+                tile.Pause();
+            }
+
+            return;
+        }
+
+        var options = new RemotePlaybackOptions
+        {
+            InitialSpeed = _controller.SpeedRatio,
+            StartPaused = !autoPlay,
+            KeyIntervalHint = _keyIntervalByCamera.TryGetValue(cameraId, out var interval) ? interval : null
+        };
+
+        try
+        {
+            RemotePlaybackSession session;
+            var slot = -1;
+            if (_source is RemoteViewLogArchiveSource remote && remote.SupportsSessionPlayback &&
+                !remote.TryGetLocalSegmentPath(segment, out _))
+            {
+                // Two server connections per tile: the new session avoids the one the closing session still uses.
+                var baseSlot = _tiles.IndexOf(tile) * 2;
+                slot = tile.SessionSlot == baseSlot ? baseSlot + 1 : baseSlot;
+                session = remote.CreatePlaybackSession(segment, slot, options, CreateDecoder);
+            }
+            else
+            {
+                var path = _source is RemoteViewLogArchiveSource cached && cached.TryGetLocalSegmentPath(segment, out var local)
+                    ? local
+                    : segment.FilePath;
+                // Local files are read fast enough to show every frame up to 4x; key frames only from 8x.
+                session = new RemotePlaybackSession(new LocalAviFrameSource(path), options with { KeyFramesOnlyFromSpeed = 8.0 }, CreateDecoder);
+            }
+
+            _ = tile.LoadAsync(cameraId, segment, session, slot, offset, autoPlay);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("tile", $"Session start failed: cam {segment.CameraId} {segment.StartTime:yyyy-MM-dd HH:mm:ss}", ex);
+            tile.Assign(cameraId, "InvalidAvi");
+        }
+    }
+
+    /// <summary>The next recording of the camera on the same day follows without a gap (as in WPF).</summary>
+    private void OnTileSegmentEnded(object? sender, ArchiveSegment ended)
+    {
+        if (sender is ArchiveTile tile)
+        {
+            _failures.Remove(tile);
+            AdvanceToNext(tile, ended, "EndOfArchive");
+        }
+    }
+
+    /// <summary>A file that cannot be played is skipped; after three in a row the tile stops.</summary>
+    private void OnTileSegmentFailed(object? sender, ArchiveSegment failed)
+    {
+        if (sender is not ArchiveTile tile)
+        {
+            return;
+        }
+
+        var count = _failures.GetValueOrDefault(tile) + 1;
+        _failures[tile] = count;
+        if (count < 3)
+        {
+            AdvanceToNext(tile, failed, "CorruptedNoNext");
+        }
+    }
+
+    private void AdvanceToNext(ArchiveTile tile, ArchiveSegment current, string endMessageKey)
+    {
+        var date = DateOnly.FromDateTime(current.StartTime);
+        var next = _controller.GetNextSegmentInDay(current, date);
+        if (next is null || tile.CameraId is not { } cameraId)
+        {
+            tile.ShowMessage(endMessageKey);
+            UpdateTransport();
+            return;
+        }
+
+        LoadTile(tile, cameraId, next, TimeSpan.Zero, autoPlay: _playing);
+    }
+
+    private ArchiveTile? PrimaryTile() => _tiles.Take((int)_controller.LayoutMode).FirstOrDefault(t => t.IsOpen);
+
+    private DateTime? PrimaryWallClock() => PrimaryTile()?.WallClock;
+
+    private void OnPlayPauseClick(object? sender, RoutedEventArgs e) => TogglePlay();
+
+    private void TogglePlay()
+    {
+        if (!_tiles.Any(t => t.HasSession))
+        {
+            // Nothing loaded: start the selected recording, or the first one of the selected day.
+            if (RecordingsTree.SelectedItem is SegmentTreeNode { CanPlay: true } node)
+            {
+                PlayFromSegment(node);
+            }
+            else if (_controller.GetPrimaryDaySegments() is { Count: > 0 } day)
+            {
+                _playing = true;
+                PlayAt(day[0].StartTime, autoPlay: true);
+            }
+
+            return;
+        }
+
+        _playing = !_playing;
+        foreach (var tile in _tiles.Where(t => t.HasSession))
+        {
+            if (_playing)
+            {
+                tile.Play();
+            }
+            else
+            {
+                tile.Pause();
+            }
+        }
+
+        UpdateTransport();
+    }
+
+    private void OnStopClick(object? sender, RoutedEventArgs e) => StopAll();
+
+    private void StopAll()
+    {
+        _playing = false;
+        foreach (var tile in _tiles)
+        {
+            if (tile.HasSession || tile.Segment is not null)
+            {
+                tile.Stop();
+            }
+        }
+
+        _failures.Clear();
+        UpdateTransport();
+    }
+
+    private void OnSeekBackClick(object? sender, RoutedEventArgs e) => SeekRelative(TimeSpan.FromSeconds(-10));
+
+    private void OnSeekForwardClick(object? sender, RoutedEventArgs e) => SeekRelative(TimeSpan.FromSeconds(10));
+
+    /// <summary>All tiles move to the primary tile's time plus <paramref name="delta"/>, across segment borders.</summary>
+    private void SeekRelative(TimeSpan delta)
+    {
+        if (PrimaryWallClock() is { } wall)
+        {
+            PlayAt(wall + delta, _playing);
+        }
+    }
+
+    private void OnSpeedItemClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: string tag } &&
+            double.TryParse(tag, NumberStyles.Float, CultureInfo.InvariantCulture, out var speed))
+        {
+            SetSpeed(speed);
+        }
+    }
+
+    private void SetSpeed(double speed)
+    {
+        _controller.SetSpeedRatio(speed);
+        foreach (var tile in _tiles.Where(t => t.IsOpen))
+        {
+            _ = tile.SetSpeedAsync(speed);
+        }
+
+        UpdateTransport();
+    }
+
+    private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
+    {
+        var speeds = ArchiveSessionController.SupportedSpeeds;
+        var speedIndex = Array.IndexOf(speeds, _controller.SpeedRatio);
+        if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down && !_tiles.Any(t => t.HasSession))
+        {
+            return; // without playback the arrows move through the camera list and the tree
+        }
+
+        switch (e.Key)
+        {
+            case Key.Space:
+                TogglePlay();
+                break;
+            case Key.Left or Key.Right:
+                var seconds = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 60 : 10;
+                SeekRelative(TimeSpan.FromSeconds(e.Key == Key.Left ? -seconds : seconds));
+                break;
+            case Key.Up when speedIndex >= 0 && speedIndex < speeds.Length - 1:
+                SetSpeed(speeds[speedIndex + 1]);
+                break;
+            case Key.Down when speedIndex > 0:
+                SetSpeed(speeds[speedIndex - 1]);
+                break;
+            case Key.D1 or Key.NumPad1:
+                SetLayout(GridLayoutMode.Single);
+                break;
+            case Key.D4 or Key.NumPad4:
+                SetLayout(GridLayoutMode.Quad);
+                break;
+            case Key.D8 or Key.NumPad8:
+                SetLayout(GridLayoutMode.Octa);
+                break;
+            default:
+                return;
+        }
+
+        e.Handled = true;
+    }
+
+    private void UpdatePositionTexts()
+    {
+        var tile = PrimaryTile();
+        WallClockText.Text = tile?.WallClock is { } wall
+            ? wall.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture)
+            : string.Empty;
+        ClipPositionText.Text = tile is { WallClock: { } shown, Segment: { } playing, Duration: { } duration }
+            ? $"{ArchiveLayout.ClipTime(shown - playing.StartTime)} / {ArchiveLayout.ClipTime(duration)}"
+            : string.Empty;
+        foreach (var t in _tiles)
+        {
+            if (t.SessionKeyFrameInterval is { } interval && t.Segment is { } segment)
+            {
+                _keyIntervalByCamera[segment.CameraId] = interval;
+            }
+        }
+    }
+
+    private void UpdateTransport()
+    {
+        var loc = Loc.Instance;
+        SetIcon(PlayPauseButton, _playing ? Icons.Pause : Icons.PlayArrow, _playing ? loc["ActionPause"] : loc["ActionPlay"]);
+        SetIcon(StopButton, Icons.Stop, loc["ActionStop"]);
+        SetIcon(SeekBackButton, Icons.Replay10, loc["ClassicSeekBackToolTip"]);
+        SetIcon(SeekForwardButton, Icons.Forward10, loc["ClassicSeekForwardToolTip"]);
+        SpeedIcon.Text = Icons.Speed;
+        SpeedExpandIcon.Text = Icons.ExpandMore;
+        SpeedText.Text = ArchiveLayout.SpeedText(_controller.SpeedRatio);
+        SetAccessibleName(SpeedButton, loc.Format("SpeedMenuFormat", SpeedText.Text));
+        Speed05Item.IsChecked = _controller.SpeedRatio == 0.5;
+        Speed1Item.IsChecked = _controller.SpeedRatio == 1.0;
+        Speed2Item.IsChecked = _controller.SpeedRatio == 2.0;
+        Speed4Item.IsChecked = _controller.SpeedRatio == 4.0;
+        Speed8Item.IsChecked = _controller.SpeedRatio == 8.0;
     }
 
     private void UpdateSelectionStyles()
@@ -421,6 +760,7 @@ public partial class MainWindow : Window
         }
 
         UpdateSelectionStyles();
+        UpdateTransport();
         foreach (var tile in _tiles)
         {
             tile.ApplyTexts();

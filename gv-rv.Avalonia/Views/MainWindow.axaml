@@ -109,7 +109,8 @@
                 <Grid>
                     <TextBlock x:Name="NoRecordingsText" Margin="4,2" Foreground="{DynamicResource TextSecondaryBrush}"
                                TextWrapping="Wrap" IsVisible="False" />
-                    <TreeView x:Name="RecordingsTree" Background="Transparent" SelectionChanged="OnRecordingSelectionChanged">
+                    <TreeView x:Name="RecordingsTree" Background="Transparent" SelectionChanged="OnRecordingSelectionChanged"
+                              DoubleTapped="OnRecordingDoubleTapped">
                         <TreeView.DataTemplates>
                             <TreeDataTemplate DataType="vm:DateTreeNode" ItemsSource="{Binding Children}">
                                 <TextBlock Text="{Binding DisplayText}" FontWeight="SemiBold" FontSize="12" />
@@ -131,6 +132,40 @@
                         </TreeView.DataTemplates>
                     </TreeView>
                 </Grid>
+            </DockPanel>
+        </Border>
+
+        <!-- Playback controls under the grid: seek, play/pause, stop, speed; time of the shown frame. -->
+        <Border x:Name="TransportBar" DockPanel.Dock="Bottom" Background="{DynamicResource SurfaceBgBrush}"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="6,4">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="2">
+                    <Button x:Name="SeekBackButton" Classes="icon" Click="OnSeekBackClick" />
+                    <Button x:Name="PlayPauseButton" Classes="icon" Click="OnPlayPauseClick" />
+                    <Button x:Name="StopButton" Classes="icon" Click="OnStopClick" />
+                    <Button x:Name="SeekForwardButton" Classes="icon" Click="OnSeekForwardClick" />
+                    <Button x:Name="SpeedButton" Background="Transparent" BorderThickness="0" Padding="8,4" MinHeight="32">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock x:Name="SpeedIcon" Classes="icon" FontSize="20" />
+                            <TextBlock x:Name="SpeedText" VerticalAlignment="Center" MinWidth="30" />
+                            <TextBlock x:Name="SpeedExpandIcon" Classes="icon" FontSize="16" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <MenuFlyout Placement="TopEdgeAlignedLeft">
+                                <MenuItem x:Name="Speed05Item" Header="1/2x" ToggleType="Radio" GroupName="speed" Tag="0.5" Click="OnSpeedItemClick" />
+                                <MenuItem x:Name="Speed1Item" Header="1x" ToggleType="Radio" GroupName="speed" Tag="1" Click="OnSpeedItemClick" />
+                                <MenuItem x:Name="Speed2Item" Header="2x" ToggleType="Radio" GroupName="speed" Tag="2" Click="OnSpeedItemClick" />
+                                <MenuItem x:Name="Speed4Item" Header="4x" ToggleType="Radio" GroupName="speed" Tag="4" Click="OnSpeedItemClick" />
+                                <MenuItem x:Name="Speed8Item" Header="8x" ToggleType="Radio" GroupName="speed" Tag="8" Click="OnSpeedItemClick" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="14" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0">
+                    <TextBlock x:Name="ClipPositionText" FontFamily="monospace" FontSize="12" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock x:Name="WallClockText" FontFamily="monospace" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
             </DockPanel>
         </Border>
 

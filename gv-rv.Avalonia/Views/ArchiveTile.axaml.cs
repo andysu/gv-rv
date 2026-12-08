@@ -1,30 +1,268 @@
 using System.Globalization;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Threading;
+using GvRv.Core.Models;
+using GvRv.Core.Services;
+using GvRv.UI;
 
 namespace GvRv.Avalonia.Views;
 
-/// <summary>One camera of the archive grid. Item 64a shows the assigned camera; playback follows in item 64b.</summary>
+/// <summary>
+/// One camera of the archive grid. Plays a segment through a <see cref="RemotePlaybackSession"/> (local file or
+/// server, the same pipeline) and shows camera number, resolution and the time of the shown frame.
+/// </summary>
 public partial class ArchiveTile : UserControl
 {
+    private readonly DispatcherTimer _renderTimer;
+    private WriteableBitmap? _bitmap;
+    private RemotePlaybackSession? _session;
+    private int _loadGeneration;
+    private string? _messageKey;
+    private string? _messageDetail;
+    private DateTime? _frameTime;
+    private bool _endReported;
+    private bool _narrow;
+
     public ArchiveTile()
     {
         InitializeComponent();
+        _renderTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(15), DispatcherPriority.Render, (_, _) => Render());
+        SizeChanged += (_, e) =>
+        {
+            _narrow = e.NewSize.Width < 260;
+            UpdateTimeText();
+        };
+        PointerPressed += (_, _) => TileSelected?.Invoke(this, EventArgs.Empty);
         ApplyTexts();
     }
 
+    /// <summary>The segment ended; the window opens the next one.</summary>
+    public event EventHandler<ArchiveSegment>? SegmentEnded;
+
+    /// <summary>The segment could not be opened or played.</summary>
+    public event EventHandler<ArchiveSegment>? SegmentFailed;
+
+    public event EventHandler? TileSelected;
+
     public int? CameraId { get; private set; }
 
-    public void Assign(int? cameraId)
+    public ArchiveSegment? Segment { get; private set; }
+
+    /// <summary>Connection slot of the current server session (a new session takes the other one of the pair).</summary>
+    public int SessionSlot { get; private set; } = -1;
+
+    public bool HasSession => _session is not null;
+
+    public bool IsOpen => _session?.IsOpen == true;
+
+    public PlaybackState? State => _session?.State;
+
+    /// <summary>Position in the current segment.</summary>
+    public TimeSpan? Position => _session is { IsOpen: true } s ? s.Position : null;
+
+    public TimeSpan? Duration => _session is { IsOpen: true } s ? s.Duration : null;
+
+    /// <summary>Key frame interval measured in the current segment (a hint for the next session of the camera).</summary>
+    public int? SessionKeyFrameInterval => _session?.KeyFrameInterval;
+
+    /// <summary>Wall-clock time of the shown frame (from the recording's frame times when the file has them).</summary>
+    public DateTime? WallClock => _session is { IsOpen: true } ? _frameTime : null;
+
+    /// <summary>Shows the camera without playback (no recording at the selected time, or nothing selected yet).</summary>
+    public void Assign(int? cameraId, string? messageKey = null)
     {
+        StopSession();
         CameraId = cameraId;
+        Segment = null;
+        _frameTime = null;
+        ShowMessage(messageKey);
+        ClearPicture();
         ApplyTexts();
+    }
+
+    /// <summary>Plays <paramref name="segment"/> from <paramref name="offset"/> in a new session (the old one is closed).</summary>
+    public async Task LoadAsync(int cameraId, ArchiveSegment segment, RemotePlaybackSession session, int slot, TimeSpan offset, bool autoPlay)
+    {
+        StopSession();
+        var generation = ++_loadGeneration;
+        CameraId = cameraId;
+        Segment = segment;
+        SessionSlot = slot;
+        _session = session;
+        _endReported = false;
+        ShowMessage("LoadingSegment");
+        ApplyTexts();
+        try
+        {
+            await session.OpenAsync(offset > TimeSpan.Zero ? offset : null);
+            if (generation != _loadGeneration)
+            {
+                return;
+            }
+
+            if (autoPlay)
+            {
+                session.Play();
+            }
+
+            ResolutionText.Text = session.Width > 0 ? Osd.Resolution(session.Width, session.Height) : string.Empty;
+            _renderTimer.Start();
+        }
+        catch (Exception ex) when (generation == _loadGeneration)
+        {
+            AppLog.Warn("tile", $"Open failed: cam {segment.CameraId} {segment.StartTime:yyyy-MM-dd HH:mm:ss}", ex);
+            Fail(ex.Message);
+        }
+        catch
+        {
+            // A newer load replaced this one.
+        }
+    }
+
+    /// <summary>Moves inside the current segment; false when the tile does not play it.</summary>
+    public bool TrySeek(ArchiveSegment segment, TimeSpan offset)
+    {
+        if (_session is not { IsOpen: true } session || Segment != segment)
+        {
+            return false;
+        }
+
+        _endReported = false;
+        _ = session.SeekAsync(offset);
+        return true;
+    }
+
+    public void Play() => _session?.Play();
+
+    public void Pause() => _session?.Pause();
+
+    public Task SetSpeedAsync(double speed) => _session?.SetSpeedAsync(speed) ?? Task.CompletedTask;
+
+    /// <summary>Closes the session and keeps the camera number.</summary>
+    public void Stop() => Assign(CameraId);
+
+    public void ShowMessage(string? key, string? detail = null)
+    {
+        _messageKey = key;
+        _messageDetail = detail;
+        MessageText.Text = key is null ? string.Empty
+            : detail is null ? Loc.Instance[key]
+            : $"{Loc.Instance[key]}\n{detail}";
+        MessageText.IsVisible = key is not null;
     }
 
     public void ApplyTexts()
     {
         TopBar.IsVisible = CameraId is not null;
+        BottomBar.IsVisible = _frameTime is not null;
         CameraNumberText.Text = CameraId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
         ToolTip.SetTip(CameraNumberText, CameraId is { } id ? Loc.Instance.Format("CameraItemFormat", id) : null);
-        MessageText.Text = string.Empty;
+        ShowMessage(_messageKey, _messageDetail);
+        UpdateTimeText();
+    }
+
+    private void Render()
+    {
+        if (_session is not { } session)
+        {
+            _renderTimer.Stop();
+            return;
+        }
+
+        var frame = session.Tick();
+        if (frame is not null)
+        {
+            Blit(frame);
+            if (Segment is { } segment)
+            {
+                _frameTime = segment.StartTime + frame.MediaTime;
+                UpdateTimeText();
+                BottomBar.IsVisible = true;
+            }
+
+            if (_messageKey == "LoadingSegment")
+            {
+                ShowMessage(null);
+            }
+        }
+
+        switch (session.State)
+        {
+            case PlaybackState.Ended when !_endReported && Segment is { } ended:
+                _endReported = true;
+                SegmentEnded?.Invoke(this, ended);
+                break;
+            case PlaybackState.Failed when Segment is { } failed:
+                AppLog.Warn("tile", $"Playback failed: cam {failed.CameraId} {failed.StartTime:yyyy-MM-dd HH:mm:ss}", session.Error);
+                Fail(session.Error?.Message);
+                break;
+        }
+    }
+
+    private void Fail(string? detail)
+    {
+        var segment = Segment;
+        StopSession();
+        ShowMessage("InvalidAvi", detail);
+        if (segment is not null)
+        {
+            SegmentFailed?.Invoke(this, segment);
+        }
+    }
+
+    private void Blit(PlaybackFrame frame)
+    {
+        if (_bitmap is null || _bitmap.PixelSize.Width != frame.Width || _bitmap.PixelSize.Height != frame.Height)
+        {
+            _bitmap?.Dispose();
+            _bitmap = new WriteableBitmap(new PixelSize(frame.Width, frame.Height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
+            VideoImage.Source = _bitmap;
+            ResolutionText.Text = Osd.Resolution(frame.Width, frame.Height);
+        }
+
+        using (var buffer = _bitmap.Lock())
+        {
+            unsafe
+            {
+                var target = new Span<byte>((void*)buffer.Address, buffer.RowBytes * frame.Height);
+                FramePixels.Bgr24ToBgra(frame.Pixels, frame.Stride, target, buffer.RowBytes, frame.Width, frame.Height);
+            }
+        }
+
+        VideoImage.InvalidateVisual();
+    }
+
+    private void UpdateTimeText() =>
+        TimestampText.Text = _frameTime is { } time ? Osd.Timestamp(time, _narrow) : string.Empty;
+
+    private void StopSession()
+    {
+        _loadGeneration++;
+        _renderTimer.Stop();
+        var session = _session;
+        _session = null;
+        SessionSlot = -1;
+        if (session is not null)
+        {
+            _ = session.DisposeAsync().AsTask();
+        }
+    }
+
+    private void ClearPicture()
+    {
+        VideoImage.Source = null;
+        _bitmap?.Dispose();
+        _bitmap = null;
+        ResolutionText.Text = string.Empty;
+        BottomBar.IsVisible = false;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        StopSession();
     }
 }

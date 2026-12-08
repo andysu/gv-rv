@@ -68,7 +68,7 @@ public partial class LiveTile : UserControl
     {
         StopStream(clearCamera: false);
         AssignedCamera = camera;
-        CameraNameText.Text = LiveOsd.CameraNumber(camera.Index);
+        CameraNameText.Text = Osd.CameraNumber(camera.Index);
         ToolTip.SetTip(CameraNameText, camera.DisplayName);
         TimestampText.Text = string.Empty;
         ResolutionText.Text = string.Empty;
@@ -216,8 +216,8 @@ public partial class LiveTile : UserControl
         }
 
         VideoImage.InvalidateVisual();
-        TimestampText.Text = LiveOsd.Timestamp(timestamp, _narrow);
-        ResolutionText.Text = LiveOsd.Resolution(width, height);
+        TimestampText.Text = Osd.Timestamp(timestamp, _narrow);
+        ResolutionText.Text = Osd.Resolution(width, height);
     }
 
     // A stream that was stopped or replaced must not overwrite the status of the next one.

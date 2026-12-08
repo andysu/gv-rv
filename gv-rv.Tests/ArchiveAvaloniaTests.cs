@@ -27,6 +27,21 @@ public class ArchiveAvaloniaTests
     }
 
     [Theory]
+    [InlineData(0.5, "1/2x")]
+    [InlineData(1.0, "1x")]
+    [InlineData(8.0, "8x")]
+    public void SpeedText_MatchesWpfButtons(double speed, string expected) =>
+        Assert.Equal(expected, ArchiveLayout.SpeedText(speed));
+
+    [Fact]
+    public void ClipTime_IsMinutesAndSeconds_HoursFromOneHour()
+    {
+        Assert.Equal("00:05", ArchiveLayout.ClipTime(TimeSpan.FromSeconds(5.9)));
+        Assert.Equal("01:05", ArchiveLayout.ClipTime(TimeSpan.FromSeconds(65)));
+        Assert.Equal("1:00:01", ArchiveLayout.ClipTime(TimeSpan.FromSeconds(3601)));
+    }
+
+    [Theory]
     [InlineData(null, "?")]
     [InlineData(0.0, "?")]
     [InlineData(0.4, "00:01")]
@@ -99,6 +114,11 @@ public class ArchiveAvaloniaTests
     [InlineData("ArchiveSummaryFormat")]
     [InlineData("SidebarToolTip")]
     [InlineData("NoRecordingsForCamera")]
+    [InlineData("ActionPlay")]
+    [InlineData("ActionPause")]
+    [InlineData("ActionStop")]
+    [InlineData("LoadingSegment")]
+    [InlineData("SpeedMenuFormat")]
     public void NewStrings_ExistInBothLanguages(string key)
     {
         var resources = new ResourceManager("GvRv.Avalonia.Resources.Strings", typeof(Loc).Assembly);

@@ -117,6 +117,7 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
     private Task _decoderTask = Task.CompletedTask;
     private int _generation;
     private double _fps = 15.0;
+    private IReadOnlyList<TimeSpan>? _frameTimes;
     private uint _frameCount;
     private long _lastEnqueuedIndex = -1;
     private TimeSpan _lastPresentedTime;
@@ -315,6 +316,7 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
                 _decoder = decoder;
                 _fps = double.IsFinite(info.Fps) && info.Fps > 0.1 ? info.Fps : 15.0;
                 _frameCount = info.FrameCount;
+                _frameTimes = info.FrameTimes is { } times && times.Count == info.FrameCount ? times : null;
                 _map = new KeyFrameMap(info.FrameCount, _options.KeyIntervalHint, _options.FallbackScanFrames);
                 _slots = new FrameSlot[Math.Max(2, _options.DecodedFrameSlots)];
                 for (var i = 0; i < _slots.Length; i++)
@@ -633,8 +635,18 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
         }
     }
 
-    private TimeSpan FrameTime(uint index) =>
-        TimeSpan.FromTicks((long)Math.Round(index * (double)TimeSpan.TicksPerSecond / _fps));
+    private TimeSpan FrameTime(uint index)
+    {
+        if (_frameTimes is { Count: > 0 } times)
+        {
+            // Past the last frame (the duration): one frame step after it.
+            return index < times.Count
+                ? times[(int)index]
+                : times[^1] + TimeSpan.FromTicks((long)Math.Round((index - times.Count + 1) * (double)TimeSpan.TicksPerSecond / _fps));
+        }
+
+        return TimeSpan.FromTicks((long)Math.Round(index * (double)TimeSpan.TicksPerSecond / _fps));
+    }
 
     private TimeSpan FrameTimeUnlocked(uint index)
     {
@@ -646,6 +658,26 @@ public sealed class RemotePlaybackSession : IAsyncDisposable
 
     private uint IndexAt(TimeSpan time)
     {
+        if (_frameTimes is { Count: > 0 } times)
+        {
+            // Last frame at or before the time.
+            int lo = 0, hi = times.Count - 1;
+            while (lo < hi)
+            {
+                var mid = (lo + hi + 1) / 2;
+                if (times[mid] <= time)
+                {
+                    lo = mid;
+                }
+                else
+                {
+                    hi = mid - 1;
+                }
+            }
+
+            return (uint)lo;
+        }
+
         var index = Math.Floor(Math.Max(0, time.TotalSeconds) * _fps + 1e-6);
         return (uint)Math.Min(_frameCount - 1, index);
     }

@@ -1,9 +1,9 @@
 using System.Globalization;
 
-namespace GvLive.Avalonia;
+namespace GvRv.UI;
 
 /// <summary>Short OSD texts of a tile: camera number, resolution, short date and time.</summary>
-public static class LiveOsd
+public static class Osd
 {
     public static string CameraNumber(int zeroBasedIndex) => (zeroBasedIndex + 1).ToString(CultureInfo.InvariantCulture);
 

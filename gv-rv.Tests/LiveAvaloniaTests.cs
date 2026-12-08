@@ -79,11 +79,11 @@ public class LiveAvaloniaTests
     [Fact]
     public void Osd_ShowsNumberResolutionAndShortTime()
     {
-        Assert.Equal("1", LiveOsd.CameraNumber(0));
-        Assert.Equal("9", LiveOsd.CameraNumber(8));
-        Assert.Equal("320×240", LiveOsd.Resolution(320, 240));
+        Assert.Equal("1", Osd.CameraNumber(0));
+        Assert.Equal("9", Osd.CameraNumber(8));
+        Assert.Equal("320×240", Osd.Resolution(320, 240));
         var time = new DateTime(2026, 12, 8, 10, 23, 57);
-        Assert.Equal("08.12 10:23:57", LiveOsd.Timestamp(time, narrow: false));
-        Assert.Equal("10:23:57", LiveOsd.Timestamp(time, narrow: true));
+        Assert.Equal("08.12 10:23:57", Osd.Timestamp(time, narrow: false));
+        Assert.Equal("10:23:57", Osd.Timestamp(time, narrow: true));
     }
 }

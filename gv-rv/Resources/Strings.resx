@@ -386,4 +386,19 @@ HOTKEYS
   <data name="NoRecordingsForCamera" xml:space="preserve">
     <value>No recordings</value>
   </data>
+  <data name="ActionPlay" xml:space="preserve">
+    <value>Play</value>
+  </data>
+  <data name="ActionPause" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="ActionStop" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="LoadingSegment" xml:space="preserve">
+    <value>Loading…</value>
+  </data>
+  <data name="SpeedMenuFormat" xml:space="preserve">
+    <value>Speed: {0}</value>
+  </data>
 </root>

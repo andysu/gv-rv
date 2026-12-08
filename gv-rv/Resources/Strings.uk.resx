@@ -386,4 +386,19 @@
   <data name="NoRecordingsForCamera" xml:space="preserve">
     <value>Записів немає</value>
   </data>
+  <data name="ActionPlay" xml:space="preserve">
+    <value>Відтворити</value>
+  </data>
+  <data name="ActionPause" xml:space="preserve">
+    <value>Пауза</value>
+  </data>
+  <data name="ActionStop" xml:space="preserve">
+    <value>Зупинити</value>
+  </data>
+  <data name="LoadingSegment" xml:space="preserve">
+    <value>Завантаження…</value>
+  </data>
+  <data name="SpeedMenuFormat" xml:space="preserve">
+    <value>Швидкість: {0}</value>
+  </data>
 </root>

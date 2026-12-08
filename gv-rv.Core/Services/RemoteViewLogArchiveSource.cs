@@ -185,7 +185,8 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource, IDisposable
     public RemotePlaybackSession CreatePlaybackSession(
         ArchiveSegment segment,
         int connectionSlot,
-        RemotePlaybackOptions? options = null)
+        RemotePlaybackOptions? options = null,
+        Func<byte[], IVideoFrameDecoder?>? decoderFactory = null)
     {
         ArgumentNullException.ThrowIfNull(segment);
         if (_tcpClient is null)
@@ -215,7 +216,8 @@ public sealed class RemoteViewLogArchiveSource : IArchiveSource, IDisposable
 
         return new RemotePlaybackSession(
             new RemoteViewLogFrameSource(client, segment.CameraId, segment.StartTime),
-            options);
+            options,
+            decoderFactory);
     }
 
     public async Task<string> MaterializeSegmentAsync(ArchiveSegment segment, CancellationToken cancellationToken = default)

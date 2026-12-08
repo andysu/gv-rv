@@ -8,10 +8,10 @@
         <Grid>
             <Image x:Name="VideoImage" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="MediumQuality" />
 
-            <TextBlock x:Name="MessageText" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12"
+            <TextBlock x:Name="MessageText" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12"
                        Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" TextAlignment="Center" Margin="12" />
 
-            <!-- Same OSD bars as gv-live.Avalonia: number and resolution on top, date and time at the bottom (item 64c). -->
+            <!-- Same OSD bars as gv-live.Avalonia: number and resolution on top, date and time of the frame at the bottom. -->
             <Border x:Name="TopBar" VerticalAlignment="Top" Background="{DynamicResource TileHeaderBgBrush}" Padding="6,0" Height="24">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock x:Name="CameraNumberText" Grid.Column="0" FontWeight="SemiBold" FontSize="12"
@@ -20,6 +20,12 @@
                     <TextBlock x:Name="ResolutionText" Grid.Column="1" FontSize="11"
                                Foreground="{DynamicResource TileHeaderTextBrush}" VerticalAlignment="Center" />
                 </Grid>
+            </Border>
+
+            <Border x:Name="BottomBar" VerticalAlignment="Bottom" Background="{DynamicResource TileHeaderBgBrush}" Padding="6,0" Height="24"
+                    IsVisible="False">
+                <TextBlock x:Name="TimestampText" HorizontalAlignment="Right" FontSize="11" VerticalAlignment="Center" FontFamily="monospace"
+                           Foreground="{DynamicResource TileHeaderTextBrush}" />
             </Border>
         </Grid>
     </Border>

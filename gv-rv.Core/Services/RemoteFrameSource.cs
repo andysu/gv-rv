@@ -1,7 +1,14 @@
 namespace GvRv.Core.Services;
 
-/// <summary>Stream parameters of a remote segment opened for playback.</summary>
-public sealed record RemoteFrameSourceInfo(byte[] BitmapInfoHeader, uint FrameCount, double Fps);
+/// <summary>Stream parameters of a segment opened for playback.</summary>
+public sealed record RemoteFrameSourceInfo(byte[] BitmapInfoHeader, uint FrameCount, double Fps)
+{
+    /// <summary>
+    /// Time of every frame from the start of the segment, when the source knows it (local recordings); otherwise
+    /// frames are spaced evenly by <see cref="Fps"/>.
+    /// </summary>
+    public IReadOnlyList<TimeSpan>? FrameTimes { get; init; }
+}
 
 /// <summary>
 /// Frame source of one remote segment for <see cref="RemotePlaybackSession"/>.

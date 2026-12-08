@@ -24,5 +24,16 @@ public static class ArchiveLayout
         var name = Path.GetFileName(trimmed);
         return string.IsNullOrEmpty(name) ? path : name;
     }
-}
 
+    /// <summary>Speed as in the WPF buttons: 1/2x, 1x, 2x, 4x, 8x.</summary>
+    public static string SpeedText(double speed) => speed == 0.5
+        ? "1/2x"
+        : speed.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "x";
+
+    /// <summary>Position in a segment: mm:ss, or h:mm:ss from one hour.</summary>
+    public static string ClipTime(TimeSpan time)
+    {
+        var seconds = TimeSpan.FromSeconds(Math.Floor(Math.Max(0, time.TotalSeconds)));
+        return seconds.TotalHours >= 1 ? seconds.ToString(@"h\:mm\:ss") : seconds.ToString(@"mm\:ss");
+    }
+}
