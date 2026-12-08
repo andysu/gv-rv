@@ -79,6 +79,7 @@ public partial class MainWindow : Window
         // Like PreviewKeyDown in WPF: playback keys work wherever the focus is.
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
         Loc.Instance.LanguageChanged += (_, _) => ApplyTexts();
+        InitializeMacMenu();
         ApplyTexts();
         ApplyGridLayout();
         Opened += OnWindowOpened;
@@ -239,7 +240,8 @@ public partial class MainWindow : Window
         finally
         {
             SourceButton.IsEnabled = true;
-            ApplyTexts();
+            InitializeMacMenu();
+        ApplyTexts();
         }
     }
 
@@ -258,6 +260,7 @@ public partial class MainWindow : Window
         RefreshCameraList();
         PopulateRecordingsTree(keepExpanded: keepSelection);
         ApplyGridLayout();
+        InitializeMacMenu();
         ApplyTexts();
     }
 
@@ -593,6 +596,7 @@ public partial class MainWindow : Window
         NextMotionIcon.Text = Icons.SkipNext;
         NextMotionText.Text = loc["NextMotionLabel"];
         SetAccessibleName(NextMotionButton, loc["NextMotionToolTip"]);
+        UpdateMacMenu();
     }
 
     private void OnHelpClick(object? sender, RoutedEventArgs e) => ShowHelp();
@@ -651,7 +655,13 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnToggleSidebarClick(object? sender, RoutedEventArgs e) => Sidebar.IsVisible = !Sidebar.IsVisible;
+    private void OnToggleSidebarClick(object? sender, RoutedEventArgs e) => ToggleSidebar();
+
+    private void ToggleSidebar()
+    {
+        Sidebar.IsVisible = !Sidebar.IsVisible;
+        UpdateMacMenu();
+    }
 
     private void OnGridItemClick(object? sender, RoutedEventArgs e)
     {
@@ -925,6 +935,11 @@ public partial class MainWindow : Window
 
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
+        if ((e.KeyModifiers & (KeyModifiers.Meta | KeyModifiers.Control | KeyModifiers.Alt)) != 0)
+        {
+            return;
+        }
+
         var speeds = ArchiveSessionController.SupportedSpeeds;
         var speedIndex = Array.IndexOf(speeds, _controller.SpeedRatio);
         if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down && !_tiles.Any(t => t.HasSession))
@@ -1001,6 +1016,7 @@ public partial class MainWindow : Window
         Speed2Item.IsChecked = _controller.SpeedRatio == 2.0;
         Speed4Item.IsChecked = _controller.SpeedRatio == 4.0;
         Speed8Item.IsChecked = _controller.SpeedRatio == 8.0;
+        UpdateMacMenu();
     }
 
     private void UpdateSelectionStyles()
@@ -1013,6 +1029,7 @@ public partial class MainWindow : Window
         ThemeNightItem.IsChecked = App.ThemeMode == AppThemeMode.Dark;
         LanguageEnItem.IsChecked = Loc.Instance.CurrentLanguageCode == "en";
         LanguageUkItem.IsChecked = Loc.Instance.CurrentLanguageCode == "uk";
+        UpdateMacMenu();
     }
 
     private void ApplyTexts()
@@ -1101,6 +1118,11 @@ public partial class MainWindow : Window
         var mode = ReferenceEquals(sender, ThemeNightItem) ? AppThemeMode.Dark
             : ReferenceEquals(sender, ThemeDayItem) ? AppThemeMode.Light
             : AppThemeMode.System;
+        ApplyThemeAndSave(mode);
+    }
+
+    private void ApplyThemeAndSave(AppThemeMode mode)
+    {
         App.ApplyTheme(mode);
         App.SaveSettings(App.CurrentSettings with { ThemeMode = mode, IsDarkTheme = mode == AppThemeMode.Dark });
         UpdateSelectionStyles();
@@ -1110,9 +1132,14 @@ public partial class MainWindow : Window
     {
         if (sender is MenuItem { Tag: string code })
         {
-            Loc.Instance.SetLanguage(code);
-            App.SaveSettings(App.CurrentSettings with { Language = code });
-            UpdateSelectionStyles();
+            SetLanguageAndSave(code);
         }
+    }
+
+    private void SetLanguageAndSave(string code)
+    {
+        Loc.Instance.SetLanguage(code);
+        App.SaveSettings(App.CurrentSettings with { Language = code });
+        UpdateSelectionStyles();
     }
 }

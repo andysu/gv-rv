@@ -34,6 +34,7 @@ public partial class MainWindow : Window
         }
 
         Loc.Instance.LanguageChanged += (_, _) => ApplyTexts();
+        InitializeMacMenu();
         ApplyTexts();
         UpdateSelectionStyles();
         ApplyGridLayout();
@@ -139,7 +140,13 @@ public partial class MainWindow : Window
         ApplyGridLayout();
     }
 
-    private void OnToggleSidebarClick(object? sender, RoutedEventArgs e) => CameraSidebar.IsVisible = !CameraSidebar.IsVisible;
+    private void OnToggleSidebarClick(object? sender, RoutedEventArgs e) => ToggleSidebar();
+
+    private void ToggleSidebar()
+    {
+        CameraSidebar.IsVisible = !CameraSidebar.IsVisible;
+        UpdateMacMenu();
+    }
 
     private void OnCameraSelectionChanged(object? sender, SelectionChangedEventArgs e) =>
         StartLiveButton.IsEnabled = _activeOptions is not null && CameraListBox.SelectedItem is RemoteLiveCamera;
@@ -284,6 +291,7 @@ public partial class MainWindow : Window
         ThemeNightItem.IsChecked = App.ThemeMode == AppThemeMode.Dark;
         LanguageEnItem.IsChecked = Loc.Instance.CurrentLanguageCode == "en";
         LanguageUkItem.IsChecked = Loc.Instance.CurrentLanguageCode == "uk";
+        UpdateMacMenu();
     }
 
     private void ApplyTexts()
@@ -340,6 +348,11 @@ public partial class MainWindow : Window
         var mode = ReferenceEquals(sender, ThemeNightItem) ? AppThemeMode.Dark
             : ReferenceEquals(sender, ThemeDayItem) ? AppThemeMode.Light
             : AppThemeMode.System;
+        ApplyThemeAndSave(mode);
+    }
+
+    private void ApplyThemeAndSave(AppThemeMode mode)
+    {
         App.ApplyTheme(mode);
         App.SaveSettings(App.CurrentSettings with { ThemeMode = mode, IsDarkTheme = mode == AppThemeMode.Dark });
         ApplyTexts();
@@ -349,10 +362,15 @@ public partial class MainWindow : Window
     {
         if (sender is MenuItem { Tag: string code })
         {
-            Loc.Instance.SetLanguage(code);
-            App.SaveSettings(App.CurrentSettings with { Language = code });
-            UpdateSelectionStyles();
+            SetLanguageAndSave(code);
         }
+    }
+
+    private void SetLanguageAndSave(string code)
+    {
+        Loc.Instance.SetLanguage(code);
+        App.SaveSettings(App.CurrentSettings with { Language = code });
+        UpdateSelectionStyles();
     }
 
     protected override void OnKeyDown(KeyEventArgs e)

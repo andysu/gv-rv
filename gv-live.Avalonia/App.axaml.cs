@@ -33,6 +33,23 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.MainWindow = new MainWindow();
+            if (OperatingSystem.IsMacOS())
+            {
+                var aboutItem = MacMenu.AttachAppMenu(this, ApplicationName, () => Loc.Instance.CurrentLanguageCode, () =>
+                {
+                    var dlg = MacMenu.CreateAboutDialog(ApplicationName, typeof(App).Assembly, Loc.Instance.CurrentLanguageCode);
+                    if (desktop.MainWindow is { IsVisible: true } owner)
+                    {
+                        _ = dlg.ShowDialog(owner);
+                    }
+                    else
+                    {
+                        dlg.Show();
+                    }
+                });
+                Loc.Instance.LanguageChanged += (_, _) =>
+                    aboutItem.Header = MacMenu.About(Loc.Instance.CurrentLanguageCode, ApplicationName);
+            }
         }
 
         base.OnFrameworkInitializationCompleted();
