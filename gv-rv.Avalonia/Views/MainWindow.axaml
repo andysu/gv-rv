@@ -60,6 +60,7 @@
                             <TextBlock x:Name="NextMotionText" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
+                    <Button x:Name="VideoAdjustButton" Classes="icon" />
                     <Button x:Name="GridButton" Classes="icon">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock x:Name="GridIcon" Classes="icon" FontSize="20" />

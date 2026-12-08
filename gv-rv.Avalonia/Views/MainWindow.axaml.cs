@@ -47,6 +47,7 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _inspectCts;
     private RemoteTimeoutProfile? _timeoutProfile;
     private string? _timeoutHost;
+    private readonly VideoAdjustFlyout _videoAdjust = new();
     private string? _pendingSourceTitle;
     private string? _indexError;
     private bool _indexing;
@@ -79,6 +80,7 @@ public partial class MainWindow : Window
         _positionTimer.Start();
         // Like PreviewKeyDown in WPF: playback keys work wherever the focus is.
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
+        SetupVideoAdjust();
         Loc.Instance.LanguageChanged += (_, _) => ApplyTexts();
         InitializeMacMenu();
         ApplyTexts();
@@ -1036,6 +1038,8 @@ public partial class MainWindow : Window
         var loc = Loc.Instance;
         Title = AppVersionHelper.FormatWindowTitle(loc["AppTitle"], typeof(MainWindow).Assembly);
         SetIcon(SidebarButton, Icons.Videocam, loc["SidebarToolTip"]);
+        SetIcon(VideoAdjustButton, Icons.Tune, loc["VideoAdjust"]);
+        _videoAdjust.ApplyTexts(loc["VideoAdjust"], loc["BrightnessLabel"], loc["ContrastLabel"], loc["SmoothnessLabel"], loc["Reset"]);
         SetIcon(MoreButton, Icons.MoreVert, loc["MoreMenu"]);
         GridIcon.Text = Icons.GridView;
         GridExpandIcon.Text = Icons.ExpandMore;
@@ -1132,6 +1136,33 @@ public partial class MainWindow : Window
         if (sender is MenuItem { Tag: string code })
         {
             SetLanguageAndSave(code);
+        }
+    }
+
+    private void SetupVideoAdjust()
+    {
+        var initial = new VideoAdjustOptions(
+            App.CurrentSettings.VideoBrightness,
+            App.CurrentSettings.VideoContrast,
+            App.CurrentSettings.VideoSmoothness);
+        _videoAdjust.SetValues(initial);
+        ApplyVideoAdjust(initial);
+
+        VideoAdjustButton.Flyout = _videoAdjust.Flyout;
+        _videoAdjust.Adjusted += (_, options) => ApplyVideoAdjust(options);
+        _videoAdjust.Committed += (_, options) => App.SaveSettings(App.CurrentSettings with
+        {
+            VideoBrightness = options.Brightness,
+            VideoContrast = options.Contrast,
+            VideoSmoothness = options.Smoothness
+        });
+    }
+
+    private void ApplyVideoAdjust(VideoAdjustOptions options)
+    {
+        foreach (var tile in _tiles)
+        {
+            tile.SetVideoAdjustments(options);
         }
     }
 

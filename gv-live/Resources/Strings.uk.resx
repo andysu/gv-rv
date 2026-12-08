@@ -69,4 +69,19 @@
   <data name="HintFullscreen" xml:space="preserve">
     <value>Подвійний клік або F11 — на весь екран, Esc — до сітки</value>
   </data>
+  <data name="VideoAdjust" xml:space="preserve">
+    <value>Налаштування відео</value>
+  </data>
+  <data name="BrightnessLabel" xml:space="preserve">
+    <value>Яскравість</value>
+  </data>
+  <data name="ContrastLabel" xml:space="preserve">
+    <value>Контраст</value>
+  </data>
+  <data name="SmoothnessLabel" xml:space="preserve">
+    <value>Згладжування</value>
+  </data>
+  <data name="Reset" xml:space="preserve">
+    <value>Скинути</value>
+  </data>
 </root>

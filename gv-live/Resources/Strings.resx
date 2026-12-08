@@ -69,4 +69,19 @@
   <data name="HintFullscreen" xml:space="preserve">
     <value>Double-click or F11 — fullscreen, Esc — back to grid</value>
   </data>
+  <data name="VideoAdjust" xml:space="preserve">
+    <value>Video Adjust</value>
+  </data>
+  <data name="BrightnessLabel" xml:space="preserve">
+    <value>Brightness</value>
+  </data>
+  <data name="ContrastLabel" xml:space="preserve">
+    <value>Contrast</value>
+  </data>
+  <data name="SmoothnessLabel" xml:space="preserve">
+    <value>Smooth</value>
+  </data>
+  <data name="Reset" xml:space="preserve">
+    <value>Reset</value>
+  </data>
 </root>

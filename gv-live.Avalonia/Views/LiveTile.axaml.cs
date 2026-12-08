@@ -31,6 +31,7 @@ public partial class LiveTile : UserControl
     private RemoteLiveStreamProfile _profile = RemoteLiveStreamProfile.Stream2;
     private readonly MotionHold _motion = new();
     private readonly DispatcherTimer _motionTimer = new();
+    private VideoAdjustOptions _adjust = VideoAdjustOptions.Default;
 
     public LiveTile()
     {
@@ -213,6 +214,15 @@ public partial class LiveTile : UserControl
         }
     }
 
+    public void SetVideoAdjustments(VideoAdjustOptions options)
+    {
+        _adjust = options;
+        if (_latestBgr24 is not null && _bitmap is not null)
+        {
+            RenderLatestFrame();
+        }
+    }
+
     private void RenderLatestFrame()
     {
         Interlocked.Exchange(ref _renderQueued, 0);
@@ -245,7 +255,7 @@ public partial class LiveTile : UserControl
             unsafe
             {
                 var target = new Span<byte>((void*)buffer.Address, buffer.RowBytes * height);
-                FramePixels.Bgr24ToBgra(_latestBgr24, _latestStride, target, buffer.RowBytes, width, height);
+                FramePixels.Bgr24ToBgra(_latestBgr24, _latestStride, target, buffer.RowBytes, width, height, _adjust);
             }
         }
 

@@ -25,6 +25,8 @@ public partial class ArchiveTile : UserControl
     private DateTime? _frameTime;
     private bool _endReported;
     private bool _narrow;
+    private VideoAdjustOptions _adjust = VideoAdjustOptions.Default;
+    private PlaybackFrame? _lastFrame;
 
     public ArchiveTile()
     {
@@ -213,8 +215,18 @@ public partial class ArchiveTile : UserControl
         }
     }
 
+    public void SetVideoAdjustments(VideoAdjustOptions options)
+    {
+        _adjust = options;
+        if (_lastFrame is { } last && _bitmap is not null)
+        {
+            Blit(last);
+        }
+    }
+
     private void Blit(PlaybackFrame frame)
     {
+        _lastFrame = frame;
         if (_bitmap is null || _bitmap.PixelSize.Width != frame.Width || _bitmap.PixelSize.Height != frame.Height)
         {
             _bitmap?.Dispose();
@@ -228,7 +240,7 @@ public partial class ArchiveTile : UserControl
             unsafe
             {
                 var target = new Span<byte>((void*)buffer.Address, buffer.RowBytes * frame.Height);
-                FramePixels.Bgr24ToBgra(frame.Pixels, frame.Stride, target, buffer.RowBytes, frame.Width, frame.Height);
+                FramePixels.Bgr24ToBgra(frame.Pixels, frame.Stride, target, buffer.RowBytes, frame.Width, frame.Height, _adjust);
             }
         }
 
@@ -253,6 +265,7 @@ public partial class ArchiveTile : UserControl
 
     private void ClearPicture()
     {
+        _lastFrame = null;
         VideoImage.Source = null;
         _bitmap?.Dispose();
         _bitmap = null;
