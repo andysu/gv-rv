@@ -7,47 +7,47 @@
     {
       "name": "tests",
       "cwd": ".",
-      "argv": ["dotnet", "test", "gv-rv.Tests/gv-rv.Tests.csproj", "--disable-build-servers", "-c", "Release", "--nologo", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
+      "argv": ["env", "AVALONIA_TELEMETRY_OPTOUT=1", "dotnet", "test", "gv-rv.Tests/gv-rv.Tests.csproj", "--disable-build-servers", "-c", "Release", "--nologo", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
     },
     {
       "name": "gv-rv-win-x86",
       "cwd": ".",
-      "argv": ["dotnet", "publish", "gv-rv/gv-rv.csproj", "--disable-build-servers", "-c", "Release", "-p:EnableWindowsTargeting=true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/win-x86/gv-rv", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
+      "argv": ["env", "AVALONIA_TELEMETRY_OPTOUT=1", "dotnet", "publish", "gv-rv/gv-rv.csproj", "--disable-build-servers", "-c", "Release", "-p:EnableWindowsTargeting=true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/win-x86/gv-rv", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
     },
     {
       "name": "gv-live-win-x86",
       "cwd": ".",
-      "argv": ["dotnet", "publish", "gv-live/gv-live.csproj", "--disable-build-servers", "-c", "Release", "-p:EnableWindowsTargeting=true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/win-x86/gv-live", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
+      "argv": ["env", "AVALONIA_TELEMETRY_OPTOUT=1", "dotnet", "publish", "gv-live/gv-live.csproj", "--disable-build-servers", "-c", "Release", "-p:EnableWindowsTargeting=true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/win-x86/gv-live", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
     },
     {
       "name": "gv-rv-avalonia-linux-x64",
       "cwd": ".",
-      "argv": ["dotnet", "publish", "gv-rv.Avalonia/gv-rv.Avalonia.csproj", "--disable-build-servers", "-c", "Release", "-r", "linux-x64", "--self-contained", "true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/linux-x64/gv-rv", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
+      "argv": ["env", "AVALONIA_TELEMETRY_OPTOUT=1", "dotnet", "publish", "gv-rv.Avalonia/gv-rv.Avalonia.csproj", "--disable-build-servers", "-c", "Release", "-r", "linux-x64", "--self-contained", "true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/linux-x64/gv-rv", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
     },
     {
       "name": "gv-live-avalonia-linux-x64",
       "cwd": ".",
-      "argv": ["dotnet", "publish", "gv-live.Avalonia/gv-live.Avalonia.csproj", "--disable-build-servers", "-c", "Release", "-r", "linux-x64", "--self-contained", "true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/linux-x64/gv-live", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
+      "argv": ["env", "AVALONIA_TELEMETRY_OPTOUT=1", "dotnet", "publish", "gv-live.Avalonia/gv-live.Avalonia.csproj", "--disable-build-servers", "-c", "Release", "-r", "linux-x64", "--self-contained", "true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/linux-x64/gv-live", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
     },
     {
       "name": "gv-rv-avalonia-osx-x64",
       "cwd": ".",
-      "argv": ["dotnet", "publish", "gv-rv.Avalonia/gv-rv.Avalonia.csproj", "--disable-build-servers", "-c", "Release", "-r", "osx-x64", "--self-contained", "true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/osx-x64/gv-rv", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
+      "argv": ["env", "AVALONIA_TELEMETRY_OPTOUT=1", "dotnet", "publish", "gv-rv.Avalonia/gv-rv.Avalonia.csproj", "--disable-build-servers", "-c", "Release", "-r", "osx-x64", "--self-contained", "true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/osx-x64/gv-rv", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
     },
     {
       "name": "gv-live-avalonia-osx-x64",
       "cwd": ".",
-      "argv": ["dotnet", "publish", "gv-live.Avalonia/gv-live.Avalonia.csproj", "--disable-build-servers", "-c", "Release", "-r", "osx-x64", "--self-contained", "true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/osx-x64/gv-live", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
+      "argv": ["env", "AVALONIA_TELEMETRY_OPTOUT=1", "dotnet", "publish", "gv-live.Avalonia/gv-live.Avalonia.csproj", "--disable-build-servers", "-c", "Release", "-r", "osx-x64", "--self-contained", "true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/osx-x64/gv-live", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
     },
     {
       "name": "gv-rv-avalonia-osx-arm64",
       "cwd": ".",
-      "argv": ["dotnet", "publish", "gv-rv.Avalonia/gv-rv.Avalonia.csproj", "--disable-build-servers", "-c", "Release", "-r", "osx-arm64", "--self-contained", "true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/osx-arm64/gv-rv", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
+      "argv": ["env", "AVALONIA_TELEMETRY_OPTOUT=1", "dotnet", "publish", "gv-rv.Avalonia/gv-rv.Avalonia.csproj", "--disable-build-servers", "-c", "Release", "-r", "osx-arm64", "--self-contained", "true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/osx-arm64/gv-rv", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
     },
     {
       "name": "gv-live-avalonia-osx-arm64",
       "cwd": ".",
-      "argv": ["dotnet", "publish", "gv-live.Avalonia/gv-live.Avalonia.csproj", "--disable-build-servers", "-c", "Release", "-r", "osx-arm64", "--self-contained", "true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/osx-arm64/gv-live", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
+      "argv": ["env", "AVALONIA_TELEMETRY_OPTOUT=1", "dotnet", "publish", "gv-live.Avalonia/gv-live.Avalonia.csproj", "--disable-build-servers", "-c", "Release", "-r", "osx-arm64", "--self-contained", "true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/osx-arm64/gv-live", "-p:UseSharedCompilation=false", "-nodeReuse:false"]
     }
   ],
   "artifacts": [
