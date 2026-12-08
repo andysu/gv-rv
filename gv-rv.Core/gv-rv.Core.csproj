@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="gv-rv.Tests" />
+    <InternalsVisibleTo Include="gv-rv.Probe" />
   </ItemGroup>
 
 </Project>

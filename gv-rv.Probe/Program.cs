@@ -30,7 +30,7 @@ internal static class Program
             Console.WriteLine("  dotnet run -- play5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-dd]");
             Console.WriteLine("  dotnet run -- find5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-dd] [HH:mm:ss]");
             Console.WriteLine("  dotnet run -- get5552 <host> <port> <user> <pwd> [cams: 1,5,9 | 1-16] [yyyy-MM-dd | -] [frames] [outDir] [middle | last | HH:mm:ss]");
-            Console.WriteLine("  dotnet run -- live5550 <host> <port> <user> <pwd> [cams: 1,5,9 | 1-16] [frames] [1 | 2 stream] [outDir]");
+            Console.WriteLine("  dotnet run -- live5550 <host> <port> <user> <pwd> [cams: 1,5,9 | 1-16] [frames] [1 | 2 stream] [outDir] [variant, e.g. size:704x576+no3e]");
             Console.WriteLine();
             Console.WriteLine("With a .env file (GVRV_HOST, GVRV_PORT, GVRV_USER, GVRV_PASSWORD) in the project folder,");
             Console.WriteLine("<host> <port> <user> <pwd> may be omitted (play5552 9 2026-12-07) or given as '-'.");
@@ -167,7 +167,7 @@ internal static class Program
             {
                 if (args.Length < 5)
                 {
-                    Console.WriteLine("Usage: live5550 <host> <port> <user> <pwd> [cams: 1,5,9 | 1-16] [frames] [1 | 2 stream] [outDir]");
+                    Console.WriteLine("Usage: live5550 <host> <port> <user> <pwd> [cams: 1,5,9 | 1-16] [frames] [1 | 2 stream] [outDir] [variant, e.g. size:704x576+no3e]");
                     return 1;
                 }
 
@@ -176,7 +176,7 @@ internal static class Program
                 var frames = args.Length > 6 && int.TryParse(args[6], out var f) && f > 0 ? f : 300;
                 var stream = args.Length > 7 && args[7] == "1" ? RemoteLiveStreamProfile.Stream1 : RemoteLiveStreamProfile.Stream2;
                 var outDir = args.Length > 8 ? args[8] : Path.Combine(Path.GetTempPath(), "gv-rv-live5550");
-                await Live5550.RunAsync(args[1], args[3], args[4], cams, frames, stream, outDir);
+                await Live5550.RunAsync(args[1], args[3], args[4], cams, frames, stream, outDir, args.Length > 9 ? args[9] : "");
                 break;
             }
             case "get5552":

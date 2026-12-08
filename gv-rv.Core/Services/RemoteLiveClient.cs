@@ -212,35 +212,57 @@ public sealed class RemoteLiveClient
         RemoteLiveStreamProfile streamProfile = RemoteLiveStreamProfile.Stream2)
     {
         ArgumentNullException.ThrowIfNull(options);
+        await StreamCameraAsync(options, StartCommands(cameraIndexZeroBased, streamProfile), onStreamHeader, onFrame, ct)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>One command of the stream start: control channel 1 or 2, bytes, pause after it (ms).</summary>
+    internal readonly record struct StartCommand(int Channel, byte[] Data, int DelayAfterMs = 25);
+
+    /// <summary>Commands that start live video of one camera (channel 2 setup, then camera, size and start on channel 1).</summary>
+    internal static List<StartCommand> StartCommands(int cameraIndexZeroBased, RemoteLiveStreamProfile streamProfile)
+    {
+        var commands = new List<StartCommand>
+        {
+            new(2, [0x3E, 0x00, 0x50, 0x00, 0x96, 0x00, 0x27, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]),
+            new(2, [0x01, 0x00]),
+            new(1, [0x0A, (byte)cameraIndexZeroBased, 0x0C, 0x00, 0x0B, 0x00]),
+        };
+        if (streamProfile == RemoteLiveStreamProfile.Stream2)
+        {
+            commands.Add(new(1, SizeCommand(320, 240)));
+        }
+
+        commands.Add(new(1, [0x60, 0x00]));
+        commands.Add(new(1, [0x01, 0x00], DelayAfterMs: 0));
+        commands.Add(new(2, [0x73, 0x00], DelayAfterMs: 0));
+        return commands;
+    }
+
+    /// <summary>Asks for a picture size.</summary>
+    internal static byte[] SizeCommand(int width, int height) =>
+        [0x5C, 0x00, (byte)width, (byte)(width >> 8), (byte)height, (byte)(height >> 8)];
+
+    internal async Task StreamCameraAsync(
+        RemoteLiveConnectionOptions options,
+        IReadOnlyList<StartCommand> startCommands,
+        Func<byte[], ValueTask> onStreamHeader,
+        Func<RemoteLiveFrame, ValueTask> onFrame,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(onStreamHeader);
         ArgumentNullException.ThrowIfNull(onFrame);
 
         using var session = await ConnectAndLoginAsync(options, queryCameras: false, ct).ConfigureAwait(false);
-
-        // Channel 2 setup
-        await session.Stream2.WriteAsync(
-            new byte[] { 0x3E, 0x00, 0x50, 0x00, 0x96, 0x00, 0x27, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
-            ct).ConfigureAwait(false);
-        await Task.Delay(25, ct).ConfigureAwait(false);
-        await session.Stream2.WriteAsync(new byte[] { 0x01, 0x00 }, ct).ConfigureAwait(false);
-        await Task.Delay(25, ct).ConfigureAwait(false);
-
-        // Channel 1: select camera, optional sub-stream resolution (320x240), and start stream
-        await session.Stream1.WriteAsync(
-            new byte[] { 0x0A, (byte)cameraIndexZeroBased, 0x0C, 0x00, 0x0B, 0x00 },
-            ct).ConfigureAwait(false);
-        await Task.Delay(25, ct).ConfigureAwait(false);
-        if (streamProfile == RemoteLiveStreamProfile.Stream2)
+        foreach (var command in startCommands)
         {
-            await session.Stream1.WriteAsync(
-                new byte[] { 0x5C, 0x00, 0x40, 0x01, 0xF0, 0x00 },
-                ct).ConfigureAwait(false);
-            await Task.Delay(25, ct).ConfigureAwait(false);
+            await (command.Channel == 1 ? session.Stream1 : session.Stream2).WriteAsync(command.Data, ct).ConfigureAwait(false);
+            if (command.DelayAfterMs > 0)
+            {
+                await Task.Delay(command.DelayAfterMs, ct).ConfigureAwait(false);
+            }
         }
-        await session.Stream1.WriteAsync(new byte[] { 0x60, 0x00 }, ct).ConfigureAwait(false);
-        await Task.Delay(25, ct).ConfigureAwait(false);
-        await session.Stream1.WriteAsync(new byte[] { 0x01, 0x00 }, ct).ConfigureAwait(false);
-        await session.Stream2.WriteAsync(new byte[] { 0x73, 0x00 }, ct).ConfigureAwait(false);
 
         // Drain initial 4550 start ACK if present
         _ = await ReadUpToAsync(session.Stream1, 6, 400, ct).ConfigureAwait(false);
