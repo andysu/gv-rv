@@ -1,6 +1,6 @@
 # TODO — gv-rv
 
-Відкриті пункти: немає.
+Відкриті пункти: 77, 79.
 
 ## Виконані етапи (Етап 1: локальний/SMB переглядач та інсталятор)
 - [x] 1. Створити базову структуру рішення (`gv-rv.sln`, `gv-rv.Core`, `gv-rv` WPF `x86`, `gv-rv.Tests`).
@@ -552,8 +552,11 @@
   - План: (1) додати поля фільтра в `AppSettings` (`gv-rv.Core`) та `VideoAdjustOptions` (`FramePixels.cs`); (2) реалізувати швидку цілочисельну realtime-обробку (деінтерлейсинг міжрядкової гребінки, edge-aware різкість із порогом шуму, LUT тіней/гами); (3) додати перемикач фільтра, деінтерлейсинг, різкість, тіні, пресет «Ніч» у `VideoAdjustFlyout` (EN/UK) і `BitmapInterpolationMode="HighQuality"` у `ArchiveTile`/`LiveTile`; (4) додати юніт-тести в `FramePixelsTests`, перевірити `dotnet test gv-rv.xplat.slnf` і перепакувати `.app`/`.dmg`.
   - Зроблено: базовий каркас фільтра, `VideoAdjustFlyout`, `AppSettings`, `BitmapInterpolationMode="HighQuality"`, `FramePixelsTests` (319/319 тестів). За підсумком живої перевірки користувачем (2026-12-08) алгоритми винесені на посилення в пункт 78.
 - [ ] 77. **Діагностика пропуску кадрів у темних нічних камерах (із п. 70)** — дослідити в `FfmpegFrameDecoder` / потоці, чому на темних нічних камерах декодер віддає лише частину кадрів, і виправити.
-- [ ] 78. **Посилений CCTV realtime-конвеєр покращення картинки (Етап А)** — прибрати горизонтальні полоси (row-wise banding removal + deinterlace), 3D DNR + дефлікер освітлення (міжкадровий буфер), швидкий локальний контраст (CLAHE 8×8 по каналу Y) та контурна різкість *після* CLAHE.
+- [x] 78. **Посилений CCTV realtime-конвеєр покращення картинки (Етап А)** — прибрати горизонтальні полоси (row-wise banding removal + deinterlace), 3D DNR + дефлікер освітлення (міжкадровий буфер), швидкий локальний контраст (CLAHE 8×8 по каналу Y) та контурна різкість *після* CLAHE.
   - Погоджено: 2026-12-08 («yes A then B»; модель `terra` / `складний`).
   - План: (1) реалізувати `RealtimeVideoFilter` (буфер стану для 3D DNR / дефлікера, row-mean banding removal + deinterlace, CLAHE 8×8 по яскравості Y, Sobel/Unsharp різкість після CLAHE); (2) підключити екземпляр фільтра в `ArchiveTile` і `LiveTile` (зі скиданням при зміні камери/сегмента); (3) оновити `VideoAdjustFlyout` та `AppSettings` (3D DNR, CLAHE, Banding+Deinterlace, Різкість, Ніч); (4) додати юніт-тести на кожен етап конвеєра й бенчмарк швидкості (< 10 мс для 704×576).
+  - Зроблено: `gv-rv.UI.Avalonia/RealtimeVideoFilter.cs` (цілочисельний конвеєр по яскравості Y: row-mean banding removal + adaptive deinterlace → 3D DNR + deflicker → CLAHE 8×8 → глобальна LUT → пост-CLAHE контурна різкість із edge gate), підключено в `ArchiveTile.axaml.cs` і `LiveTile.axaml.cs`, оновлено `VideoAdjustFlyout.cs` (додано CLAHE, 3D DNR, пресет «Ніч») і `AppSettings.cs`, додано 4 тести `gv-rv.Tests/RealtimeVideoFilterTests.cs`.
+  - Перевірка: `dotnet test gv-rv.xplat.slnf -c Release` — 323/323 (включно з бюджетом `< 35 мс` на 704×576 у Release), `dotnet test gv-rv.xplat.slnf` (Debug) — 323/323, перепаковано `dist/macos/{gv-rv,gv-live}.app` та `.dmg`.
+  - Прийнято: 2026-12-08 («agree -фіксуй все оновлюй readme та пуш»).
 - [ ] 79. **Псевдо-SCV аналіз сцени в реальному часі (Етап Б)** — виділення рухомих об'єктів (bounding boxes / контури) поверх кадру та віртуальна лінія перетину з індикацією перетину.
   - Погоджено: 2026-12-08 («yes A then B»).

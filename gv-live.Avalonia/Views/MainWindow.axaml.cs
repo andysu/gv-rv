@@ -381,7 +381,9 @@ public partial class MainWindow : Window
             s.VideoFilterEnabled,
             s.VideoDeinterlace,
             s.VideoSharpness,
-            s.VideoShadows);
+            s.VideoShadows,
+            s.VideoTemporalDnr,
+            s.VideoLocalContrast);
         _videoAdjust.SetValues(initial);
         ApplyVideoAdjust(initial);
 
@@ -395,7 +397,9 @@ public partial class MainWindow : Window
             VideoFilterEnabled = options.Enabled,
             VideoDeinterlace = options.Deinterlace,
             VideoSharpness = options.Sharpness,
-            VideoShadows = options.Shadows
+            VideoShadows = options.Shadows,
+            VideoTemporalDnr = options.TemporalDnr,
+            VideoLocalContrast = options.LocalContrast
         });
     }
 

@@ -27,6 +27,7 @@ public partial class ArchiveTile : UserControl
     private bool _narrow;
     private VideoAdjustOptions _adjust = VideoAdjustOptions.Default;
     private PlaybackFrame? _lastFrame;
+    private readonly RealtimeVideoFilter _filter = new();
 
     public ArchiveTile()
     {
@@ -226,11 +227,11 @@ public partial class ArchiveTile : UserControl
         _adjust = options;
         if (_lastFrame is { } last && _bitmap is not null)
         {
-            Blit(last);
+            Blit(last, isNewFrame: false);
         }
     }
 
-    private void Blit(PlaybackFrame frame)
+    private void Blit(PlaybackFrame frame, bool isNewFrame = true)
     {
         _lastFrame = frame;
         if (_bitmap is null || _bitmap.PixelSize.Width != frame.Width || _bitmap.PixelSize.Height != frame.Height)
@@ -246,7 +247,7 @@ public partial class ArchiveTile : UserControl
             unsafe
             {
                 var target = new Span<byte>((void*)buffer.Address, buffer.RowBytes * frame.Height);
-                FramePixels.Bgr24ToBgra(frame.Pixels, frame.Stride, target, buffer.RowBytes, frame.Width, frame.Height, _adjust);
+                _filter.Process(frame.Pixels, frame.Stride, target, buffer.RowBytes, frame.Width, frame.Height, _adjust, isNewFrame);
             }
         }
 
@@ -258,6 +259,7 @@ public partial class ArchiveTile : UserControl
 
     private void StopSession()
     {
+        _filter.ResetTemporalState();
         _loadGeneration++;
         _renderTimer.Stop();
         var session = _session;
@@ -271,6 +273,7 @@ public partial class ArchiveTile : UserControl
 
     private void ClearPicture()
     {
+        _filter.ResetTemporalState();
         _lastFrame = null;
         VideoImage.Source = null;
         _bitmap?.Dispose();

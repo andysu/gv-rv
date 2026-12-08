@@ -21,7 +21,9 @@ public sealed record AppSettings(
     bool VideoFilterEnabled = true,
     bool VideoDeinterlace = false,
     double VideoSharpness = 0.0,
-    double VideoShadows = 0.0)
+    double VideoShadows = 0.0,
+    double VideoTemporalDnr = 0.0,
+    double VideoLocalContrast = 0.0)
 {
     public AppThemeMode ResolveThemeMode() =>
         ThemeMode ?? (IsDarkTheme ? AppThemeMode.Dark : AppThemeMode.Light);

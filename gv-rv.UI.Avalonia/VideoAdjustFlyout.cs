@@ -13,6 +13,14 @@ public sealed class VideoAdjustFlyout
     private readonly CheckBox _enabledCheck = new() { IsChecked = true };
     private readonly CheckBox _deinterlaceCheck = new();
 
+    private readonly TextBlock _localContrastLabel = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _localContrastValue = new() { Width = 44, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Slider _localContrastSlider = new() { Minimum = 0.0, Maximum = 1.0, SmallChange = 0.05, LargeChange = 0.2, Width = 190 };
+
+    private readonly TextBlock _dnrLabel = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _dnrValue = new() { Width = 44, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Slider _dnrSlider = new() { Minimum = 0.0, Maximum = 1.0, SmallChange = 0.05, LargeChange = 0.2, Width = 190 };
+
     private readonly TextBlock _sharpnessLabel = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _sharpnessValue = new() { Width = 44, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
     private readonly Slider _sharpnessSlider = new() { Minimum = 0.0, Maximum = 1.0, SmallChange = 0.05, LargeChange = 0.2, Width = 190 };
@@ -54,6 +62,8 @@ public sealed class VideoAdjustFlyout
         panel.Children.Add(_title);
         panel.Children.Add(_enabledCheck);
         panel.Children.Add(_deinterlaceCheck);
+        panel.Children.Add(Row(_localContrastLabel, _localContrastValue, _localContrastSlider));
+        panel.Children.Add(Row(_dnrLabel, _dnrValue, _dnrSlider));
         panel.Children.Add(Row(_sharpnessLabel, _sharpnessValue, _sharpnessSlider));
         panel.Children.Add(Row(_shadowsLabel, _shadowsValue, _shadowsSlider));
         panel.Children.Add(Row(_brightnessLabel, _brightnessValue, _brightnessSlider));
@@ -69,6 +79,8 @@ public sealed class VideoAdjustFlyout
 
         _enabledCheck.IsCheckedChanged += (_, _) => OnToggleChanged();
         _deinterlaceCheck.IsCheckedChanged += (_, _) => OnToggleChanged();
+        _localContrastSlider.PropertyChanged += (_, e) => OnSliderPropertyChanged(e);
+        _dnrSlider.PropertyChanged += (_, e) => OnSliderPropertyChanged(e);
         _sharpnessSlider.PropertyChanged += (_, e) => OnSliderPropertyChanged(e);
         _shadowsSlider.PropertyChanged += (_, e) => OnSliderPropertyChanged(e);
         _brightnessSlider.PropertyChanged += (_, e) => OnSliderPropertyChanged(e);
@@ -90,7 +102,9 @@ public sealed class VideoAdjustFlyout
         Enabled: _enabledCheck.IsChecked == true,
         Deinterlace: _deinterlaceCheck.IsChecked == true,
         Sharpness: _sharpnessSlider.Value,
-        Shadows: _shadowsSlider.Value);
+        Shadows: _shadowsSlider.Value,
+        TemporalDnr: _dnrSlider.Value,
+        LocalContrast: _localContrastSlider.Value);
 
     public event EventHandler<VideoAdjustOptions>? Adjusted;
 
@@ -101,7 +115,9 @@ public sealed class VideoAdjustFlyout
         var uk = string.Equals(lang, "uk", StringComparison.OrdinalIgnoreCase);
         _title.Text = title;
         _enabledCheck.Content = uk ? "Увімкнути фільтр" : "Enable filter";
-        _deinterlaceCheck.Content = uk ? "Прибрати полоси (Деінтерлейсинг)" : "Deinterlace (remove stripes)";
+        _deinterlaceCheck.Content = uk ? "Прибрати полоси (Banding + Deinterlace)" : "Remove stripes (Banding + Deinterlace)";
+        _localContrastLabel.Text = uk ? "Локальний контраст (CLAHE)" : "Local contrast (CLAHE)";
+        _dnrLabel.Text = uk ? "Шумодав / Анти-флікер (3D DNR)" : "Denoise / Deflicker (3D DNR)";
         _sharpnessLabel.Text = uk ? "Різкість по контурах" : "Contour sharpness";
         _shadowsLabel.Text = uk ? "Висвітлення тіней" : "Shadow lift";
         _brightnessLabel.Text = brightness;
@@ -118,6 +134,8 @@ public sealed class VideoAdjustFlyout
         {
             _enabledCheck.IsChecked = options.Enabled;
             _deinterlaceCheck.IsChecked = options.Deinterlace;
+            _localContrastSlider.Value = Math.Clamp(options.LocalContrast, 0.0, 1.0);
+            _dnrSlider.Value = Math.Clamp(options.TemporalDnr, 0.0, 1.0);
             _sharpnessSlider.Value = Math.Clamp(options.Sharpness, 0.0, 1.0);
             _shadowsSlider.Value = Math.Clamp(options.Shadows, 0.0, 1.0);
             _brightnessSlider.Value = Math.Clamp(options.Brightness, -0.5, 0.5);
@@ -164,6 +182,8 @@ public sealed class VideoAdjustFlyout
 
     private void UpdateValueTexts()
     {
+        _localContrastValue.Text = _localContrastSlider.Value.ToString("0.00", CultureInfo.InvariantCulture);
+        _dnrValue.Text = _dnrSlider.Value.ToString("0.00", CultureInfo.InvariantCulture);
         _sharpnessValue.Text = _sharpnessSlider.Value.ToString("0.00", CultureInfo.InvariantCulture);
         _shadowsValue.Text = _shadowsSlider.Value.ToString("0.00", CultureInfo.InvariantCulture);
         _brightnessValue.Text = _brightnessSlider.Value.ToString("+0.00;-0.00;0.00", CultureInfo.InvariantCulture);

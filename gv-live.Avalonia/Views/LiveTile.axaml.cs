@@ -32,6 +32,7 @@ public partial class LiveTile : UserControl
     private readonly MotionHold _motion = new();
     private readonly DispatcherTimer _motionTimer = new();
     private VideoAdjustOptions _adjust = VideoAdjustOptions.Default;
+    private readonly RealtimeVideoFilter _filter = new();
 
     public LiveTile()
     {
@@ -113,6 +114,7 @@ public partial class LiveTile : UserControl
             cts.Dispose();
         }
 
+        _filter.ResetTemporalState();
         _motion.Reset();
         ShowMotion(false);
 
@@ -219,11 +221,13 @@ public partial class LiveTile : UserControl
         _adjust = options;
         if (_latestBgr24 is not null && _bitmap is not null)
         {
-            RenderLatestFrame();
+            RenderLatestFrame(isNewFrame: false);
         }
     }
 
-    private void RenderLatestFrame()
+    private void RenderLatestFrame() => RenderLatestFrame(isNewFrame: true);
+
+    private void RenderLatestFrame(bool isNewFrame)
     {
         Interlocked.Exchange(ref _renderQueued, 0);
         if (!IsStreaming)
@@ -255,7 +259,7 @@ public partial class LiveTile : UserControl
             unsafe
             {
                 var target = new Span<byte>((void*)buffer.Address, buffer.RowBytes * height);
-                FramePixels.Bgr24ToBgra(_latestBgr24, _latestStride, target, buffer.RowBytes, width, height, _adjust);
+                _filter.Process(_latestBgr24, _latestStride, target, buffer.RowBytes, width, height, _adjust, isNewFrame);
             }
         }
 

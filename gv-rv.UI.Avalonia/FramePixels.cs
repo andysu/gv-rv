@@ -7,18 +7,22 @@ public readonly record struct VideoAdjustOptions(
     bool Enabled = true,
     bool Deinterlace = false,
     double Sharpness = 0.0,
-    double Shadows = 0.0)
+    double Shadows = 0.0,
+    double TemporalDnr = 0.0,
+    double LocalContrast = 0.0)
 {
     public static VideoAdjustOptions Default => new();
 
     public static VideoAdjustOptions NightPreset => new(
-        Brightness: 0.08,
-        Contrast: 1.25,
-        Smoothness: 0.20,
+        Brightness: 0.04,
+        Contrast: 1.18,
+        Smoothness: 0.0,
         Enabled: true,
-        Deinterlace: false,
-        Sharpness: 0.45,
-        Shadows: 0.55);
+        Deinterlace: true,
+        Sharpness: 0.60,
+        Shadows: 0.35,
+        TemporalDnr: 0.55,
+        LocalContrast: 0.65);
 
     public bool IsIdentity =>
         !Enabled ||
@@ -27,7 +31,9 @@ public readonly record struct VideoAdjustOptions(
          Smoothness <= 1e-4 &&
          !Deinterlace &&
          Sharpness <= 1e-4 &&
-         Shadows <= 1e-4);
+         Shadows <= 1e-4 &&
+         TemporalDnr <= 1e-4 &&
+         LocalContrast <= 1e-4);
 }
 
 public static class FramePixels
