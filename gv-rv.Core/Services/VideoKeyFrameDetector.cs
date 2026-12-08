@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace GvRv.Core.Services;
 
 /// <summary>
@@ -15,7 +17,7 @@ public enum VideoFrameKind
 /// <summary>
 /// Detects key (intra) frames directly from the compressed bitstream, without relying on container flags.
 /// Supports MPEG-4 Part 2 (GeoVision <c>GMP4</c>: VOP start code <c>00 00 01 B6</c>, <c>vop_coding_type</c>)
-/// and H.264 Annex B (IDR slice, NAL type 5).
+/// and H.264 Annex B (IDR slice, NAL type 5). GeoVision marked frames are normalized first.
 /// </summary>
 public static class VideoKeyFrameDetector
 {
@@ -32,6 +34,35 @@ public static class VideoKeyFrameDetector
     /// and H.264 is used as a fallback if no VOP start code is present.
     /// </summary>
     public static VideoFrameKind Classify(ReadOnlySpan<byte> frame, string? fourCc = null)
+    {
+        if (GeoVisionFrameNormalizer.HasMarker(frame))
+        {
+            return ClassifyMarked(frame, fourCc);
+        }
+
+        return ClassifyPlain(frame, fourCc);
+    }
+
+    /// <summary>
+    /// A GeoVision marked frame hides its start codes under a XOR mask (<see cref="GeoVisionFrameNormalizer"/>):
+    /// classify a normalized copy, so dependent frames are recognised and masked bytes cannot pass for a VOP.
+    /// </summary>
+    private static VideoFrameKind ClassifyMarked(ReadOnlySpan<byte> frame, string? fourCc)
+    {
+        var length = GeoVisionFrameNormalizer.NormalizedLength(frame);
+        var buffer = ArrayPool<byte>.Shared.Rent(Math.Max(length, 1));
+        try
+        {
+            GeoVisionFrameNormalizer.Normalize(frame, buffer);
+            return ClassifyPlain(buffer.AsSpan(0, length), fourCc);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static VideoFrameKind ClassifyPlain(ReadOnlySpan<byte> frame, string? fourCc)
     {
         if (frame.Length < 5)
         {
