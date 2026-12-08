@@ -35,10 +35,6 @@
                                 <MenuItem x:Name="Grid6Item" Header="6" ToggleType="Radio" GroupName="grid" Tag="6" Click="OnGridItemClick" />
                                 <MenuItem x:Name="Grid8Item" Header="8" ToggleType="Radio" GroupName="grid" Tag="8" Click="OnGridItemClick" />
                                 <Separator />
-                                <MenuItem x:Name="StreamHeader" Classes="note" IsEnabled="False" />
-                                <MenuItem x:Name="Stream1Item" ToggleType="Radio" GroupName="stream" Click="OnStream1Click" />
-                                <MenuItem x:Name="Stream2Item" ToggleType="Radio" GroupName="stream" Click="OnStream2Click" />
-                                <Separator />
                                 <MenuItem x:Name="FullscreenHintItem" Classes="note" IsEnabled="False" />
                             </MenuFlyout>
                         </Button.Flyout>

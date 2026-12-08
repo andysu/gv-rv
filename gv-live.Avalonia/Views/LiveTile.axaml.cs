@@ -27,6 +27,8 @@ public partial class LiveTile : UserControl
     private string _statusKey = "StatusStopped";
     private string? _statusDetail;
     private bool _narrow;
+    private RemoteLiveConnectionOptions? _options;
+    private RemoteLiveStreamProfile _profile = RemoteLiveStreamProfile.Stream2;
 
     public LiveTile()
     {
@@ -34,8 +36,8 @@ public partial class LiveTile : UserControl
         DoubleTapped += (_, _) => TileDoubleClicked?.Invoke(this, EventArgs.Empty);
         PointerPressed += (_, _) => TileSelected?.Invoke(this, EventArgs.Empty);
         // The close button shows only under the pointer, so the grid stays free of controls.
-        PointerEntered += (_, _) => UpdateCloseButton(hovered: true);
-        PointerExited += (_, _) => UpdateCloseButton(hovered: false);
+        PointerEntered += (_, _) => UpdateTileButtons(hovered: true);
+        PointerExited += (_, _) => UpdateTileButtons(hovered: false);
         CloseTileButton.Content = Icons.Close;
         // Narrow tiles keep the camera name; size and FPS give way first.
         SizeChanged += (_, e) =>
@@ -62,17 +64,34 @@ public partial class LiveTile : UserControl
         var stop = Loc.Instance["BtnStopLive"];
         AutomationProperties.SetName(CloseTileButton, stop);
         ToolTip.SetTip(CloseTileButton, stop);
+        var hi = _profile == RemoteLiveStreamProfile.Stream1;
+        QualityButton.Content = hi ? "HI" : "LOW";
+        QualityButton.Classes.Set("hi", hi);
+        var quality = Loc.Instance[hi ? "TileQualityHiToolTip" : "TileQualityLowToolTip"];
+        AutomationProperties.SetName(QualityButton, quality);
+        ToolTip.SetTip(QualityButton, quality);
     }
 
-    public void StartStream(RemoteLiveConnectionOptions options, RemoteLiveCamera camera, RemoteLiveStreamProfile profile)
+    /// <summary>HI (the largest picture of the camera) or LOW (320x240); a newly shown camera starts LOW.</summary>
+    public RemoteLiveStreamProfile Profile => _profile;
+
+    /// <summary>Shows <paramref name="camera"/>; the same camera keeps its HI / LOW choice, another one starts LOW.</summary>
+    public void StartStream(RemoteLiveConnectionOptions options, RemoteLiveCamera camera)
     {
+        if (AssignedCamera?.Index != camera.Index)
+        {
+            _profile = RemoteLiveStreamProfile.Stream2;
+        }
+
         StopStream(clearCamera: false);
         AssignedCamera = camera;
+        _options = options;
+        var profile = _profile;
         CameraNameText.Text = Osd.CameraNumber(camera.Index);
         ToolTip.SetTip(CameraNameText, camera.DisplayName);
         TimestampText.Text = string.Empty;
         ResolutionText.Text = string.Empty;
-        UpdateCloseButton(IsPointerOver);
+        UpdateTileButtons(IsPointerOver);
         SetStatus("StatusConnecting");
 
         var cts = new CancellationTokenSource();
@@ -97,7 +116,8 @@ public partial class LiveTile : UserControl
             VideoImage.Source = null;
             _bitmap?.Dispose();
             _bitmap = null;
-            UpdateCloseButton(hovered: false);
+            _profile = RemoteLiveStreamProfile.Stream2;
+            UpdateTileButtons(hovered: false);
             TimestampText.Text = string.Empty;
             ResolutionText.Text = string.Empty;
         }
@@ -237,7 +257,24 @@ public partial class LiveTile : UserControl
         ApplyTexts();
     }
 
-    private void UpdateCloseButton(bool hovered) => CloseTileButton.IsVisible = hovered && AssignedCamera is not null;
+    private void UpdateTileButtons(bool hovered)
+    {
+        CloseTileButton.IsVisible = hovered && AssignedCamera is not null;
+        // The picture mode stays in sight, so every tile shows at a glance whether it is HI or LOW.
+        QualityButton.IsVisible = AssignedCamera is not null;
+    }
+
+    private void OnQualityClick(object? sender, RoutedEventArgs e)
+    {
+        if (AssignedCamera is not { } camera || _options is not { } options)
+        {
+            return;
+        }
+
+        _profile = _profile == RemoteLiveStreamProfile.Stream1 ? RemoteLiveStreamProfile.Stream2 : RemoteLiveStreamProfile.Stream1;
+        ApplyTexts();
+        StartStream(options, camera);
+    }
 
     private void OnStopTileClick(object? sender, RoutedEventArgs e) => StopStream();
 }

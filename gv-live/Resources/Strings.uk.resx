@@ -26,6 +26,8 @@
   <data name="LblStream" xml:space="preserve"><value>Потік:</value></data>
   <data name="BtnStream1" xml:space="preserve"><value>Потік 1</value></data>
   <data name="BtnStream2" xml:space="preserve"><value>Потік 2</value></data>
+  <data name="TileQualityHiToolTip" xml:space="preserve"><value>Висока якість: найбільше зображення камери (704×576). Натисніть для низької якості (320×240).</value></data>
+  <data name="TileQualityLowToolTip" xml:space="preserve"><value>Низька якість: 320×240. Натисніть для високої якості (найбільше зображення камери, 704×576).</value></data>
   <data name="BtnGridAuto" xml:space="preserve"><value>Авто</value></data>
   <data name="LblHost" xml:space="preserve"><value>IP / Адреса сервера:</value></data>
   <data name="LblPort4550" xml:space="preserve"><value>Порт керування (4550):</value></data>

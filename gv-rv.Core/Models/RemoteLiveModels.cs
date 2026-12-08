@@ -1,11 +1,14 @@
 namespace GvRv.Core.Models;
 
 /// <summary>
-/// Preferred live video stream quality/resolution profile.
+/// Live picture size: the largest the camera has (HI) or 320x240 (LOW). The server sends 320x240 unless a size is asked.
 /// </summary>
 public enum RemoteLiveStreamProfile
 {
+    /// <summary>HI: the largest size of the camera (704x576 on the cameras checked).</summary>
     Stream1 = 1,
+
+    /// <summary>LOW: 320x240.</summary>
     Stream2 = 2
 }
 

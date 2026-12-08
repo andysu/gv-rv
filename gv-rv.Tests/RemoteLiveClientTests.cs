@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using GvRv.Core.Models;
 using GvRv.Core.Services;
 using Xunit;
 
@@ -7,6 +8,24 @@ namespace GvRv.Tests;
 
 public sealed class RemoteLiveClientTests
 {
+    [Theory]
+    [InlineData(RemoteLiveStreamProfile.Stream1, 3840, 2160)]
+    [InlineData(RemoteLiveStreamProfile.Stream2, 320, 240)]
+    public void StartCommands_AskForTheSizeOfTheStreamBeforeTheStart(RemoteLiveStreamProfile profile, int width, int height)
+    {
+        var commands = RemoteLiveClient.StartCommands(2, profile);
+
+        var size = commands.FindIndex(c => c.Data[0] == 0x5C);
+        Assert.True(size >= 0);
+        Assert.Equal(1, commands[size].Channel);
+        Assert.Equal(width, BinaryPrimitives.ReadUInt16LittleEndian(commands[size].Data.AsSpan(2)));
+        Assert.Equal(height, BinaryPrimitives.ReadUInt16LittleEndian(commands[size].Data.AsSpan(4)));
+        Assert.Single(commands, c => c.Data[0] == 0x5C);
+        // After the camera is chosen and before the stream starts.
+        Assert.True(size > commands.FindIndex(c => c.Data[0] == 0x0A && c.Data[1] == 2));
+        Assert.True(size < commands.FindIndex(c => c.Channel == 1 && c.Data is [0x01, 0x00]));
+    }
+
     [Fact]
     public void EncodePassword_EncodesAsciiWithDescendingOffsetHex()
     {

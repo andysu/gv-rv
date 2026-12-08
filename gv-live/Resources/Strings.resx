@@ -26,6 +26,8 @@
   <data name="LblStream" xml:space="preserve"><value>Stream:</value></data>
   <data name="BtnStream1" xml:space="preserve"><value>Stream 1</value></data>
   <data name="BtnStream2" xml:space="preserve"><value>Stream 2</value></data>
+  <data name="TileQualityHiToolTip" xml:space="preserve"><value>High quality: the largest picture of the camera (704×576). Click for low quality (320×240).</value></data>
+  <data name="TileQualityLowToolTip" xml:space="preserve"><value>Low quality: 320×240. Click for high quality (the largest picture of the camera, 704×576).</value></data>
   <data name="BtnGridAuto" xml:space="preserve"><value>Auto</value></data>
   <data name="LblHost" xml:space="preserve"><value>Server IP / Host:</value></data>
   <data name="LblPort4550" xml:space="preserve"><value>Control Port (4550):</value></data>

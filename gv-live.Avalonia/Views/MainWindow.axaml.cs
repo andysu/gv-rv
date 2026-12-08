@@ -15,7 +15,6 @@ public partial class MainWindow : Window
     private RemoteLiveConnectionOptions? _activeOptions;
     private IReadOnlyList<RemoteLiveCamera> _cameras = [];
     private int _gridMode; // 0 = Auto, 1, 4, 6, 8
-    private RemoteLiveStreamProfile _streamProfile = RemoteLiveStreamProfile.Stream2;
     private int _nextTileIndex;
     private LiveTile? _fullscreenTile;
     private LiveTile? _selectedTile;
@@ -165,7 +164,7 @@ public partial class MainWindow : Window
             _nextTileIndex = (_nextTileIndex + 1) % visible;
         }
 
-        target.StartStream(_activeOptions, camera, _streamProfile);
+        target.StartStream(_activeOptions, camera);
     }
 
     private void OnStopAllClick(object? sender, RoutedEventArgs e) => StopAllStreams();
@@ -178,33 +177,6 @@ public partial class MainWindow : Window
         }
 
         _nextTileIndex = 0;
-    }
-
-    private void OnStream1Click(object? sender, RoutedEventArgs e) => SetStreamProfile(RemoteLiveStreamProfile.Stream1);
-
-    private void OnStream2Click(object? sender, RoutedEventArgs e) => SetStreamProfile(RemoteLiveStreamProfile.Stream2);
-
-    private void SetStreamProfile(RemoteLiveStreamProfile profile)
-    {
-        if (_streamProfile == profile)
-        {
-            return;
-        }
-
-        _streamProfile = profile;
-        UpdateSelectionStyles();
-        if (_activeOptions is null)
-        {
-            return;
-        }
-
-        foreach (var tile in _tiles.Take(VisibleTileCount()))
-        {
-            if (tile.AssignedCamera is { } camera && tile.IsStreaming)
-            {
-                tile.StartStream(_activeOptions, camera, _streamProfile);
-            }
-        }
     }
 
     private void OnGridItemClick(object? sender, RoutedEventArgs e)
@@ -262,7 +234,7 @@ public partial class MainWindow : Window
 
             var camera = _cameras[cursor++];
             active.Add(camera.Index);
-            _tiles[i].StartStream(_activeOptions, camera, _streamProfile);
+            _tiles[i].StartStream(_activeOptions, camera);
             _nextTileIndex = (i + 1) % visible;
         }
     }
@@ -302,8 +274,6 @@ public partial class MainWindow : Window
 
     private void UpdateSelectionStyles()
     {
-        Stream1Item.IsChecked = _streamProfile == RemoteLiveStreamProfile.Stream1;
-        Stream2Item.IsChecked = _streamProfile == RemoteLiveStreamProfile.Stream2;
         GridAutoItem.IsChecked = _gridMode == 0;
         Grid1Item.IsChecked = _gridMode == 1;
         Grid4Item.IsChecked = _gridMode == 4;
@@ -344,11 +314,8 @@ public partial class MainWindow : Window
 
         GridHeader.Header = loc["LblGrid"].TrimEnd(':');
         GridAutoItem.Header = loc["BtnGridAuto"];
-        StreamHeader.Header = loc["LblStream"].TrimEnd(':');
         FullscreenHintItem.Header = loc["HintFullscreen"];
         FullscreenHintItem.Icon = MenuIcon(Icons.Fullscreen);
-        Stream1Item.Header = loc["BtnStream1"];
-        Stream2Item.Header = loc["BtnStream2"];
         StopAllItem.Header = loc["BtnStopLive"];
         StopAllItem.Icon = MenuIcon(Icons.StopCircle);
         ThemeMenu.Header = loc["BtnTheme"];

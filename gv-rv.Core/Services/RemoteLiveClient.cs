@@ -228,16 +228,20 @@ public sealed class RemoteLiveClient
             new(2, [0x01, 0x00]),
             new(1, [0x0A, (byte)cameraIndexZeroBased, 0x0C, 0x00, 0x0B, 0x00]),
         };
-        if (streamProfile == RemoteLiveStreamProfile.Stream2)
-        {
-            commands.Add(new(1, SizeCommand(320, 240)));
-        }
+        // The server sends the largest size it has up to the one asked, and 320x240 when none is asked.
+        commands.Add(streamProfile == RemoteLiveStreamProfile.Stream1
+            ? new(1, SizeCommand(LargestWidth, LargestHeight))
+            : new(1, SizeCommand(320, 240)));
 
         commands.Add(new(1, [0x60, 0x00]));
         commands.Add(new(1, [0x01, 0x00], DelayAfterMs: 0));
         commands.Add(new(2, [0x73, 0x00], DelayAfterMs: 0));
         return commands;
     }
+
+    /// <summary>Asked for HI: larger than any camera here, so the server answers with the camera's largest size.</summary>
+    internal const int LargestWidth = 3840;
+    internal const int LargestHeight = 2160;
 
     /// <summary>Asks for a picture size.</summary>
     internal static byte[] SizeCommand(int width, int height) =>
