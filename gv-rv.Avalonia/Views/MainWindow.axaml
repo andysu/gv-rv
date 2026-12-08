@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:GvRv.Avalonia.ViewModels"
+        xmlns:views="using:GvRv.Avalonia.Views"
         x:Class="GvRv.Avalonia.Views.MainWindow"
         Title="gv-rv"
         Width="1280" Height="800" MinWidth="720" MinHeight="460"
@@ -166,6 +167,35 @@
                                Foreground="{DynamicResource TextSecondaryBrush}" />
                     <TextBlock x:Name="WallClockText" FontFamily="monospace" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Daily timeline of the primary camera above the playback controls. -->
+        <Border x:Name="TimelineBar" DockPanel.Dock="Bottom" Background="{DynamicResource SurfaceBgBrush}"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="12,6,12,2">
+            <DockPanel>
+                <Button x:Name="TimelineResetZoomButton" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="8,2"
+                        MinHeight="24" FontSize="12" VerticalAlignment="Top" IsVisible="False"
+                        Click="OnTimelineResetZoomClick" />
+                <Panel>
+                    <views:TimelineRuler x:Name="Timeline" />
+                    <Popup x:Name="TimelineLegendPopup" PlacementTarget="{Binding #Timeline}" Placement="TopEdgeAlignedLeft"
+                           IsLightDismissEnabled="False" IsHitTestVisible="False" ShouldUseOverlayLayer="True">
+                        <Border x:Name="TimelineLegend" Background="{DynamicResource SurfaceBgBrush}"
+                                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" CornerRadius="4"
+                                Padding="8,4" BoxShadow="0 2 8 0 #59000000">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Ellipse x:Name="TimelineLegendDot" Width="8" Height="8" VerticalAlignment="Center"
+                                         Fill="{DynamicResource TimelineSegmentBrush}" />
+                                <StackPanel>
+                                    <TextBlock x:Name="TimelineLegendTimeText" FontFamily="monospace" FontSize="12" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="TimelineLegendDetailText" FontSize="11"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </Popup>
+                </Panel>
             </DockPanel>
         </Border>
 

@@ -44,6 +44,7 @@ public partial class MainWindow : Window
     private bool _indexing;
     private bool _refreshingCameras;
     private bool _playing;
+    private double _timelineHoverX;
 
     public MainWindow()
     {
@@ -59,6 +60,11 @@ public partial class MainWindow : Window
         }
 
         RecordingsTree.ItemsSource = _treeNodes;
+        Timeline.DurationOverride = InspectedDuration;
+        Timeline.SeekRequested += (_, time) => PlayAt(time, _playing);
+        Timeline.HoverChanged += OnTimelineHoverChanged;
+        Timeline.ViewChanged += (_, _) => TimelineResetZoomButton.IsVisible = Timeline.View.IsZoomed;
+        TimelineLegend.SizeChanged += (_, _) => PositionTimelineLegend();
         _positionTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => UpdatePositionTexts());
         _positionTimer.Start();
         // Like PreviewKeyDown in WPF: playback keys work wherever the focus is.
@@ -296,6 +302,7 @@ public partial class MainWindow : Window
         }
 
         NoRecordingsText.IsVisible = _source is not null && dates.Count == 0 && !_indexing;
+        RefreshTimeline();
     }
 
     /// <summary>Durations and damage of local files are read in the background; server segments carry them.</summary>
@@ -311,6 +318,7 @@ public partial class MainWindow : Window
             else if (_inspectionCache.TryGetValue(InspectionKey(node.Segment), out var cached))
             {
                 node.ApplyInspectionResult(!cached.IsHealthy, cached.Duration);
+                Timeline.Refresh();
             }
             else
             {
@@ -338,6 +346,7 @@ public partial class MainWindow : Window
                             if (!token.IsCancellationRequested)
                             {
                                 node.ApplyInspectionResult(!result.IsHealthy, result.Duration);
+                                Timeline.Refresh();
                             }
                         });
                     });
@@ -351,6 +360,39 @@ public partial class MainWindow : Window
 
     private static string InspectionKey(ArchiveSegment segment) => $"{segment.FilePath}|{segment.FileSizeBytes}";
 
+    /// <summary>Duration read from a local file (the index knows only the file times); server segments carry theirs.</summary>
+    private TimeSpan? InspectedDuration(ArchiveSegment segment) =>
+        !segment.IsRemote && _inspectionCache.TryGetValue(InspectionKey(segment), out var result) ? result.Duration : null;
+
+    private void RefreshTimeline() => Timeline.SetDay(_controller.SelectedDate, _controller.GetPrimaryDaySegments());
+
+    private void OnTimelineResetZoomClick(object? sender, RoutedEventArgs e) => Timeline.ResetZoom();
+
+    /// <summary>Legend over the cursor: the time and the recording under it (as in WPF).</summary>
+    private void OnTimelineHoverChanged(object? sender, DailyTimelineHelper.TimelineHoverInfo? hit)
+    {
+        if (hit is null)
+        {
+            TimelineLegendPopup.IsOpen = false;
+            return;
+        }
+
+        var onRecording = hit.IsOnGreenSegment && hit.HitSegment is not null;
+        TimelineLegendDot.IsVisible = onRecording;
+        TimelineLegendTimeText.Text = (onRecording ? hit.SeekTime : hit.HoverTime).ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        TimelineLegendDetailText.Text = TimelineView.LegendDetail(hit, key => Loc.Instance[key]);
+        _timelineHoverX = hit.X;
+        TimelineLegendPopup.IsOpen = true;
+        PositionTimelineLegend();
+    }
+
+    private void PositionTimelineLegend()
+    {
+        var width = TimelineLegend.Bounds.Width > 0 ? TimelineLegend.Bounds.Width : 160;
+        TimelineLegendPopup.HorizontalOffset = Math.Clamp(_timelineHoverX - width / 2, 0, Math.Max(0, Timeline.Bounds.Width - width));
+        TimelineLegendPopup.VerticalOffset = -4;
+    }
+
     private void OnRecordingSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         DateOnly? date = RecordingsTree.SelectedItem switch
@@ -362,6 +404,7 @@ public partial class MainWindow : Window
         if (date is { } value)
         {
             _controller.SelectDate(value);
+            RefreshTimeline();
         }
     }
 
@@ -421,6 +464,7 @@ public partial class MainWindow : Window
     private void PlayFromSegment(SegmentTreeNode node)
     {
         _controller.SelectDate(node.Date);
+        RefreshTimeline();
         _playing = true;
         PlayAt(node.Segment.StartTime, autoPlay: true);
     }
@@ -677,6 +721,7 @@ public partial class MainWindow : Window
     private void UpdatePositionTexts()
     {
         var tile = PrimaryTile();
+        Timeline.SetPlayhead(tile?.WallClock);
         WallClockText.Text = tile?.WallClock is { } wall
             ? wall.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture)
             : string.Empty;
@@ -754,6 +799,8 @@ public partial class MainWindow : Window
         CamerasLabel.Text = loc["CamerasHeader"];
         RecordingsLabel.Text = loc["RecordingsHeader"];
         NoRecordingsText.Text = loc["NoRecordingsForCamera"];
+        TimelineResetZoomButton.Content = loc["TimelineResetZoom"];
+        SetAccessibleName(TimelineResetZoomButton, loc["TimelineResetZoomToolTip"]);
         if (CameraListBox.ItemsSource is not null)
         {
             RefreshCameraList();

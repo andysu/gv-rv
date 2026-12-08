@@ -4,6 +4,7 @@ using System.Resources;
 using GvRv.Avalonia;
 using GvRv.Avalonia.ViewModels;
 using GvRv.Core.Models;
+using GvRv.Core.Services;
 using GvRv.UI;
 using Xunit;
 
@@ -119,6 +120,10 @@ public class ArchiveAvaloniaTests
     [InlineData("ActionStop")]
     [InlineData("LoadingSegment")]
     [InlineData("SpeedMenuFormat")]
+    [InlineData("TimelineLegendHasVideo")]
+    [InlineData("TimelineLegendNoVideo")]
+    [InlineData("TimelineResetZoom")]
+    [InlineData("TimelineResetZoomToolTip")]
     public void NewStrings_ExistInBothLanguages(string key)
     {
         var resources = new ResourceManager("GvRv.Avalonia.Resources.Strings", typeof(Loc).Assembly);
@@ -145,6 +150,72 @@ public class ArchiveAvaloniaTests
             Assert.Single(glyph);
             Assert.Contains(glyph[0], codePoints);
         }
+    }
+
+    [Fact]
+    public void TimelineView_ZoomsAroundCursorPansAndResets()
+    {
+        var view = new TimelineView();
+        Assert.False(view.IsZoomed);
+
+        view.Zoom(0.5, zoomIn: true);
+        Assert.True(view.IsZoomed);
+        Assert.Equal(43200, (view.StartSec + view.EndSec) / 2, 3); // the point under the cursor stays
+        Assert.Equal(86400 / 1.6, view.EndSec - view.StartSec, 3);
+
+        var (start, end) = (view.StartSec, view.EndSec);
+        view.PanFrom(start, end, deltaPixels: 100, pixelWidth: 1000); // drag right: earlier times
+        Assert.Equal(start - (end - start) * 0.1, view.StartSec, 3);
+
+        for (var i = 0; i < 40; i++)
+        {
+            view.Zoom(0.5, zoomIn: true);
+        }
+
+        Assert.Equal(DailyTimelineHelper.MinViewSpanSeconds, view.EndSec - view.StartSec, 3);
+        view.Reset();
+        Assert.Equal((0.0, DailyTimelineHelper.FullDaySeconds), (view.StartSec, view.EndSec));
+    }
+
+    [Fact]
+    public void TimelineView_MergesCloseSpansAndKeepsGaps()
+    {
+        var date = new DateOnly(2026, 12, 8);
+        var segments = new[]
+        {
+            Segment(date.ToDateTime(new TimeOnly(10, 0))),
+            Segment(date.ToDateTime(new TimeOnly(10, 1))), // continues the first one
+            Segment(date.ToDateTime(new TimeOnly(18, 0)))
+        };
+
+        var projected = DailyTimelineHelper.ProjectSegments(segments, date, 0, DailyTimelineHelper.FullDaySeconds, 1440);
+        var spans = TimelineView.MergeSpans(projected);
+
+        Assert.Equal(2, spans.Count);
+        Assert.Equal(600, spans[0].StartX, 3);
+        Assert.Equal(603.5, spans[0].EndX, 3); // a one-minute bar is drawn at least 2.5 px wide
+        Assert.Equal(1080, spans[1].StartX, 3);
+    }
+
+    [Fact]
+    public void TimelineView_ClickAtEndOpensJustBeforeItAndLegendNamesTheRecording()
+    {
+        var start = new DateTime(2026, 12, 8, 10, 0, 0);
+        var segment = Segment(start);
+        var atEnd = new DailyTimelineHelper.TimelineHoverInfo(0, segment.EndTime, segment.EndTime, true, segment, segment.EndTime);
+        var inside = atEnd with { SeekTime = start.AddSeconds(30) };
+        var empty = new DailyTimelineHelper.TimelineHoverInfo(0, start.AddHours(2), start.AddHours(2), false, null, null);
+
+        Assert.Equal(segment.EndTime.AddMilliseconds(-200), TimelineView.SeekTime(atEnd));
+        Assert.Equal(start.AddSeconds(30), TimelineView.SeekTime(inside));
+        Assert.Equal(start.AddHours(2), TimelineView.SeekTime(empty));
+
+        Assert.Equal("TimelineLegendHasVideo: 10:00:00 – 10:01:00 (01:00)", TimelineView.LegendDetail(atEnd, key => key));
+        Assert.Equal("TimelineLegendNoVideo", TimelineView.LegendDetail(empty, key => key));
+
+        // 15.92 s of a file reads as 00:16, the same as in the recordings tree.
+        var inspected = atEnd with { HitSegmentEndTime = start.AddSeconds(15.92) };
+        Assert.Equal("TimelineLegendHasVideo: 10:00:00 – 10:00:16 (00:16)", TimelineView.LegendDetail(inspected, key => key));
     }
 
     private static ArchiveSegment Segment(DateTime start) =>
