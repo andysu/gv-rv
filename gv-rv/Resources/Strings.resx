@@ -350,4 +350,40 @@ HOTKEYS
   <data name="CodecMissingError" xml:space="preserve">
     <value>GeoVision codec (GMP4/G264) is not installed.</value>
   </data>
+  <data name="ThemeSystem" xml:space="preserve">
+    <value>System</value>
+  </data>
+  <data name="MenuThemeDay" xml:space="preserve">
+    <value>Day</value>
+  </data>
+  <data name="MenuThemeNight" xml:space="preserve">
+    <value>Night</value>
+  </data>
+  <data name="MenuLanguage" xml:space="preserve">
+    <value>Language</value>
+  </data>
+  <data name="MoreMenu" xml:space="preserve">
+    <value>More</value>
+  </data>
+  <data name="OpenSourceToolTip" xml:space="preserve">
+    <value>Open archive</value>
+  </data>
+  <data name="OpenFolderMenu" xml:space="preserve">
+    <value>Open folder…</value>
+  </data>
+  <data name="OpenServerMenu" xml:space="preserve">
+    <value>Connect to server (port 5552)…</value>
+  </data>
+  <data name="ArchiveSummaryFormat" xml:space="preserve">
+    <value>{0} · cameras: {1}, recordings: {2}</value>
+  </data>
+  <data name="SidebarToolTip" xml:space="preserve">
+    <value>Cameras and recordings</value>
+  </data>
+  <data name="GridCamerasFormat" xml:space="preserve">
+    <value>{0} cameras</value>
+  </data>
+  <data name="NoRecordingsForCamera" xml:space="preserve">
+    <value>No recordings</value>
+  </data>
 </root>

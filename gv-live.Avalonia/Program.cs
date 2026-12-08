@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Media;
+using GvRv.UI;
 
 namespace GvLive.Avalonia;
 
@@ -10,6 +11,6 @@ internal static class Program
 
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
         .UsePlatformDetect()
-        .With(new FontManagerOptions { DefaultFamilyName = App.UiFontFamily })
+        .With(new FontManagerOptions { DefaultFamilyName = Ui.FontFamily })
         .LogToTrace();
 }

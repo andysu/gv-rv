@@ -1,4 +1,4 @@
-namespace GvLive.Avalonia;
+namespace GvRv.UI;
 
 public static class FramePixels
 {

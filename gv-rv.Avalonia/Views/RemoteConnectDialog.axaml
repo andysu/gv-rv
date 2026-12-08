@@ -1,0 +1,41 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="GvRv.Avalonia.Views.RemoteConnectDialog"
+        Width="400" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBgBrush}">
+    <Window.Styles>
+        <Style Selector="TextBlock#StatusText">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock#StatusText.error">
+            <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
+        </Style>
+    </Window.Styles>
+    <StackPanel Margin="16" Spacing="6">
+        <TextBlock x:Name="HostLabel" />
+        <TextBox x:Name="HostBox" />
+        <Grid ColumnDefinitions="*,12,*">
+            <StackPanel Grid.Column="0" Spacing="6">
+                <TextBlock x:Name="PortLabel" />
+                <TextBox x:Name="PortBox" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="6">
+                <TextBlock x:Name="DaysLabel" />
+                <TextBox x:Name="DaysBox" />
+            </StackPanel>
+        </Grid>
+        <TextBlock x:Name="UserLabel" />
+        <TextBox x:Name="UserBox" />
+        <TextBlock x:Name="PasswordLabel" />
+        <TextBox x:Name="PasswordBox" PasswordChar="•" />
+        <TextBlock x:Name="StatusText" TextWrapping="Wrap" IsVisible="False" />
+        <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,8,0,0">
+            <Button x:Name="TestButton" Grid.Column="0" MinWidth="90" Click="OnTestClick" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                <Button x:Name="ConnectButton" Classes="accent" IsDefault="True" MinWidth="90" Click="OnConnectClick" />
+                <Button x:Name="CancelButton" IsCancel="True" MinWidth="90" Click="OnCancelClick" />
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+</Window>

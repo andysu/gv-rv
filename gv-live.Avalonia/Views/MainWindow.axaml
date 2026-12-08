@@ -11,13 +11,6 @@
         <Style Selector="Ellipse#ConnectionDot">
             <Setter Property="Fill" Value="{DynamicResource DisconnectedBrush}" />
         </Style>
-        <!-- Section titles and the hint in menus: inactive, but readable (secondary text colour, not the disabled one). -->
-        <Style Selector="MenuItem.note:disabled /template/ ContentPresenter#PART_HeaderPresenter">
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        </Style>
-        <Style Selector="MenuItem.note:disabled /template/ ContentPresenter#PART_IconPresenter">
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        </Style>
         <Style Selector="Ellipse#ConnectionDot.connected">
             <Setter Property="Fill" Value="{DynamicResource ConnectedBrush}" />
         </Style>

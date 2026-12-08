@@ -1,9 +1,10 @@
-using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using GvRv.Core.Models;
 using GvRv.Core.Services;
+using GvRv.UI;
+using static GvRv.UI.Ui;
 
 namespace GvLive.Avalonia.Views;
 
@@ -366,21 +367,6 @@ public partial class MainWindow : Window
             tile.ApplyTexts();
         }
     }
-
-    private static void SetIcon(Button button, string glyph, string name)
-    {
-        button.Content = glyph;
-        SetAccessibleName(button, name);
-    }
-
-    /// <summary>Icon-only controls get a tooltip and a name for screen readers.</summary>
-    private static void SetAccessibleName(Control control, string name)
-    {
-        AutomationProperties.SetName(control, name);
-        ToolTip.SetTip(control, name);
-    }
-
-    private static TextBlock MenuIcon(string glyph) => new() { Text = glyph, Classes = { "icon" } };
 
     private void OnThemeItemClick(object? sender, RoutedEventArgs e)
     {

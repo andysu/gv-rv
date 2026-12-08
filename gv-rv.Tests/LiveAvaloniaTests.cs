@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Resources;
 using GvLive.Avalonia;
+using GvRv.UI;
 using Xunit;
 
 namespace GvRv.Tests;

@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="GvRv.Avalonia.Views.ArchiveTile">
+    <Border Background="{DynamicResource TileBgBrush}"
+            BorderBrush="{DynamicResource HairlineBrush}"
+            BorderThickness="1"
+            ClipToBounds="True">
+        <Grid>
+            <Image x:Name="VideoImage" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="MediumQuality" />
+
+            <TextBlock x:Name="MessageText" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" TextAlignment="Center" Margin="12" />
+
+            <!-- Same OSD bars as gv-live.Avalonia: number and resolution on top, date and time at the bottom (item 64c). -->
+            <Border x:Name="TopBar" VerticalAlignment="Top" Background="{DynamicResource TileHeaderBgBrush}" Padding="6,0" Height="24">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock x:Name="CameraNumberText" Grid.Column="0" FontWeight="SemiBold" FontSize="12"
+                               Foreground="{DynamicResource TileHeaderTextBrush}"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock x:Name="ResolutionText" Grid.Column="1" FontSize="11"
+                               Foreground="{DynamicResource TileHeaderTextBrush}" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

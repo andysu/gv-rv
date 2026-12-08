@@ -19,6 +19,7 @@
     <ProjectReference Include="..\gv-rv.Core\gv-rv.Core.csproj" />
     <ProjectReference Include="..\gv-rv.Media.FFmpeg\gv-rv.Media.FFmpeg.csproj" />
     <ProjectReference Include="..\gv-live.Avalonia\gv-live.Avalonia.csproj" />
+    <ProjectReference Include="..\gv-rv.Avalonia\gv-rv.Avalonia.csproj" />
   </ItemGroup>
 
 </Project>

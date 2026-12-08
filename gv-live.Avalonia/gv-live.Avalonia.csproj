@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\gv-rv.Core\gv-rv.Core.csproj" />
     <ProjectReference Include="..\gv-rv.Media.FFmpeg\gv-rv.Media.FFmpeg.csproj" />
+    <ProjectReference Include="..\gv-rv.UI.Avalonia\gv-rv.UI.Avalonia.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -28,9 +29,6 @@
     <EmbeddedResource Include="..\gv-live\Resources\Strings.resx" Link="Resources\Strings.resx" LogicalName="GvLive.Avalonia.Resources.Strings.resources" />
     <EmbeddedResource Include="..\gv-live\Resources\Strings.uk.resx" Link="Resources\Strings.uk.resx" LogicalName="GvLive.Avalonia.Resources.Strings.uk.resources" />
     <AvaloniaResource Include="..\gv-rv\Resources\gv-rv.ico" Link="Assets\gv-rv.ico" />
-    <!-- Google Fonts: Material Symbols Rounded (only the icons in Icons.cs, Apache 2.0) and Noto Sans (OFL). -->
-    <AvaloniaResource Include="Assets\Fonts\*.ttf" />
-    <None Include="Assets\Fonts\*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

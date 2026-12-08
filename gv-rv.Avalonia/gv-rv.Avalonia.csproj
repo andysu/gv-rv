@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>GvRv.Avalonia</RootNamespace>
+    <AssemblyName>gv-rv</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <ApplicationIcon>..\gv-rv\Resources\gv-rv.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\gv-rv.Core\gv-rv.Core.csproj" />
+    <ProjectReference Include="..\gv-rv.Media.FFmpeg\gv-rv.Media.FFmpeg.csproj" />
+    <ProjectReference Include="..\gv-rv.UI.Avalonia\gv-rv.UI.Avalonia.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Same strings as the WPF gv-rv. -->
+    <EmbeddedResource Include="..\gv-rv\Resources\Strings.resx" Link="Resources\Strings.resx" LogicalName="GvRv.Avalonia.Resources.Strings.resources" />
+    <EmbeddedResource Include="..\gv-rv\Resources\Strings.uk.resx" Link="Resources\Strings.uk.resx" LogicalName="GvRv.Avalonia.Resources.Strings.uk.resources" />
+    <AvaloniaResource Include="..\gv-rv\Resources\gv-rv.ico" Link="Assets\gv-rv.ico" />
+  </ItemGroup>
+
+</Project>

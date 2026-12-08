@@ -12,9 +12,6 @@ public partial class App : Application
 {
     public const string ApplicationName = "gv-live";
 
-    /// <summary>Noto Sans bundled from Google Fonts, the same text on Linux and macOS.</summary>
-    public const string UiFontFamily = "avares://gv-live/Assets/Fonts#Noto Sans";
-
     public static AppSettingsStore SettingsStore { get; } =
         new(Path.Combine(AppPaths.SettingsDirectory, "gv-live.settings.json"));
 

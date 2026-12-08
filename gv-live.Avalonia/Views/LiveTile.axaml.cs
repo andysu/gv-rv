@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using GvRv.Core.Models;
 using GvRv.Core.Services;
 using GvRv.Media.FFmpeg;
+using GvRv.UI;
 
 namespace GvLive.Avalonia.Views;
 

@@ -1,0 +1,35 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <FontFamily x:Key="IconFont">avares://gv-rv.UI.Avalonia/Assets/Fonts#Material Symbols Rounded</FontFamily>
+    <!-- Same colours as the WPF themes (Day / Night). -->
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="WindowBgBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="SurfaceBgBrush" Color="#F5F6F8" />
+            <SolidColorBrush x:Key="TileBgBrush" Color="#EDEFF2" />
+            <SolidColorBrush x:Key="TileHeaderBgBrush" Color="#D9FFFFFF" />
+            <SolidColorBrush x:Key="TileHeaderTextBrush" Color="#1A1A1A" />
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1A1A1A" />
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#5F6672" />
+            <SolidColorBrush x:Key="HairlineBrush" Color="#E6E9EF" />
+            <SolidColorBrush x:Key="ErrorTextBrush" Color="#B42318" />
+            <SolidColorBrush x:Key="ConnectedBrush" Color="#1E7F3C" />
+            <SolidColorBrush x:Key="DisconnectedBrush" Color="#8A919C" />
+            <SolidColorBrush x:Key="MotionBrush" Color="#B45309" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="WindowBgBrush" Color="#141414" />
+            <SolidColorBrush x:Key="SurfaceBgBrush" Color="#1E1E1E" />
+            <SolidColorBrush x:Key="TileBgBrush" Color="#0F1115" />
+            <SolidColorBrush x:Key="TileHeaderBgBrush" Color="#99000000" />
+            <SolidColorBrush x:Key="TileHeaderTextBrush" Color="#F0F2F5" />
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F0F2F5" />
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#9CA3AF" />
+            <SolidColorBrush x:Key="HairlineBrush" Color="#2A2D32" />
+            <SolidColorBrush x:Key="ErrorTextBrush" Color="#F97066" />
+            <SolidColorBrush x:Key="ConnectedBrush" Color="#4ADE80" />
+            <SolidColorBrush x:Key="DisconnectedBrush" Color="#6B7280" />
+            <SolidColorBrush x:Key="MotionBrush" Color="#FBBF24" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

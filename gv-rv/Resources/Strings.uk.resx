@@ -350,4 +350,40 @@
   <data name="CodecMissingError" xml:space="preserve">
     <value>Не встановлено кодек GeoVision (GMP4/G264).</value>
   </data>
+  <data name="ThemeSystem" xml:space="preserve">
+    <value>Системна</value>
+  </data>
+  <data name="MenuThemeDay" xml:space="preserve">
+    <value>День</value>
+  </data>
+  <data name="MenuThemeNight" xml:space="preserve">
+    <value>Ніч</value>
+  </data>
+  <data name="MenuLanguage" xml:space="preserve">
+    <value>Мова</value>
+  </data>
+  <data name="MoreMenu" xml:space="preserve">
+    <value>Більше</value>
+  </data>
+  <data name="OpenSourceToolTip" xml:space="preserve">
+    <value>Відкрити архів</value>
+  </data>
+  <data name="OpenFolderMenu" xml:space="preserve">
+    <value>Відкрити теку…</value>
+  </data>
+  <data name="OpenServerMenu" xml:space="preserve">
+    <value>Підключитися до сервера (порт 5552)…</value>
+  </data>
+  <data name="ArchiveSummaryFormat" xml:space="preserve">
+    <value>{0} · камер: {1}, записів: {2}</value>
+  </data>
+  <data name="SidebarToolTip" xml:space="preserve">
+    <value>Камери й записи</value>
+  </data>
+  <data name="GridCamerasFormat" xml:space="preserve">
+    <value>Камер: {0}</value>
+  </data>
+  <data name="NoRecordingsForCamera" xml:space="preserve">
+    <value>Записів немає</value>
+  </data>
 </root>
