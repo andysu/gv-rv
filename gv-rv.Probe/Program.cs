@@ -1,3 +1,4 @@
+using GvRv.Core.Models;
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
@@ -27,6 +28,8 @@ internal static class Program
             Console.WriteLine("  dotnet run -- bench5552 <host> <port> <user> <pwd> [cam1Based] [count] [yyyy-MM-dd]");
             Console.WriteLine("  dotnet run -- play5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-dd]");
             Console.WriteLine("  dotnet run -- find5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-dd] [HH:mm:ss]");
+            Console.WriteLine("  dotnet run -- get5552 <host> <port> <user> <pwd> [cams: 1,5,9 | 1-16] [yyyy-MM-dd | -] [frames] [outDir] [middle | last | HH:mm:ss]");
+            Console.WriteLine("  dotnet run -- live5550 <host> <port> <user> <pwd> [cams: 1,5,9 | 1-16] [frames] [1 | 2 stream] [outDir]");
             Console.WriteLine();
             Console.WriteLine("With a .env file (GVRV_HOST, GVRV_PORT, GVRV_USER, GVRV_PASSWORD) in the project folder,");
             Console.WriteLine("<host> <port> <user> <pwd> may be omitted (play5552 9 2026-12-07) or given as '-'.");
@@ -157,6 +160,40 @@ internal static class Program
                 DateOnly? day = args.Length > 6 && DateOnly.TryParseExact(args[6], "yyyy-MM-dd", out var d) ? d : null;
                 TimeOnly? time = args.Length > 7 && TimeOnly.TryParseExact(args[7], "HH:mm:ss", out var t) ? t : null;
                 await Find5552.RunAsync(host, port, args[3], args[4], cam, day, time);
+                break;
+            }
+            case "live5550":
+            {
+                if (args.Length < 5)
+                {
+                    Console.WriteLine("Usage: live5550 <host> <port> <user> <pwd> [cams: 1,5,9 | 1-16] [frames] [1 | 2 stream] [outDir]");
+                    return 1;
+                }
+
+                // <port> keeps the common server argument layout (.env); live uses the default ports 4550 and 5550.
+                var cams = ParseCameraList(args.Length > 5 ? args[5] : "1");
+                var frames = args.Length > 6 && int.TryParse(args[6], out var f) && f > 0 ? f : 300;
+                var stream = args.Length > 7 && args[7] == "1" ? RemoteLiveStreamProfile.Stream1 : RemoteLiveStreamProfile.Stream2;
+                var outDir = args.Length > 8 ? args[8] : Path.Combine(Path.GetTempPath(), "gv-rv-live5550");
+                await Live5550.RunAsync(args[1], args[3], args[4], cams, frames, stream, outDir);
+                break;
+            }
+            case "get5552":
+            {
+                if (args.Length < 5)
+                {
+                    Console.WriteLine("Usage: get5552 <host> <port> <user> <pwd> [cams: 1,5,9 | 1-16] [yyyy-MM-dd | -] [frames] [outDir] [middle | last | HH:mm:ss]");
+                    return 1;
+                }
+
+                var host = args[1];
+                var port = int.TryParse(args[2], out var p) ? p : 5552;
+                var cams = ParseCameraList(args.Length > 5 ? args[5] : "1");
+                DateOnly? day = args.Length > 6 && DateOnly.TryParseExact(args[6], "yyyy-MM-dd", out var d) ? d : null;
+                var frames = args.Length > 7 && int.TryParse(args[7], out var f) && f > 0 ? f : 300;
+                var outDir = args.Length > 8 ? args[8] : Path.Combine(Path.GetTempPath(), "gv-rv-get5552");
+                var choice = args.Length > 9 ? args[9] : "middle";
+                await Get5552.RunAsync(host, port, args[3], args[4], cams, day, frames, outDir, choice);
                 break;
             }
             case "par5552":
@@ -400,5 +437,28 @@ internal static class Program
             Console.WriteLine(line);
             logWriter?.WriteLine(line);
         }
+    }
+
+    /// <summary>Camera numbers like <c>1,5,9</c> or <c>1-16</c> (1-based).</summary>
+    private static List<int> ParseCameraList(string value)
+    {
+        var result = new List<int>();
+        foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var range = part.Split('-', 2);
+            if (range.Length == 2 && int.TryParse(range[0], out var from) && int.TryParse(range[1], out var to))
+            {
+                for (var i = from; i <= to; i++)
+                {
+                    result.Add(i);
+                }
+            }
+            else if (int.TryParse(part, out var single))
+            {
+                result.Add(single);
+            }
+        }
+
+        return result.Count > 0 ? result : [1];
     }
 }

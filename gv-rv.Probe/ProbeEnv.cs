@@ -10,7 +10,7 @@ internal static class ProbeEnv
     /// <summary>Commands whose arguments start with &lt;host&gt; &lt;port&gt; &lt;user&gt; &lt;pwd&gt;.</summary>
     private static readonly HashSet<string> ServerCommands = new(StringComparer.OrdinalIgnoreCase)
     {
-        "vl5552", "bench5552", "par5552", "play5552", "find5552",
+        "vl5552", "bench5552", "par5552", "play5552", "find5552", "get5552", "live5550",
     };
 
     public static string[] Apply(string[] args)
