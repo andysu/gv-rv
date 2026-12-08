@@ -66,6 +66,13 @@ public partial class MainWindow : Window
             var tile = new ArchiveTile();
             tile.SegmentEnded += OnTileSegmentEnded;
             tile.SegmentFailed += OnTileSegmentFailed;
+            tile.TileSelected += (_, _) =>
+            {
+                if (_tiles.Any(t => t.HasSession))
+                {
+                    TogglePlay();
+                }
+            };
             _tiles.Add(tile);
             VideoGrid.Children.Add(tile);
         }

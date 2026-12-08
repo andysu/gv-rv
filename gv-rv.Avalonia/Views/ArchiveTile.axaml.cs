@@ -37,7 +37,13 @@ public partial class ArchiveTile : UserControl
             _narrow = e.NewSize.Width < 260;
             UpdateTimeText();
         };
-        PointerPressed += (_, _) => TileSelected?.Invoke(this, EventArgs.Empty);
+        PointerPressed += (_, e) =>
+        {
+            if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            {
+                TileSelected?.Invoke(this, EventArgs.Empty);
+            }
+        };
         ApplyTexts();
     }
 

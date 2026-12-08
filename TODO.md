@@ -541,6 +541,9 @@
   - Зроблено: `gv-rv.UI.Avalonia/MacTheme.axaml`, `gv-rv.UI.Avalonia/MacStyles.axaml`, `gv-rv.UI.Avalonia/MacWindow.cs`, підключено в `gv-rv.Avalonia` і `gv-live.Avalonia` (`App.axaml.cs`, `MainWindow.axaml(.cs)`). Реалізовано split-view компоновку у стилі macOS Sequoia System Settings: сайдбар на всю висоту з `ExperimentalAcrylicBorder` розмиттям під світлофорами, `TopToolbar` лише над правою частиною (із динамічним відступом при згортанні сайдбару), плоскі кнопки панелі `CornerRadius="7"`, скруглені елементи списку/дерева й карткова панель транспорту (`mac-transport`).
   - Перевірка: `dotnet test gv-rv.xplat.slnf` — 306/306; `dotnet build gv-rv.xplat.slnf -c Release` — 0 попереджень; перепаковано `dist/macos/gv-rv.app` і `dist/macos/gv-rv-v1.0.38-osx-x64.dmg`.
   - Прийнято: 2026-12-08 («погоджую»).
-- [ ] 75. **Пауза/відтворення по кліку мишею по відео в `gv-rv.Avalonia`** — перемикати паузу/відтворення при лівому кліку по плитці відео, як у WPF-версії (`README.md`).
+- [x] 75. **Пауза/відтворення по кліку мишею по відео в `gv-rv.Avalonia`** — перемикати паузу/відтворення при лівому кліку по плитці відео, як у WPF-версії (`README.md`).
   - Погоджено: 2026-12-08 («приймаю»; модель `terra` / `легкий`).
   - План: (1) у `ArchiveTile.axaml.cs` викликати `TileSelected` при натисканні лівої кнопки миші; (2) у `gv-rv.Avalonia/Views/MainWindow.axaml.cs` підписати `tile.TileSelected` на `TogglePlay()` за наявності активного відтворення; (3) перевірити `dotnet test gv-rv.xplat.slnf`, `Release`-збірку та перепакувати `gv-rv.app`/`.dmg`.
+  - Зроблено: `gv-rv.Avalonia/Views/ArchiveTile.axaml.cs` (`IsLeftButtonPressed`), `gv-rv.Avalonia/Views/MainWindow.axaml.cs` (`tile.TileSelected` -> `TogglePlay()`).
+  - Перевірка: `dotnet test gv-rv.xplat.slnf` — 315/315; `dotnet build gv-rv.xplat.slnf -c Release` — 0 попереджень; перепаковано `dist/macos/gv-rv.app` та `dist/macos/gv-rv-v1.0.38-osx-x64.dmg`.
+  - Прийнято: 2026-12-08 («все чудово - приймаю!»).
