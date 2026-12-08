@@ -57,6 +57,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        MacWindow.ConfigureMainWindow(this, TopToolbar, Sidebar, TransportBar);
         _motionAnalyzer = new AviMotionAnalyzer(_aviRepairService, sessionFactory: AviMotionAnalyzer.DecoderSessionFactory(CreateDecoder));
         _controller.SetLayoutMode(GridLayoutMode.Single);
         for (var i = 0; i < ArchiveLayout.MaxTiles; i++)

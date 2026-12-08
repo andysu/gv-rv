@@ -29,6 +29,7 @@ public partial class App : Application
         Loc.Instance.SetLanguage(CurrentSettings.Language);
         ThemeMode = firstRun ? AppThemeMode.System : CurrentSettings.ResolveThemeMode();
         ApplyTheme(ThemeMode);
+        MacWindow.ApplyAppStyle(this);
         AccentPalette.Attach(this);
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

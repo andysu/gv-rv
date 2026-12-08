@@ -1,0 +1,29 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- macOS Sequoia System Settings palette (only loaded on macOS). -->
+    <FontFamily x:Key="MacSystemFont">-apple-system, .AppleSystemUIFont, SF Pro Text, Helvetica Neue</FontFamily>
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="WindowBgBrush" Color="#F5F5F7" />
+            <SolidColorBrush x:Key="SurfaceBgBrush" Color="#CCEBEDF2" />
+            <SolidColorBrush x:Key="TileBgBrush" Color="#E6E8ED" />
+            <SolidColorBrush x:Key="TileHeaderBgBrush" Color="#E6FFFFFF" />
+            <SolidColorBrush x:Key="HairlineBrush" Color="#18000000" />
+            <SolidColorBrush x:Key="FlatButtonHoverBrush" Color="#10000000" />
+            <SolidColorBrush x:Key="FlatButtonPressedBrush" Color="#1F000000" />
+            <SolidColorBrush x:Key="MacCardBgBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="MacCardBorderBrush" Color="#14000000" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="WindowBgBrush" Color="#262629" />
+            <SolidColorBrush x:Key="SurfaceBgBrush" Color="#BF1D1D20" />
+            <SolidColorBrush x:Key="TileBgBrush" Color="#18181B" />
+            <SolidColorBrush x:Key="TileHeaderBgBrush" Color="#CC1C1C1F" />
+            <SolidColorBrush x:Key="HairlineBrush" Color="#1FFFFFFF" />
+            <SolidColorBrush x:Key="FlatButtonHoverBrush" Color="#17FFFFFF" />
+            <SolidColorBrush x:Key="FlatButtonPressedBrush" Color="#28FFFFFF" />
+            <SolidColorBrush x:Key="MacCardBgBrush" Color="#12FFFFFF" />
+            <SolidColorBrush x:Key="MacCardBorderBrush" Color="#1AFFFFFF" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

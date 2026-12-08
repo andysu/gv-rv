@@ -41,7 +41,7 @@
     </Window.Styles>
     <DockPanel>
         <!-- Toolbar: sidebar, archive source (menu) with its status, grid (menu), more (menu). -->
-        <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceBgBrush}"
+        <Border x:Name="TopToolbar" DockPanel.Dock="Top" Background="{DynamicResource SurfaceBgBrush}"
                 BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="6">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">

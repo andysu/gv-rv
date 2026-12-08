@@ -24,6 +24,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        MacWindow.ConfigureMainWindow(this, TopToolbar, CameraSidebar);
         for (var i = 0; i < LiveGridLayout.MaxTiles; i++)
         {
             var tile = new LiveTile();
