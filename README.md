@@ -246,6 +246,10 @@ dotnet test gv-rv.xplat.slnf
 dotnet run --project gv-live.Avalonia/gv-live.Avalonia.csproj -c Release
 dotnet run --project gv-rv.Avalonia/gv-rv.Avalonia.csproj -c Release
 ```
+Збірка `.app` і `.dmg` для macOS (`osx-x64` за замовчуванням, із вбудованими `.dylib` FFmpeg у `Contents/MacOS/ffmpeg/`):
+```bash
+./packaging/macos/package.sh
+```
 Потрібні бібліотеки FFmpeg (див. команду `decode` нижче). Збір телеметрії збірки Avalonia вимикається змінною `AVALONIA_TELEMETRY_OPTOUT=1`.
 
 ### Журнал і діагностика
