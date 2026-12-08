@@ -1,14 +1,24 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using GvRv.Core.Models;
 
 namespace GvRv.Core.Services;
 
+public enum ReleasePlatformTarget
+{
+    WindowsX86,
+    MacOsX64,
+    MacOsArm64,
+    LinuxX64,
+    LinuxArm64
+}
+
 /// <summary>
-/// Checks GitHub Releases for newer gv-rv versions and downloads the Windows x86 installer.
+/// Checks GitHub Releases for newer gv-rv versions and selects the installer/package for the current platform.
 /// </summary>
 public sealed class GitHubUpdateService : IDisposable
 {
@@ -24,11 +34,13 @@ public sealed class GitHubUpdateService : IDisposable
     private readonly string _repo;
     private readonly string _latestReleaseWebUrl;
     private readonly string _releasesListWebUrl;
+    private readonly ReleasePlatformTarget _target;
 
     public GitHubUpdateService(
         HttpClient? httpClient = null,
         string owner = DefaultOwner,
-        string repo = DefaultRepo)
+        string repo = DefaultRepo,
+        ReleasePlatformTarget? target = null)
     {
         if (httpClient is null)
         {
@@ -46,8 +58,28 @@ public sealed class GitHubUpdateService : IDisposable
 
         _owner = owner;
         _repo = repo;
+        _target = target ?? DetectCurrentTarget();
         _latestReleaseWebUrl = $"https://github.com/{owner}/{repo}/releases/latest";
         _releasesListWebUrl = $"https://github.com/{owner}/{repo}/releases";
+    }
+
+    public static ReleasePlatformTarget DetectCurrentTarget()
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            return RuntimeInformation.OSArchitecture == Architecture.Arm64
+                ? ReleasePlatformTarget.MacOsArm64
+                : ReleasePlatformTarget.MacOsX64;
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            return RuntimeInformation.OSArchitecture == Architecture.Arm64
+                ? ReleasePlatformTarget.LinuxArm64
+                : ReleasePlatformTarget.LinuxX64;
+        }
+
+        return ReleasePlatformTarget.WindowsX86;
     }
 
     public static Version GetCurrentAppVersion(Assembly? assembly = null)
@@ -98,7 +130,7 @@ public sealed class GitHubUpdateService : IDisposable
             : null;
     }
 
-    public static GitHubReleaseInfo? ParseLatestReleaseJson(string json)
+    public static GitHubReleaseInfo? ParseLatestReleaseJson(string json, ReleasePlatformTarget target = ReleasePlatformTarget.WindowsX86)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -108,7 +140,7 @@ public sealed class GitHubUpdateService : IDisposable
         try
         {
             using var doc = JsonDocument.Parse(json);
-            return ParseReleaseElement(doc.RootElement);
+            return ParseReleaseElement(doc.RootElement, target);
         }
         catch (JsonException)
         {
@@ -116,7 +148,7 @@ public sealed class GitHubUpdateService : IDisposable
         }
     }
 
-    public static GitHubReleaseInfo? ParseLatestFromReleasesListJson(string json)
+    public static GitHubReleaseInfo? ParseLatestFromReleasesListJson(string json, ReleasePlatformTarget target = ReleasePlatformTarget.WindowsX86)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -136,7 +168,7 @@ public sealed class GitHubUpdateService : IDisposable
 
             foreach (var item in doc.RootElement.EnumerateArray())
             {
-                var parsed = ParseReleaseElement(item);
+                var parsed = ParseReleaseElement(item, target);
                 if (parsed is null)
                 {
                     continue;
@@ -164,7 +196,7 @@ public sealed class GitHubUpdateService : IDisposable
         }
     }
 
-    private static GitHubReleaseInfo? ParseReleaseElement(JsonElement root)
+    private static GitHubReleaseInfo? ParseReleaseElement(JsonElement root, ReleasePlatformTarget target = ReleasePlatformTarget.WindowsX86)
     {
         if (root.ValueKind != JsonValueKind.Object)
         {
@@ -210,7 +242,7 @@ public sealed class GitHubUpdateService : IDisposable
                     ? nameProp.GetString() ?? string.Empty
                     : string.Empty;
 
-                if (!IsWindowsX86InstallerAsset(name))
+                if (!IsPlatformAsset(name, target, out var isPreferred))
                 {
                     continue;
                 }
@@ -229,7 +261,7 @@ public sealed class GitHubUpdateService : IDisposable
                     : 0L;
 
                 var candidate = new GitHubReleaseAsset(name, downloadUrl, size);
-                if (IsLiteWindowsX86InstallerAsset(name))
+                if (isPreferred)
                 {
                     installerAsset = candidate;
                     break;
@@ -313,13 +345,14 @@ public sealed class GitHubUpdateService : IDisposable
                 if (assetsResp.IsSuccessStatusCode && assetsResp.Content is not null)
                 {
                     var assetsHtml = await assetsResp.Content.ReadAsStringAsync(cancellationToken);
-                    installerAsset = ParseInstallerAssetFromExpandedAssetsHtml(assetsHtml, _owner, _repo, tagName);
+                    installerAsset = ParseInstallerAssetFromExpandedAssetsHtml(assetsHtml, _owner, _repo, tagName, _target);
                 }
             }
 
+            var fallbackName = FallbackAssetName(tagName, _target);
             installerAsset ??= new GitHubReleaseAsset(
-                $"{DefaultLiteInstallerPrefix}{tagName}{DefaultInstallerSuffix}",
-                $"https://github.com/{_owner}/{_repo}/releases/download/{Uri.EscapeDataString(tagName)}/{DefaultLiteInstallerPrefix}{tagName}{DefaultInstallerSuffix}",
+                fallbackName,
+                $"https://github.com/{_owner}/{_repo}/releases/download/{Uri.EscapeDataString(tagName)}/{fallbackName}",
                 0);
 
             var release = new GitHubReleaseInfo(
@@ -387,7 +420,8 @@ public sealed class GitHubUpdateService : IDisposable
         string? html,
         string owner = DefaultOwner,
         string repo = DefaultRepo,
-        string? tagName = null)
+        string? tagName = null,
+        ReleasePlatformTarget target = ReleasePlatformTarget.WindowsX86)
     {
         if (string.IsNullOrWhiteSpace(html))
         {
@@ -396,31 +430,31 @@ public sealed class GitHubUpdateService : IDisposable
 
         var pattern = $@"href=[""'](/{Regex.Escape(owner)}/{Regex.Escape(repo)}/releases/download/[^""']+)[""']";
         var matches = Regex.Matches(html, pattern, RegexOptions.IgnoreCase);
-        GitHubReleaseAsset? liteAsset = null;
-        GitHubReleaseAsset? fullAsset = null;
+        GitHubReleaseAsset? preferredAsset = null;
+        GitHubReleaseAsset? fallbackAsset = null;
 
         foreach (Match match in matches)
         {
             var relUrl = match.Groups[1].Value;
             var fileName = Uri.UnescapeDataString(Path.GetFileName(relUrl));
-            if (!IsWindowsX86InstallerAsset(fileName))
+            if (!IsPlatformAsset(fileName, target, out var isPreferred))
             {
                 continue;
             }
 
             var absUrl = $"https://github.com{relUrl}";
             var asset = new GitHubReleaseAsset(fileName, absUrl, 0);
-            if (IsLiteWindowsX86InstallerAsset(fileName))
+            if (isPreferred)
             {
-                liteAsset ??= asset;
+                preferredAsset ??= asset;
             }
             else
             {
-                fullAsset ??= asset;
+                fallbackAsset ??= asset;
             }
         }
 
-        return liteAsset ?? fullAsset;
+        return preferredAsset ?? fallbackAsset;
     }
 
     private Task<HttpResponseMessage> SendGitHubWebGetAsync(
@@ -500,6 +534,61 @@ public sealed class GitHubUpdateService : IDisposable
             throw;
         }
     }
+
+    public static bool IsPlatformAsset(string? assetName, ReleasePlatformTarget target, out bool isPreferred)
+    {
+        isPreferred = false;
+        if (string.IsNullOrWhiteSpace(assetName))
+        {
+            return false;
+        }
+
+        switch (target)
+        {
+            case ReleasePlatformTarget.WindowsX86:
+                isPreferred = IsLiteWindowsX86InstallerAsset(assetName);
+                return IsWindowsX86InstallerAsset(assetName);
+            case ReleasePlatformTarget.MacOsX64:
+                isPreferred = assetName.StartsWith("gv-rv-", StringComparison.OrdinalIgnoreCase) &&
+                              assetName.EndsWith("-osx-x64.dmg", StringComparison.OrdinalIgnoreCase);
+                return isPreferred;
+            case ReleasePlatformTarget.MacOsArm64:
+                isPreferred = assetName.StartsWith("gv-rv-", StringComparison.OrdinalIgnoreCase) &&
+                              assetName.EndsWith("-osx-arm64.dmg", StringComparison.OrdinalIgnoreCase);
+                return isPreferred;
+            case ReleasePlatformTarget.LinuxX64:
+                if (!assetName.StartsWith("gv-rv-", StringComparison.OrdinalIgnoreCase) ||
+                    !assetName.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase) ||
+                    assetName.Contains("arm64", StringComparison.OrdinalIgnoreCase) ||
+                    assetName.Contains("aarch64", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                isPreferred = assetName.EndsWith("-linux-x64.AppImage", StringComparison.OrdinalIgnoreCase);
+                return true;
+            case ReleasePlatformTarget.LinuxArm64:
+                if (!assetName.StartsWith("gv-rv-", StringComparison.OrdinalIgnoreCase) ||
+                    !assetName.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                isPreferred = assetName.EndsWith("-linux-arm64.AppImage", StringComparison.OrdinalIgnoreCase);
+                return isPreferred || assetName.Contains("aarch64", StringComparison.OrdinalIgnoreCase);
+            default:
+                return false;
+        }
+    }
+
+    private static string FallbackAssetName(string tagName, ReleasePlatformTarget target) => target switch
+    {
+        ReleasePlatformTarget.MacOsX64 => $"gv-rv-{tagName}-osx-x64.dmg",
+        ReleasePlatformTarget.MacOsArm64 => $"gv-rv-{tagName}-osx-arm64.dmg",
+        ReleasePlatformTarget.LinuxX64 => $"gv-rv-{tagName}-linux-x64.AppImage",
+        ReleasePlatformTarget.LinuxArm64 => $"gv-rv-{tagName}-linux-arm64.AppImage",
+        _ => $"{DefaultLiteInstallerPrefix}{tagName}{DefaultInstallerSuffix}"
+    };
 
     public static bool IsLiteWindowsX86InstallerAsset(string? assetName) =>
         !string.IsNullOrWhiteSpace(assetName) &&

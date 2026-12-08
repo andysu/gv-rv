@@ -89,7 +89,7 @@ public sealed class GitHubUpdateServiceTests : IDisposable
 
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         }));
-        using var service = new GitHubUpdateService(client);
+        using var service = new GitHubUpdateService(client, target: ReleasePlatformTarget.WindowsX86);
 
         var newer = await service.CheckForUpdatesAsync(new Version(1, 0, 32, 0));
         Assert.True(newer.IsUpdateAvailable);
@@ -110,7 +110,7 @@ public sealed class GitHubUpdateServiceTests : IDisposable
         {
             ReasonPhrase = "rate limit exceeded"
         }));
-        using var service = new GitHubUpdateService(client);
+        using var service = new GitHubUpdateService(client, target: ReleasePlatformTarget.WindowsX86);
 
         var result = await service.CheckForUpdatesAsync(new Version(1, 0, 10, 0));
 
@@ -185,7 +185,7 @@ public sealed class GitHubUpdateServiceTests : IDisposable
             msg.Content.Headers.ContentLength = payload.Length;
             return msg;
         }));
-        using var service = new GitHubUpdateService(client);
+        using var service = new GitHubUpdateService(client, target: ReleasePlatformTarget.WindowsX86);
 
         var asset = new GitHubReleaseAsset(
             "gv-rv-setup-v1.0.11-win-x86.exe",
@@ -227,7 +227,7 @@ public sealed class GitHubUpdateServiceTests : IDisposable
                 Content = new StringContent(assetsHtml, Encoding.UTF8, "text/html")
             };
         }));
-        using var service = new GitHubUpdateService(client);
+        using var service = new GitHubUpdateService(client, target: ReleasePlatformTarget.WindowsX86);
 
         var result = await service.CheckForUpdatesAsync(new Version(1, 0, 21, 0));
 
@@ -259,13 +259,58 @@ public sealed class GitHubUpdateServiceTests : IDisposable
                 Content = new StringContent(assetsHtml, Encoding.UTF8, "text/html")
             };
         }));
-        using var service = new GitHubUpdateService(client);
+        using var service = new GitHubUpdateService(client, target: ReleasePlatformTarget.WindowsX86);
 
         var result = await service.CheckForUpdatesAsync(new Version(1, 0, 20, 0));
 
         Assert.True(result.IsUpdateAvailable);
         Assert.NotNull(result.LatestRelease?.InstallerAsset);
         Assert.Equal("gv-rv-setup-v1.0.21-win-x86.exe", result.LatestRelease!.InstallerAsset!.Name);
+    }
+
+    [Theory]
+    [InlineData(ReleasePlatformTarget.WindowsX86, "gv-rv-update-v1.0.38-win-x86.exe")]
+    [InlineData(ReleasePlatformTarget.MacOsX64, "gv-rv-v1.0.38-osx-x64.dmg")]
+    [InlineData(ReleasePlatformTarget.MacOsArm64, "gv-rv-v1.0.38-osx-arm64.dmg")]
+    [InlineData(ReleasePlatformTarget.LinuxX64, "gv-rv-v1.0.38-linux-x64.AppImage")]
+    [InlineData(ReleasePlatformTarget.LinuxArm64, "gv-rv-v1.0.38-linux-arm64.AppImage")]
+    public void ParseLatestReleaseJson_SelectsPlatformSpecificAssets(ReleasePlatformTarget target, string expectedName)
+    {
+        const string json = """
+            {
+              "tag_name": "v1.0.38",
+              "html_url": "https://github.com/andysu/gv-rv/releases/tag/v1.0.38",
+              "body": "Release notes",
+              "assets": [
+                { "name": "gv-rv-setup-v1.0.38-win-x86.exe", "browser_download_url": "https://example.test/win-full.exe", "size": 100 },
+                { "name": "gv-rv-update-v1.0.38-win-x86.exe", "browser_download_url": "https://example.test/win-lite.exe", "size": 50 },
+                { "name": "gv-rv-v1.0.38-osx-x64.dmg", "browser_download_url": "https://example.test/mac-x64.dmg", "size": 60 },
+                { "name": "gv-rv-v1.0.38-osx-arm64.dmg", "browser_download_url": "https://example.test/mac-arm64.dmg", "size": 60 },
+                { "name": "gv-rv-v1.0.38-linux-x64.AppImage", "browser_download_url": "https://example.test/linux-x64.AppImage", "size": 70 },
+                { "name": "gv-rv-v1.0.38-linux-arm64.AppImage", "browser_download_url": "https://example.test/linux-arm64.AppImage", "size": 70 }
+              ]
+            }
+            """;
+
+        var parsed = GitHubUpdateService.ParseLatestReleaseJson(json, target);
+
+        Assert.NotNull(parsed?.InstallerAsset);
+        Assert.Equal(expectedName, parsed!.InstallerAsset!.Name);
+    }
+
+    [Fact]
+    public void ParseInstallerAssetFromExpandedAssetsHtml_SelectsPlatformAssets()
+    {
+        const string html = """
+            <a href="/andysu/gv-rv/releases/download/v1.0.38/gv-rv-v1.0.38-osx-x64.dmg">macOS x64</a>
+            <a href="/andysu/gv-rv/releases/download/v1.0.38/gv-rv-v1.0.38-linux-x64.AppImage">Linux x64</a>
+            """;
+
+        var macAsset = GitHubUpdateService.ParseInstallerAssetFromExpandedAssetsHtml(html, target: ReleasePlatformTarget.MacOsX64);
+        var linuxAsset = GitHubUpdateService.ParseInstallerAssetFromExpandedAssetsHtml(html, target: ReleasePlatformTarget.LinuxX64);
+
+        Assert.Equal("gv-rv-v1.0.38-osx-x64.dmg", macAsset?.Name);
+        Assert.Equal("gv-rv-v1.0.38-linux-x64.AppImage", linuxAsset?.Name);
     }
 
     public void Dispose()

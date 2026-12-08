@@ -1,6 +1,6 @@
 # TODO — gv-rv
 
-Відкриті пункти: 65, 67 (етап 7: перенесення на Linux/macOS).
+Відкриті пункти: немає.
 
 ## Виконані етапи (Етап 1: локальний/SMB переглядач та інсталятор)
 - [x] 1. Створити базову структуру рішення (`gv-rv.sln`, `gv-rv.Core`, `gv-rv` WPF `x86`, `gv-rv.Tests`).
@@ -451,9 +451,12 @@
       - Прийнято: 2026-12-08 («Продовжуй»).
   - Поза пунктом: оновлення з GitHub (`UpdateDialog`) — у пункті 65; класична тема ViewLog не переноситься; збереження фрагмента з WPF до плану не входило.
   - Нотатка (2026-12-08): в оригінальних файлах архіву є текстовий потік із часом кожного кадру (мс); кадри йдуть нерівно (40 і 120 мс), тож рівномірний fps розходиться з реальним часом до 0,36 с на 16-секундному зразку. Для оригінальних файлів брати час кадру з цього потоку; порт 5552 його не віддає (перевірено), там лишається середній fps.
-- [ ] 65. **Пакування й оновлення** — AppImage для Linux, `.app`/`.dmg` для macOS, окремі файли релізу для кожної платформи в `GitHubUpdateService`.
+- [x] 65. **Пакування й оновлення** — AppImage для Linux, `.app`/`.dmg` для macOS, окремі файли релізу для кожної платформи в `GitHubUpdateService`.
   - Погоджено: 2026-12-08 («погоджую»; модель `terra` / `середній`).
   - План: (1) розширити `packaging/macos/package.sh` для збірки обох бандлів (`gv-rv.app`/`.dmg` і `gv-live.app`/`.dmg`) з автономними `.dylib` FFmpeg; (2) додати `packaging/linux/package-appimage.sh` для `AppDir` + `appimagetool`; (3) додати вибір активів релізу за ОС та архітектурою в `GitHubUpdateService` (`win-x86`, `osx-x64`, `osx-arm64`, `linux-x64`, `linux-arm64`); (4) додати юніт-тести в `GitHubUpdateServiceTests`, перевірити `dotnet test gv-rv.xplat.slnf` і збірку обох `.app`/`.dmg` на macOS, оновити `README.md`.
+  - Зроблено: оновлено `packaging/macos/package.sh` (обидва застосунки `gv-rv` і `gv-live`), додано `packaging/linux/package-appimage.sh`, оновлено `gv-rv.Core/Services/GitHubUpdateService.cs` (`ReleasePlatformTarget`, `DetectCurrentTarget`, вибір `-win-x86.exe`, `-osx-x64.dmg`, `-osx-arm64.dmg`, `-linux-x64.AppImage`, `-linux-arm64.AppImage`), додано тести в `gv-rv.Tests/GitHubUpdateServiceTests.cs`, оновлено `README.md`.
+  - Перевірка: `dotnet test gv-rv.xplat.slnf` — 315/315 (6 нових тестів); `dotnet build gv-rv.xplat.slnf -c Release` — 0 попереджень; зібрано `dist/macos/{gv-rv,gv-live}.app` та `dist/macos/{gv-rv,gv-live}-v1.0.38-osx-x64.dmg` (`61M` кожен); синтаксис обох `.sh` скриптів `OK`. Не перевірено: запуск `appimagetool` на Linux.
+  - Прийнято: 2026-12-08 («приймаю»).
 - [x] 66. **Підтримка GNOME (Linux)** — застосунки Avalonia виглядають і поводяться як рідні в GNOME: світла й темна тема за системним налаштуванням, системний акцентний колір, вигляд заголовка й панелі у дусі GNOME HIG, `.desktop`-файл та іконка, перевірка на Wayland і X11. Виконується перед пакуванням (пункт 65).
   - Погоджено: 2026-12-08 («Погоджую роби»; модель `opus` / `high`). Заголовок вікна лишається системним.
   - План:

@@ -251,9 +251,13 @@ dotnet run --project gv-rv.Avalonia/gv-rv.Avalonia.csproj -c Release
 sudo mkdir -p /usr/local/ffmpeg-9.1 && sudo chown "$(whoami):admin" /usr/local/ffmpeg-9.1
 ./packaging/macos/build-ffmpeg.sh
 ```
-Збірка `.app` і `.dmg` для macOS (`osx-x64` за замовчуванням, із вбудованими `.dylib` FFmpeg у `Contents/MacOS/ffmpeg/` та переписаними шляхами `@loader_path`):
+Збірка `.app` і `.dmg` для macOS (`gv-rv` і `gv-live`, `osx-x64` за замовчуванням, із вбудованими `.dylib` FFmpeg у `Contents/MacOS/ffmpeg/` та переписаними шляхами `@loader_path`):
 ```bash
 ./packaging/macos/package.sh
+```
+Збірка `AppDir` / `AppImage` для Linux (`gv-rv` і `gv-live`, `linux-x64` за замовчуванням):
+```bash
+./packaging/linux/package-appimage.sh
 ```
 Потрібні бібліотеки FFmpeg (див. команду `decode` нижче). Збір телеметрії збірки Avalonia вимикається змінною `AVALONIA_TELEMETRY_OPTOUT=1`.
 
