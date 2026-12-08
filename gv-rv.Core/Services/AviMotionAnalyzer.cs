@@ -461,6 +461,26 @@ public sealed class AviMotionAnalyzer
         int SampledFrames,
         IReadOnlyList<MotionInterval> Intervals);
 
+    /// <summary>
+    /// Session factory over any <see cref="IVideoFrameDecoder"/> created from the stream BITMAPINFOHEADER, for example
+    /// the FFmpeg decoder on Linux and macOS. The default (no factory) is the VFW decoder on Windows.
+    /// </summary>
+    public static Func<AviVideoFormat, IVideoKeyframeSession?> DecoderSessionFactory(Func<byte[], IVideoFrameDecoder?> createDecoder)
+    {
+        ArgumentNullException.ThrowIfNull(createDecoder);
+        return format => createDecoder(format.StrfBytes) is { } decoder ? new DecoderKeyframeSession(decoder) : null;
+    }
+
+    private sealed class DecoderKeyframeSession(IVideoFrameDecoder decoder) : IVideoKeyframeSession
+    {
+        public int OutputStride => decoder.OutputStride;
+
+        public bool TryDecodeBgr24(ReadOnlySpan<byte> compressedFrame, Span<byte> outputBgr24) =>
+            decoder.TryDecode(compressedFrame, outputBgr24);
+
+        public void Dispose() => decoder.Dispose();
+    }
+
     private static IVideoKeyframeSession? CreateDefaultVfwSession(AviVideoFormat format)
     {
         if (!OperatingSystem.IsWindows())

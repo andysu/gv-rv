@@ -50,7 +50,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var password = SecretProtector.Unprotect(s.RemoteEncryptedPassword);
+        var password = SecretStores.Default.Unprotect(SecretStores.RemotePasswordKey("gv-live"), s.RemoteEncryptedPassword);
         if (string.IsNullOrEmpty(password))
         {
             return;
@@ -84,7 +84,7 @@ public partial class MainWindow : Window
 
         var options = dialog.ConnectionOptions;
         var encryptedPwd = dialog.RememberPassword
-            ? SecretProtector.Protect(options.Password)
+            ? SecretStores.Default.Protect(SecretStores.RemotePasswordKey("gv-live"), options.Password)
             : null;
 
         App.SaveSettings(App.CurrentSettings with

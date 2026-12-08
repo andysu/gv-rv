@@ -82,11 +82,12 @@ gv-rv/
 ├── gv-rv.Core/                         # Ядро (net10.0): моделі та сервіси
 │   ├── Models/                         # ArchiveSegment, AppSettings, AppThemeMode, GridLayoutMode тощо
 │   └── Services/
+│       ├── AppPaths.cs                 # Тека налаштувань: Windows — тека програми, Linux — ~/.config/gv-rv, macOS — ~/Library/Application Support/gv-rv
 │       ├── AppSettingsStore.cs         # Збереження налаштувань
 │       ├── ArchiveIndexer.cs           # Швидке багатопотокове сканування архіву
 │       ├── ArchiveSessionController.cs # Керування сіткою, датами, швидкістю (0.5x–8x)
 │       ├── AviHeaderValidator.cs       # Швидка перевірка RIFF/AVI заголовків
-│       ├── AviMotionAnalyzer.cs        # VFW-аналіз ключових кадрів AVI на рух і кеш на диску
+│       ├── AviMotionAnalyzer.cs        # Аналіз ключових кадрів AVI на рух (VFW; на Linux/macOS — будь-який IVideoFrameDecoder) і кеш на диску
 │       ├── AviMuxer.cs                 # Збірка валідного RIFF/AVI з відеокадрів /rpb
 │       ├── AviVideoReader.cs           # Заголовок і кадри відеопотоку AVI (Probe decode, тести)
 │       ├── AviRepairService.cs         # Інспекція тривалості та ремонт idx1 у битих AVI
@@ -114,6 +115,7 @@ gv-rv/
 │       ├── RemoteLiveClient.cs         # Клієнт живого відео Live View (порти 4550 / 5550)
 │       ├── RemoteLatencyProbe.cs       # Замір пінгу (ICMP/TCP RTT) та адаптивні таймаути
 │       ├── SecretProtector.cs          # Шифрування паролів сервера через Windows DPAPI
+│       ├── SecretStores.cs             # ISecretStore: Windows — DPAPI, Linux — Secret Service (secret-tool), macOS — Keychain, резерв — файл 0600
 │       ├── TimelineService.cs          # Швидкий пошук сегментів за часом O(log N)
 │       ├── VfwFrameDecoder.cs          # Потоковий VFW-декодер кадрів (msvfw32.dll -> BGR24)
 │       └── VideoKeyFrameDetector.cs    # Визначення ключових кадрів за потоком MPEG-4 / H.264

@@ -46,7 +46,7 @@ public partial class RemoteConnectDialog : Window
             UserTextBox.Text = settings.RemoteUsername;
         }
 
-        var password = SecretProtector.Unprotect(settings.RemoteEncryptedPassword);
+        var password = SecretStores.Default.Unprotect(SecretStores.RemotePasswordKey("gv-rv"), settings.RemoteEncryptedPassword);
         if (!string.IsNullOrEmpty(password))
         {
             PasswordInput.Password = password;

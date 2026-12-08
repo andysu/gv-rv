@@ -21,7 +21,7 @@ public partial class LiveConnectDialog : Window
 
         if (!string.IsNullOrEmpty(settings.RemoteEncryptedPassword))
         {
-            PasswordBox.Password = SecretProtector.Unprotect(settings.RemoteEncryptedPassword);
+            PasswordBox.Password = SecretStores.Default.Unprotect(SecretStores.RemotePasswordKey("gv-live"), settings.RemoteEncryptedPassword);
         }
 
         HostBox.Focus();

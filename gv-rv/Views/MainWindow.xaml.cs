@@ -241,7 +241,7 @@ public partial class MainWindow : Window
             remoteViewLogPort: options.Port,
             remoteDaysToLoad: daysToLoad,
             remoteUsername: options.Username,
-            remoteEncryptedPassword: SecretProtector.Protect(options.Password));
+            remoteEncryptedPassword: SecretStores.Default.Protect(SecretStores.RemotePasswordKey("gv-rv"), options.Password));
     }
 
     private Task LoadArchiveDirectoryAsync(string folderPath, bool showErrorDialog)

@@ -10,7 +10,7 @@ namespace GvLive;
 public partial class App : Application
 {
     public static AppSettingsStore SettingsStore { get; } =
-        new(Path.Combine(AppContext.BaseDirectory, "gv-live.settings.json"));
+        new(Path.Combine(AppPaths.SettingsDirectory, "gv-live.settings.json"));
 
     public static AppSettings CurrentSettings { get; set; } = new();
 

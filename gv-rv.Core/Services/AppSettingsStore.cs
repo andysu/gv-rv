@@ -4,7 +4,7 @@ using GvRv.Core.Models;
 namespace GvRv.Core.Services;
 
 /// <summary>
-/// Loads and saves <see cref="AppSettings"/> to a JSON file in the application directory.
+/// Loads and saves <see cref="AppSettings"/> to a JSON file in <see cref="AppPaths.SettingsDirectory"/>.
 /// </summary>
 public sealed class AppSettingsStore
 {
@@ -21,7 +21,7 @@ public sealed class AppSettingsStore
     public AppSettingsStore(string? filePath = null)
     {
         _filePath = string.IsNullOrWhiteSpace(filePath)
-            ? Path.Combine(AppContext.BaseDirectory, DefaultFileName)
+            ? Path.Combine(AppPaths.SettingsDirectory, DefaultFileName)
             : filePath;
     }
 

@@ -14,9 +14,9 @@ public sealed class AppSettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public void Default_UsesExecutableBaseDirectory()
+    public void Default_UsesSettingsDirectory()
     {
-        var expected = Path.Combine(AppContext.BaseDirectory, AppSettingsStore.DefaultFileName);
+        var expected = Path.Combine(AppPaths.SettingsDirectory, AppSettingsStore.DefaultFileName);
         Assert.Equal(expected, AppSettingsStore.Default.FilePath);
     }
 
