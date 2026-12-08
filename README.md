@@ -16,7 +16,7 @@
 
 ## 1. Архітектура та стек
 
-- **Платформа:** C#, `.NET 8`, WPF (`win-x86`).
+- **Платформа:** C#, `.NET 10`, WPF (`win-x86`).
 - **Обов'язкова архітектура `x86`:** кодеки епохи GeoVision 8.9.1 є 32-бітними, тому застосунок збирається під **`x86`**.
 - **Рідне декодування без транскодування:** у систему встановлюється штатний пакет кодеків **GeoCodec 8.9.1** (вшитий у Windows-інсталятор), тож `.avi` відтворюються напряму через DirectShow / WPF `MediaElement` у режимі read-only щодо вихідного архіву.
 
@@ -64,7 +64,8 @@
 
 ```text
 gv-rv/
-├── gv-rv.sln                           # Рішення .NET 8 (Debug|x86, Release|x86)
+├── gv-rv.sln                           # Рішення .NET 10 (Debug|x86, Release|x86)
+├── global.json                         # Версія SDK (.NET 10)
 ├── Directory.Build.props               # Поточна версія збірки (<Version>)
 ├── build.ps1                           # Тести, publish (win-x86, EN/UK) та Inno Setup інсталятор
 ├── docs/
@@ -76,9 +77,9 @@ gv-rv/
 │   └── gv-rv.iss                       # Конфігурація Inno Setup 6
 ├── prereqs/                            # Кеш залежностей для офлайн-інсталятора (gitignored)
 │   ├── codecs/                         # GeoCodec 8.9.1 (GeoCodecReg)
-│   ├── dotnet/                         # .NET 8 Desktop Runtime (x86)
+│   ├── dotnet/                         # .NET 10 Desktop Runtime (x86)
 │   └── vcredist/                       # VC++ 2008 Redistributable (x86)
-├── gv-rv.Core/                         # Ядро (net8.0): моделі та сервіси
+├── gv-rv.Core/                         # Ядро (net10.0): моделі та сервіси
 │   ├── Models/                         # ArchiveSegment, AppSettings, AppThemeMode, GridLayoutMode тощо
 │   └── Services/
 │       ├── AppSettingsStore.cs         # Збереження налаштувань
@@ -115,7 +116,7 @@ gv-rv/
 │       ├── TimelineService.cs          # Швидкий пошук сегментів за часом O(log N)
 │       ├── VfwFrameDecoder.cs          # Потоковий VFW-декодер кадрів (msvfw32.dll -> BGR24)
 │       └── VideoKeyFrameDetector.cs    # Визначення ключових кадрів за потоком MPEG-4 / H.264
-├── gv-rv/                              # WPF-клієнт (net8.0-windows, win-x86, EN/UK)
+├── gv-rv/                              # WPF-клієнт (net10.0-windows, win-x86, EN/UK)
 │   ├── Effects/VideoAdjustmentEffect.cs# WPF ShaderEffect (яскравість, контраст, згладжування)
 │   ├── Shaders/VideoAdjust.hlsl(.ps)   # Скомпільований HLSL pixel shader (ps_2_0)
 │   ├── Localization/Loc.cs             # Перемикач локалізації (EN / UK)
@@ -138,7 +139,7 @@ gv-rv/
 │       ├── LiveConnectDialog.xaml(.cs) # Діалог підключення (4550 / 5550, DPAPI)
 │       ├── LiveTileControl.xaml(.cs)   # Плитка живого потоку (WriteableBitmap, OSD, FPS)
 │       └── MainWindow.xaml(.cs)        # Головне вікно, вибір Stream 1/2, сітка Auto/1/4/6/8
-├── gv-rv.Tests/                        # Юніт-тести (net8.0, xUnit)
+├── gv-rv.Tests/                        # Юніт-тести (net10.0, xUnit)
 ├── gv-rv.Probe/                        # Окремий дослідницький CLI для протоколів (80 / 5552)
 ├── TODO.md                             # План та журнал змін
 └── README.md                           # Документація проєкту
@@ -148,11 +149,11 @@ gv-rv/
 
 ## 4. Збірка, тести та гарячі клавіші
 
-### Збірка інсталяторів (Windows, .NET 8 SDK + Inno Setup 6)
+### Збірка інсталяторів (Windows, .NET 10 SDK + Inno Setup 6)
 Актуальна версія задається у [`Directory.Build.props`](Directory.Build.props) (`Major.Minor.Patch`).
 ```powershell
 # Збірка поточної версії (обидва інсталятори в dist\):
-# - dist\gv-rv-setup-v<Версія>-win-x86.exe (повний: з .NET 8, VC++ 2008 та GeoCodecReg)
+# - dist\gv-rv-setup-v<Версія>-win-x86.exe (повний: з .NET 10, VC++ 2008 та GeoCodecReg)
 # - dist\gv-rv-update-v<Версія>-win-x86.exe (легкий: лише оновлення програми)
 .\build.ps1
 
@@ -167,8 +168,9 @@ gv-rv/
 .\build.ps1 -CodecSource "D:\Installers\GeoCodecReg"
 ```
 Особливості двох пакетів:
-- **Повний (`gv-rv-setup-v<Версія>-win-x86.exe`)** — для першого встановлення на новому ПК: дозволяє обрати встановлення **`gv-rv`**, **`gv-live`** або обох додатків у спільну теку `Program Files (x86)\gv-rv`, а `.NET 8 Desktop Runtime (x86)`, `VC++ 2008 Redistributable (x86)` та кодеки GeoVision (тиха реєстрація через `.inf`) доставляє автоматично, якщо вони відсутні.
+- **Повний (`gv-rv-setup-v<Версія>-win-x86.exe`)** — для першого встановлення на новому ПК: дозволяє обрати встановлення **`gv-rv`**, **`gv-live`** або обох додатків у спільну теку `Program Files (x86)\gv-rv`, а `.NET 10 Desktop Runtime (x86)`, `VC++ 2008 Redistributable (x86)` та кодеки GeoVision (тиха реєстрація через `.inf`) доставляє автоматично, якщо вони відсутні.
 - **Легкий (`gv-rv-update-v<Версія>-win-x86.exe`)** — містить оновлення файлів `gv-rv` і `gv-live` із тим самим вибором компонентів (без рантаймів і кодеків). Вбудоване оновлення з GitHub Releases (`GitHubUpdateService`) спершу шукає саме легкий пакет `gv-rv-update-*`, а за його відсутності — повний `gv-rv-setup-*`.
+- Легкий пакет не встановлюється, якщо на ПК немає `.NET 10 Desktop Runtime (x86)`, і просить запустити повний. Випуск, що змінює потрібну версію .NET, публікується лише з повним інсталятором: `.\build.ps1 -Bump Minor -PublishRelease -FullOnlyRelease` (вбудоване оновлення тоді бере повний пакет).
 - Якщо `gv-rv` уже встановлено — обидва інсталятори пропонують **Оновити / перевстановити** або **Видалити** (у тихому режимі підтримується `/UNINSTALL`).
 
 Для ручного запуску тестів або збірки рішення:

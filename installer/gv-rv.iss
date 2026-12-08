@@ -52,8 +52,10 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "ukrainian"; MessagesFile: "compiler:Languages\Ukrainian.isl"
 
 [CustomMessages]
-english.InstallingDotNet=Installing Microsoft .NET 8 Desktop Runtime (x86)...
-ukrainian.InstallingDotNet=Встановлення Microsoft .NET 8 Desktop Runtime (x86)...
+english.InstallingDotNet=Installing Microsoft .NET 10 Desktop Runtime (x86)...
+ukrainian.InstallingDotNet=Встановлення Microsoft .NET 10 Desktop Runtime (x86)...
+english.LiteNeedsRuntime=This update needs Microsoft .NET 10 Desktop Runtime (x86), which is not installed.%n%nDownload and run the full installer gv-rv-setup-v{#AppVersion}-win-x86.exe from the GitHub Releases page: it installs the runtime and the program.
+ukrainian.LiteNeedsRuntime=Для цього оновлення потрібен Microsoft .NET 10 Desktop Runtime (x86), а його не встановлено.%n%nЗавантажте й запустіть повний інсталятор gv-rv-setup-v{#AppVersion}-win-x86.exe зі сторінки GitHub Releases: він встановить і середовище, і програму.
 english.InstallingVCRedist=Installing Microsoft Visual C++ 2008 Redistributable (x86)...
 ukrainian.InstallingVCRedist=Встановлення Microsoft Visual C++ 2008 Redistributable (x86)...
 english.InstallingCodecs=Registering GeoVision video/audio codecs...
@@ -101,7 +103,7 @@ Name: "{app}"; Permissions: users-modify
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: gvrv
 Source: "{#LivePublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: gvlive
 #ifndef LiteInstaller
-Source: "{#DotNetInstaller}"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsDotNet8X86
+Source: "{#DotNetInstaller}"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsDotNet10X86
 Source: "{#VCRedist2008Installer}"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsVCRedist2008X86
 #ifdef CodecDir
 Source: "{#CodecDir}\*"; DestDir: "{tmp}\GeoCodecReg"; Flags: ignoreversion recursesubdirs createallsubdirs deleteafterinstall; Check: NeedsGeoCodec
@@ -125,7 +127,7 @@ Name: "{autodesktop}\gv-live"; Filename: "{app}\gv-live.exe"; Tasks: desktopicon
 
 [Run]
 #ifndef LiteInstaller
-Filename: "{tmp}\windowsdesktop-runtime-8-win-x86.exe"; Parameters: "/install /passive /norestart"; StatusMsg: "{cm:InstallingDotNet}"; Check: NeedsDotNet8X86
+Filename: "{tmp}\windowsdesktop-runtime-10-win-x86.exe"; Parameters: "/install /passive /norestart"; StatusMsg: "{cm:InstallingDotNet}"; Check: NeedsDotNet10X86
 Filename: "{tmp}\vcredist_2008_x86.exe"; Parameters: "/q"; StatusMsg: "{cm:InstallingVCRedist}"; Check: NeedsVCRedist2008X86
 #ifdef CodecDir
 Filename: "{sys}\rundll32.exe"; Parameters: "setupapi,InstallHinfSection DefaultInstall.ntx86 132 {tmp}\GeoCodecReg\GEOX.inf"; StatusMsg: "{cm:InstallingCodecs}"; Flags: runhidden; Check: NeedsGeoCodec
@@ -169,6 +171,30 @@ begin
     Result := Copy(Result, 2, Length(Result) - 2);
 end;
 
+// x86 .NET 10 Desktop Runtime present? (Program Files (x86)\dotnet\shared\Microsoft.WindowsDesktop.App\10.*)
+function NeedsDotNet10X86(): Boolean;
+var
+  BaseDir: String;
+  FindRec: TFindRec;
+begin
+  Result := True;
+  BaseDir := ExpandConstant('{commonpf32}\dotnet\shared\Microsoft.WindowsDesktop.App');
+  if FindFirst(BaseDir + '\10.*', FindRec) then
+  begin
+    try
+      repeat
+        if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+        begin
+          Result := False;
+          Break;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
 procedure DetectExistingInstall();
 var
   RawUninstall: String;
@@ -204,7 +230,17 @@ begin
   begin
     Exec(UninstallExePath, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_SHOW, ewWaitUntilTerminated, ResultCode);
     Result := False;
+    Exit;
   end;
+
+#ifdef LiteInstaller
+  // The lite package has no runtime: installing it without .NET 10 would leave a program that does not start.
+  if NeedsDotNet10X86() then
+  begin
+    SuppressibleMsgBox(CustomMessage('LiteNeedsRuntime'), mbError, MB_OK, IDOK);
+    Result := False;
+  end;
+#endif
 end;
 
 procedure InitializeWizard();
@@ -268,29 +304,6 @@ begin
   begin
     Cancel := True;
     Confirm := False;
-  end;
-end;
-
-function NeedsDotNet8X86(): Boolean;
-var
-  BaseDir: String;
-  FindRec: TFindRec;
-begin
-  Result := True;
-  BaseDir := ExpandConstant('{commonpf32}\dotnet\shared\Microsoft.WindowsDesktop.App');
-  if FindFirst(BaseDir + '\8.*', FindRec) then
-  begin
-    try
-      repeat
-        if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
-        begin
-          Result := False;
-          Break;
-        end;
-      until not FindNext(FindRec);
-    finally
-      FindClose(FindRec);
-    end;
   end;
 end;
 

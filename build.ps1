@@ -12,6 +12,9 @@ param(
     [switch]$AllowWithoutCodecs,
     [switch]$KeepStaging,
     [switch]$PublishRelease,
+    # Publish only the full installer. Use for a release that changes the required .NET runtime: the built-in update
+    # then falls back to the full package, which installs the runtime (item 60).
+    [switch]$FullOnlyRelease,
     [string]$ReleaseNotes = ''
 )
 
@@ -31,7 +34,7 @@ function Resolve-DotNet {
         return $standardPath
     }
 
-    throw 'dotnet CLI not found. Install .NET 8 SDK first.'
+    throw 'dotnet CLI not found. Install .NET 10 SDK first.'
 }
 
 function Resolve-InnoSetupCompiler {
@@ -211,11 +214,11 @@ function Publish-WinX86App {
 Publish-WinX86App -ProjectPath $appProjectPath -OutDir $stagingAppDir -AppName 'gv-rv'
 Publish-WinX86App -ProjectPath $liveProjectPath -OutDir $stagingLiveDir -AppName 'gv-live'
 
-# 1. Ensure .NET 8 Desktop Runtime (x86) and VC++ 2008 SP1 (x86) installers are cached
-$dotnetCachedFile = Join-Path $repoRoot 'prereqs\dotnet\windowsdesktop-runtime-8-win-x86.exe'
+# 1. Ensure .NET 10 Desktop Runtime (x86) and VC++ 2008 SP1 (x86) installers are cached
+$dotnetCachedFile = Join-Path $repoRoot 'prereqs\dotnet\windowsdesktop-runtime-10-win-x86.exe'
 Ensure-CachedDownload `
     -TargetPath $dotnetCachedFile `
-    -Url 'https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x86.exe' `
+    -Url 'https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x86.exe' `
     -MinBytes 10MB `
     -ForceRefresh:$RefreshPrereqs
 
@@ -319,7 +322,7 @@ Write-Host '==> Installer packages built successfully!' -ForegroundColor Green
 Write-Host "    Version   : $resolvedVersion"
 Write-Host "    Full      : $setupExePath ($setupSizeMb MB)"
 Write-Host "    Lite      : $updateExePath ($updateSizeMb MB)"
-Write-Host '    DotNet    : windowsdesktop-runtime-8-win-x86.exe (auto if missing, full only)'
+Write-Host '    DotNet    : windowsdesktop-runtime-10-win-x86.exe (auto if missing, full only)'
 Write-Host '    VC++ 2008 : vcredist_2008_x86.exe (auto if missing, full only)'
 Write-Host "    Codecs    : $(if ($resolvedCodecDir) { "$resolvedCodecDir (silent INF install if missing, full only)" } else { 'none' })"
 
@@ -332,14 +335,17 @@ if ($PublishRelease) {
 
     $tagName = "v$resolvedVersion"
     $existingTags = @(& $ghExe release list --limit 100 --json tagName --jq '.[].tagName' 2>$null | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-    $notesText = if ([string]::IsNullOrWhiteSpace($ReleaseNotes)) {
-        "Повний інсталятор ($installerBaseName.exe) та легке оновлення ($liteInstallerBaseName.exe)."
-    } else {
+    $notesText = if (-not [string]::IsNullOrWhiteSpace($ReleaseNotes)) {
         $ReleaseNotes
+    } elseif ($FullOnlyRelease) {
+        "Повний інсталятор ($installerBaseName.exe). Легкого оновлення в цьому випуску немає: потрібен новий .NET Desktop Runtime, його встановлює повний інсталятор."
+    } else {
+        "Повний інсталятор ($installerBaseName.exe) та легке оновлення ($liteInstallerBaseName.exe)."
     }
+    $releaseAssets = if ($FullOnlyRelease) { @($setupExePath) } else { @($setupExePath, $updateExePath) }
 
     Write-Host "==> Publishing GitHub Release $tagName..." -ForegroundColor Cyan
-    & $ghExe release create $tagName $setupExePath $updateExePath --title "gv-rv $tagName" --notes $notesText
+    & $ghExe release create $tagName @releaseAssets --title "gv-rv $tagName" --notes $notesText
     if ($LASTEXITCODE -ne 0) {
         throw "gh release create failed with exit code $LASTEXITCODE."
     }
