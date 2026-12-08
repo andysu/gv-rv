@@ -411,6 +411,8 @@
   - Додатково: `AviVideoReader` у `gv-rv.Core` (заголовок і кадри AVI для `Probe decode` і тестів).
   - Документація: README (структура, команда `decode`, `GVRV_FFMPEG_PATH`, FFmpeg і FFmpeg.AutoGen під LGPL), `.env.example`.
 - [ ] 62. **Платформні абстракції в ядрі** — `ISecretStore` (DPAPI / Keychain / libsecret, резерв — файл з правами `0600`), налаштування в теці користувача, `AviMotionAnalyzer` через `IVideoFrameDecoder`.
+  - Погоджено: 2026-12-08 («Погоджую запиши»; модель `opus` / `medium`).
+  - План: (1) `ISecretStore` замість статичного `SecretProtector`: Windows — DPAPI (наявні паролі читаються без змін), macOS — Keychain (`security`), Linux — libsecret (`secret-tool`), резерв — файл у теці користувача з правами `0600`; тести на заглушці та файловому варіанті; (2) `AppSettingsStore`: Linux — `$XDG_CONFIG_HOME/gv-rv` або `~/.config/gv-rv`, macOS — `~/Library/Application Support/gv-rv`, Windows — без змін; тести на вибір шляху; (3) `AviMotionAnalyzer`: сесія ключових кадрів поверх будь-якого `IVideoFrameDecoder` (VFW за замовчуванням на Windows, FFmpeg на Linux/macOS), тест на зразку через FFmpeg; (4) `dotnet test` і збірка `gv-rv.sln` на Linux, перевірка паролів і налаштувань на Windows — користувач; (5) README, TODO.
 - [ ] 63. **Пілот `gv-live.Avalonia`** — живий перегляд на Linux/macOS (сітка, OSD, теми, EN/UK).
 - [ ] 64. **`gv-rv.Avalonia`** — архів: дерево, таймлайн, єдиний конвеєр відтворення локальних і віддалених фрагментів без `MediaElement`, теми.
 - [ ] 65. **Пакування й оновлення** — AppImage для Linux, `.app`/`.dmg` для macOS, окремі файли релізу для кожної платформи в `GitHubUpdateService`.
