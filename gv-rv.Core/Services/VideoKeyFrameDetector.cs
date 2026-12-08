@@ -23,7 +23,7 @@ public static class VideoKeyFrameDetector
 {
     private static readonly HashSet<string> H264FourCcs = new(StringComparer.OrdinalIgnoreCase)
     {
-        "G264", "H264", "AVC1", "X264"
+        "G264", "GAVC", "H264", "AVC1", "X264"
     };
 
     public static bool IsH264FourCc(string? fourCc) =>
@@ -54,7 +54,9 @@ public static class VideoKeyFrameDetector
         try
         {
             GeoVisionFrameNormalizer.Normalize(frame, buffer);
-            return ClassifyPlain(buffer.AsSpan(0, length), fourCc);
+            // The live H.264 wrapping says the codec, whatever FourCC the caller passed.
+            var codec = GeoVisionFrameNormalizer.Detect(frame) == GeoVisionFrameVariant.H264 ? "H264" : fourCc;
+            return ClassifyPlain(buffer.AsSpan(0, length), codec);
         }
         finally
         {

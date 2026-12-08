@@ -78,6 +78,79 @@ public class GeoVisionFrameNormalizerTests
         Assert.False(VideoKeyFrameDetector.IsKeyFrame(MarkedPredictedFrameHead, "GMP4"));
     }
 
+    // Live GAVC frame: marker 14..18, 384 bytes XOR 0xA7, then plain H.264, then a 12-byte trailer.
+    private static readonly byte[] LiveTrailer = Convert.FromHexString("00000001670C09003F4E4800");
+
+    private static byte[] PlainH264(byte nalHeader, int length)
+    {
+        var plain = new byte[length];
+        plain[3] = 0x01;
+        plain[4] = nalHeader;
+        for (var i = 5; i < length; i++)
+        {
+            plain[i] = (byte)(0x10 + (i % 0x60)); // no zero bytes, so no start codes inside the payload
+        }
+
+        return plain;
+    }
+
+    private static byte[] WrapLive(byte[] plain, bool withTrailer = true)
+    {
+        var body = (byte[])plain.Clone();
+        for (var i = 0; i < Math.Min(GeoVisionFrameNormalizer.H264MaskedLength, body.Length); i++)
+        {
+            body[i] ^= GeoVisionFrameNormalizer.MaskKey;
+        }
+
+        return [.. GeoVisionFrameNormalizer.H264Marker, .. body, .. (withTrailer ? LiveTrailer : [])];
+    }
+
+    [Theory]
+    [InlineData(500)]
+    [InlineData(384)]
+    [InlineData(100)]
+    public void Normalize_LiveH264_RemovesMarkerMaskAndTrailer(int length)
+    {
+        var plain = PlainH264(0x41, length);
+        var wrapped = WrapLive(plain);
+        Assert.Equal(GeoVisionFrameVariant.H264, GeoVisionFrameNormalizer.Detect(wrapped));
+        Assert.Equal(plain.Length, GeoVisionFrameNormalizer.NormalizedLength(wrapped));
+        Assert.Equal(plain, GeoVisionFrameNormalizer.Normalize(wrapped));
+        Assert.Equal(plain, GeoVisionFrameNormalizer.NormalizeInPlace((byte[])wrapped.Clone()).ToArray());
+    }
+
+    [Fact]
+    public void Normalize_LiveH264_WithoutTrailer_KeepsTheEnd()
+    {
+        var plain = PlainH264(0x41, 500);
+        Assert.Equal(plain, GeoVisionFrameNormalizer.Normalize(WrapLive(plain, withTrailer: false)));
+    }
+
+    [Fact]
+    public void Normalize_LiveKeyFrameHead_RestoresSeiStartCode()
+    {
+        // First bytes of a real live key frame: marker, then 00 00 00 01 06 (SEI) under the mask.
+        var head = Convert.FromHexString("1415161718A7A7A7A6A1A2");
+        Assert.Equal(Convert.FromHexString("000000010605"), GeoVisionFrameNormalizer.Normalize(head));
+    }
+
+    [Fact]
+    public void Detect_DistinguishesVariants()
+    {
+        Assert.Equal(GeoVisionFrameVariant.Mpeg4, GeoVisionFrameNormalizer.Detect(MarkedKeyFrameHead));
+        Assert.Equal(GeoVisionFrameVariant.None, GeoVisionFrameNormalizer.Detect(PlainKeyFrameHead));
+        Assert.Equal(GeoVisionFrameVariant.None, GeoVisionFrameNormalizer.Detect(GeoVisionFrameNormalizer.H264Marker[..4]));
+    }
+
+    [Fact]
+    public void Detector_ClassifiesLiveH264Frames_WhateverTheFourCc()
+    {
+        Assert.Equal(VideoFrameKind.Intra, VideoKeyFrameDetector.Classify(WrapLive(PlainH264(0x65, 500)), "GAVC"));
+        Assert.Equal(VideoFrameKind.Predicted, VideoKeyFrameDetector.Classify(WrapLive(PlainH264(0x41, 500)), "GAVC"));
+        Assert.Equal(VideoFrameKind.Intra, VideoKeyFrameDetector.Classify(WrapLive(PlainH264(0x65, 500)), "GMP4"));
+        Assert.True(VideoKeyFrameDetector.IsH264FourCc("GAVC"));
+    }
+
     /// <summary>
     /// Real archive file from <c>GVRV_SAMPLE_AVI</c> (environment or <c>.env</c> in the repository root). The file is
     /// not part of the repository; without the setting the test has nothing to check and passes.
@@ -85,7 +158,7 @@ public class GeoVisionFrameNormalizerTests
     [Fact]
     public void SampleAvi_AllFramesNormalizeToPlainMpeg4()
     {
-        var path = SampleAviPath();
+        var path = SamplePath("GVRV_SAMPLE_AVI");
         if (path is null)
         {
             return;
@@ -108,6 +181,36 @@ public class GeoVisionFrameNormalizerTests
         Assert.All(
             frames.Where((_, i) => kinds[i] == VideoFrameKind.Intra),
             f => Assert.True(Contains(GeoVisionFrameNormalizer.Normalize(f), [0x00, 0x00, 0x01, 0x20]), "key frame has a VOL header"));
+    }
+
+    /// <summary>
+    /// Live capture saved by <c>gv-rv.Probe live5550</c>, from <c>GVRV_SAMPLE_LIVE_AVI</c> (environment or <c>.env</c>).
+    /// Without the setting the test has nothing to check and passes.
+    /// </summary>
+    [Fact]
+    public void SampleLiveAvi_AllFramesNormalizeToPlainH264()
+    {
+        var path = SamplePath("GVRV_SAMPLE_LIVE_AVI");
+        if (path is null)
+        {
+            return;
+        }
+
+        var frames = ReadVideoFrames(File.ReadAllBytes(path));
+        Assert.NotEmpty(frames);
+
+        var kinds = new List<VideoFrameKind>();
+        foreach (var frame in frames)
+        {
+            Assert.Equal(GeoVisionFrameVariant.H264, GeoVisionFrameNormalizer.Detect(frame));
+            var plain = GeoVisionFrameNormalizer.Normalize(frame);
+            Assert.Equal(frame.Length - GeoVisionFrameNormalizer.MarkerLength - GeoVisionFrameNormalizer.H264TrailerLength, plain.Length);
+            Assert.True(plain.AsSpan().StartsWith(new byte[] { 0x00, 0x00, 0x00, 0x01 }), "normalized frame starts with a start code");
+            kinds.Add(VideoKeyFrameDetector.Classify(frame, "GAVC"));
+        }
+
+        Assert.Contains(VideoFrameKind.Intra, kinds);
+        Assert.DoesNotContain(VideoFrameKind.Unknown, kinds);
     }
 
     private static bool Contains(byte[] data, byte[] pattern) => data.AsSpan().IndexOf(pattern) >= 0;
@@ -147,12 +250,12 @@ public class GeoVisionFrameNormalizerTests
         return frames;
     }
 
-    private static string? SampleAviPath()
+    private static string? SamplePath(string key)
     {
-        var value = Environment.GetEnvironmentVariable("GVRV_SAMPLE_AVI");
+        var value = Environment.GetEnvironmentVariable(key);
         if (string.IsNullOrWhiteSpace(value))
         {
-            value = ReadDotEnv("GVRV_SAMPLE_AVI");
+            value = ReadDotEnv(key);
         }
 
         return !string.IsNullOrWhiteSpace(value) && File.Exists(value) ? value : null;
