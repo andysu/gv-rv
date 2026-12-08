@@ -12,5 +12,7 @@ internal static class Program
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
         .UsePlatformDetect()
         .With(new FontManagerOptions { DefaultFamilyName = Ui.FontFamily })
+        // Window class: GNOME shows the icon and name of the matching .desktop file for the window.
+        .With(new X11PlatformOptions { WmClass = AppIds.Archive })
         .LogToTrace();
 }

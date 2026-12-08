@@ -18,7 +18,7 @@
     <DockPanel>
         <!-- Toolbar: cameras, connection status (menu), grid and stream (menu), more (menu). -->
         <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceBgBrush}"
-                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="6,4">
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="6">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">
                     <Button x:Name="GridButton" Classes="icon">
@@ -64,7 +64,7 @@
 
                 <StackPanel Orientation="Horizontal" Spacing="4">
                     <Button x:Name="CamerasButton" Classes="icon" Click="OnToggleSidebarClick" />
-                    <Button x:Name="ConnectionButton" Background="Transparent" BorderThickness="0" Padding="8,4" MinHeight="32">
+                    <Button x:Name="ConnectionButton" Classes="flat">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Ellipse x:Name="ConnectionDot" Width="9" Height="9" VerticalAlignment="Center" />
                             <TextBlock x:Name="ConnectionStatusText" VerticalAlignment="Center" MaxWidth="420"

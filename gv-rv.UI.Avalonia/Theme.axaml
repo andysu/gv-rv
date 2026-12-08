@@ -17,6 +17,8 @@
             <SolidColorBrush x:Key="DisconnectedBrush" Color="#8A919C" />
             <SolidColorBrush x:Key="MotionBrush" Color="#B45309" />
             <SolidColorBrush x:Key="AccentBrush" Color="#0078D4" />
+            <SolidColorBrush x:Key="FlatButtonHoverBrush" Color="#12000000" />
+            <SolidColorBrush x:Key="FlatButtonPressedBrush" Color="#29000000" />
             <SolidColorBrush x:Key="TimelineTrackBrush" Color="#E4E7EC" />
             <SolidColorBrush x:Key="TimelineSegmentBrush" Color="#107C10" />
         </ResourceDictionary>
@@ -34,6 +36,8 @@
             <SolidColorBrush x:Key="DisconnectedBrush" Color="#6B7280" />
             <SolidColorBrush x:Key="MotionBrush" Color="#FBBF24" />
             <SolidColorBrush x:Key="AccentBrush" Color="#3B9EFF" />
+            <SolidColorBrush x:Key="FlatButtonHoverBrush" Color="#17FFFFFF" />
+            <SolidColorBrush x:Key="FlatButtonPressedBrush" Color="#2EFFFFFF" />
             <SolidColorBrush x:Key="TimelineTrackBrush" Color="#23262C" />
             <SolidColorBrush x:Key="TimelineSegmentBrush" Color="#2EA043" />
         </ResourceDictionary>

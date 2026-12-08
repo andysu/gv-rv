@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=GeoVision Archive Viewer
+Name[uk]=Переглядач архіву GeoVision
+GenericName=Video Archive Viewer
+GenericName[uk]=Переглядач відеоархіву
+Comment=Play recordings from a local GeoVision archive or a GeoVision server
+Comment[uk]=Відтворення записів із локального архіву або сервера GeoVision
+Exec=gv-rv
+Icon=io.github.andysu.GvRv
+Terminal=false
+Categories=AudioVideo;Video;Player;
+Keywords=CCTV;camera;archive;recording;GeoVision;
+Keywords[uk]=відеоспостереження;камера;архів;запис;GeoVision;
+StartupWMClass=io.github.andysu.GvRv

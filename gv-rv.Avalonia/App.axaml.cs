@@ -5,6 +5,7 @@ using Avalonia.Styling;
 using GvRv.Avalonia.Views;
 using GvRv.Core.Models;
 using GvRv.Core.Services;
+using GvRv.UI;
 
 namespace GvRv.Avalonia;
 
@@ -27,6 +28,7 @@ public partial class App : Application
         CurrentSettings = SettingsStore.Load(Loc.Instance.CurrentLanguageCode);
         Loc.Instance.SetLanguage(CurrentSettings.Language);
         ApplyTheme(firstRun ? AppThemeMode.System : CurrentSettings.ResolveThemeMode());
+        AccentPalette.Attach(this);
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.MainWindow = new MainWindow();

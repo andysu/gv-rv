@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=GeoVision Live View
+Name[uk]=GeoVision Живий перегляд
+GenericName=Camera Viewer
+GenericName[uk]=Перегляд камер
+Comment=Watch live video from GeoVision cameras
+Comment[uk]=Живе відео з камер GeoVision
+Exec=gv-live
+Icon=io.github.andysu.GvRv
+Terminal=false
+Categories=AudioVideo;Video;
+Keywords=CCTV;camera;live;GeoVision;
+Keywords[uk]=відеоспостереження;камера;наживо;GeoVision;
+StartupWMClass=io.github.andysu.GvLive

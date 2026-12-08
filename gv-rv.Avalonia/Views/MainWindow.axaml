@@ -42,18 +42,18 @@
     <DockPanel>
         <!-- Toolbar: sidebar, archive source (menu) with its status, grid (menu), more (menu). -->
         <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceBgBrush}"
-                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="6,4">
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="6">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">
                     <!-- Motion search of the selected camera and day (local archive), then jump to the next motion. -->
-                    <Button x:Name="MotionButton" Background="Transparent" BorderThickness="0" Padding="8,4" MinHeight="32"
+                    <Button x:Name="MotionButton" Classes="flat"
                             ToolTip.ShowOnDisabled="True" Click="OnMotionClick">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <TextBlock x:Name="MotionIcon" Classes="icon" FontSize="20" />
                             <TextBlock x:Name="MotionText" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NextMotionButton" Background="Transparent" BorderThickness="0" Padding="8,4" MinHeight="32"
+                    <Button x:Name="NextMotionButton" Classes="flat"
                             IsVisible="False" Click="OnNextMotionClick">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <TextBlock x:Name="NextMotionIcon" Classes="icon" FontSize="20" Foreground="{DynamicResource MotionBrush}" />
@@ -95,7 +95,7 @@
 
                 <StackPanel Orientation="Horizontal" Spacing="4">
                     <Button x:Name="SidebarButton" Classes="icon" Click="OnToggleSidebarClick" />
-                    <Button x:Name="SourceButton" Background="Transparent" BorderThickness="0" Padding="8,4" MinHeight="32">
+                    <Button x:Name="SourceButton" Classes="flat">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <TextBlock x:Name="SourceIcon" Classes="icon" FontSize="20" />
                             <TextBlock x:Name="SourceStatusText" VerticalAlignment="Center" MaxWidth="560"
@@ -162,7 +162,7 @@
                     <Button x:Name="PlayPauseButton" Classes="icon" Click="OnPlayPauseClick" />
                     <Button x:Name="StopButton" Classes="icon" Click="OnStopClick" />
                     <Button x:Name="SeekForwardButton" Classes="icon" Click="OnSeekForwardClick" />
-                    <Button x:Name="SpeedButton" Background="Transparent" BorderThickness="0" Padding="8,4" MinHeight="32">
+                    <Button x:Name="SpeedButton" Classes="flat">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <TextBlock x:Name="SpeedIcon" Classes="icon" FontSize="20" />
                             <TextBlock x:Name="SpeedText" VerticalAlignment="Center" MinWidth="30" />
