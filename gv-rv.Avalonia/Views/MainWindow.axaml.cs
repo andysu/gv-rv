@@ -1046,7 +1046,7 @@ public partial class MainWindow : Window
         Title = AppVersionHelper.FormatWindowTitle(loc["AppTitle"], typeof(MainWindow).Assembly);
         SetIcon(SidebarButton, Icons.Videocam, loc["SidebarToolTip"]);
         SetIcon(VideoAdjustButton, Icons.Tune, loc["VideoAdjust"]);
-        _videoAdjust.ApplyTexts(loc["VideoAdjust"], loc["BrightnessLabel"], loc["ContrastLabel"], loc["SmoothnessLabel"], loc["Reset"]);
+        _videoAdjust.ApplyTexts(loc["VideoAdjust"], loc["BrightnessLabel"], loc["ContrastLabel"], loc["SmoothnessLabel"], loc["Reset"], loc.CurrentLanguageCode);
         SetIcon(MoreButton, Icons.MoreVert, loc["MoreMenu"]);
         GridIcon.Text = Icons.GridView;
         GridExpandIcon.Text = Icons.ExpandMore;
@@ -1148,10 +1148,15 @@ public partial class MainWindow : Window
 
     private void SetupVideoAdjust()
     {
+        var s = App.CurrentSettings;
         var initial = new VideoAdjustOptions(
-            App.CurrentSettings.VideoBrightness,
-            App.CurrentSettings.VideoContrast,
-            App.CurrentSettings.VideoSmoothness);
+            s.VideoBrightness,
+            s.VideoContrast,
+            s.VideoSmoothness,
+            s.VideoFilterEnabled,
+            s.VideoDeinterlace,
+            s.VideoSharpness,
+            s.VideoShadows);
         _videoAdjust.SetValues(initial);
         ApplyVideoAdjust(initial);
 
@@ -1161,12 +1166,25 @@ public partial class MainWindow : Window
         {
             VideoBrightness = options.Brightness,
             VideoContrast = options.Contrast,
-            VideoSmoothness = options.Smoothness
+            VideoSmoothness = options.Smoothness,
+            VideoFilterEnabled = options.Enabled,
+            VideoDeinterlace = options.Deinterlace,
+            VideoSharpness = options.Sharpness,
+            VideoShadows = options.Shadows
         });
     }
 
     private void ApplyVideoAdjust(VideoAdjustOptions options)
     {
+        if (!options.IsIdentity && this.TryFindResource("AccentBrush", ActualThemeVariant, out var accent) && accent is global::Avalonia.Media.IBrush brush)
+        {
+            VideoAdjustButton.Foreground = brush;
+        }
+        else
+        {
+            VideoAdjustButton.ClearValue(ForegroundProperty);
+        }
+
         foreach (var tile in _tiles)
         {
             tile.SetVideoAdjustments(options);

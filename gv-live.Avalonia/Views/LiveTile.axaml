@@ -41,7 +41,7 @@
                 BorderThickness="1"
                 ClipToBounds="True">
             <Grid>
-                <Image x:Name="VideoImage" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="MediumQuality" />
+                <Image x:Name="VideoImage" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" />
 
                 <Border VerticalAlignment="Top" Background="{DynamicResource TileHeaderBgBrush}" Padding="6,0" Height="24">
                     <Grid ColumnDefinitions="*,Auto,Auto,Auto">

@@ -17,7 +17,11 @@ public sealed record AppSettings(
     int? RemoteViewLogPort = null,
     int? RemoteDaysToLoad = null,
     string? RemoteUsername = null,
-    string? RemoteEncryptedPassword = null)
+    string? RemoteEncryptedPassword = null,
+    bool VideoFilterEnabled = true,
+    bool VideoDeinterlace = false,
+    double VideoSharpness = 0.0,
+    double VideoShadows = 0.0)
 {
     public AppThemeMode ResolveThemeMode() =>
         ThemeMode ?? (IsDarkTheme ? AppThemeMode.Dark : AppThemeMode.Light);

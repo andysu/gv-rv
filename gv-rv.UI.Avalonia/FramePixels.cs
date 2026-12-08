@@ -1,13 +1,33 @@
 namespace GvRv.UI;
 
-public readonly record struct VideoAdjustOptions(double Brightness = 0.0, double Contrast = 1.0, double Smoothness = 0.0)
+public readonly record struct VideoAdjustOptions(
+    double Brightness = 0.0,
+    double Contrast = 1.0,
+    double Smoothness = 0.0,
+    bool Enabled = true,
+    bool Deinterlace = false,
+    double Sharpness = 0.0,
+    double Shadows = 0.0)
 {
-    public static VideoAdjustOptions Default => new(0.0, 1.0, 0.0);
+    public static VideoAdjustOptions Default => new();
+
+    public static VideoAdjustOptions NightPreset => new(
+        Brightness: 0.08,
+        Contrast: 1.25,
+        Smoothness: 0.20,
+        Enabled: true,
+        Deinterlace: false,
+        Sharpness: 0.45,
+        Shadows: 0.55);
 
     public bool IsIdentity =>
-        Math.Abs(Brightness) < 1e-4 &&
-        Math.Abs(Contrast - 1.0) < 1e-4 &&
-        Smoothness <= 1e-4;
+        !Enabled ||
+        (Math.Abs(Brightness) < 1e-4 &&
+         Math.Abs(Contrast - 1.0) < 1e-4 &&
+         Smoothness <= 1e-4 &&
+         !Deinterlace &&
+         Sharpness <= 1e-4 &&
+         Shadows <= 1e-4);
 }
 
 public static class FramePixels
@@ -36,7 +56,10 @@ public static class FramePixels
         }
     }
 
-    /// <summary>Top-down BGR24 rows to BGRA8888 with brightness, contrast, and smoothing matching <c>VideoAdjust.hlsl</c>.</summary>
+    /// <summary>
+    /// Top-down BGR24 rows to BGRA8888 with optional realtime filtering:
+    /// adaptive deinterlacing, edge-aware contour sharpening, smoothing, shadow lift, brightness, and contrast.
+    /// </summary>
     public static void Bgr24ToBgra(
         ReadOnlySpan<byte> source,
         int sourceStride,
@@ -62,15 +85,25 @@ public static class FramePixels
         var contrast = Math.Clamp(adjust.Contrast, 0.5, 2.0);
         var brightness = Math.Clamp(adjust.Brightness, -0.5, 0.5);
         var smoothness = Math.Clamp(adjust.Smoothness, 0.0, 1.0);
+        var sharpness = Math.Clamp(adjust.Sharpness, 0.0, 1.0);
+        var shadows = Math.Clamp(adjust.Shadows, 0.0, 1.0);
 
         Span<byte> lut = stackalloc byte[256];
+        var gamma = 1.0 / (1.0 + shadows * 1.35);
         for (var i = 0; i < 256; i++)
         {
-            var normalized = ((i / 255.0) - 0.5) * contrast + 0.5 + brightness;
+            var v = i / 255.0;
+            if (shadows > 1e-4 && v > 0.0)
+            {
+                v = Math.Pow(v, gamma);
+            }
+
+            var normalized = (v - 0.5) * contrast + 0.5 + brightness;
             lut[i] = (byte)Math.Clamp(Math.Round(normalized * 255.0), 0, 255);
         }
 
-        if (smoothness <= 1e-4)
+        var useSpatial = adjust.Deinterlace || smoothness > 1e-4 || sharpness > 1e-4;
+        if (!useSpatial)
         {
             for (var y = 0; y < height; y++)
             {
@@ -88,8 +121,14 @@ public static class FramePixels
             return;
         }
 
-        var wCenter = 1.0 - 0.60 * smoothness;
-        var wNeighbor = 0.15 * smoothness;
+        // Fixed-point (Q8) weights for fast integer realtime filtering.
+        var applySmooth = smoothness > 1e-4;
+        var applySharp = sharpness > 1e-4;
+        var wCenter = (int)Math.Round((1.0 - 0.60 * smoothness) * 256.0);
+        var wNeighbor = 256 - wCenter; // divided across 4 neighbors via >> 2
+        var sharpGain = (int)Math.Round(sharpness * 140.0); // ~0.55 max Laplacian boost
+        const int SharpNoiseDeadzone = 12;
+        const int DeinterlaceCombingThreshold = 14;
 
         for (var y = 0; y < height; y++)
         {
@@ -108,10 +147,45 @@ public static class FramePixels
 
                 for (var ch = 0; ch < 3; ch++)
                 {
-                    var blended = source[cIdx + ch] * wCenter +
-                                  (source[lIdx + ch] + source[rIdx + ch] + source[uIdx + ch] + source[dIdx + ch]) * wNeighbor;
-                    var index = (int)Math.Clamp(Math.Round(blended), 0, 255);
-                    dst[d + ch] = lut[index];
+                    int c = source[cIdx + ch];
+                    int u = source[uIdx + ch];
+                    int dn = source[dIdx + ch];
+
+                    if (adjust.Deinterlace)
+                    {
+                        var avgV = (u + dn + 1) >> 1;
+                        var diffCenter = Math.Abs(c - avgV);
+                        var diffVert = Math.Abs(u - dn);
+                        if (diffCenter > DeinterlaceCombingThreshold && diffCenter > diffVert)
+                        {
+                            c = avgV;
+                        }
+                    }
+
+                    int val = c;
+                    if (applySmooth)
+                    {
+                        var avg4 = (source[lIdx + ch] + source[rIdx + ch] + u + dn + 2) >> 2;
+                        val = (c * wCenter + avg4 * wNeighbor + 128) >> 8;
+                    }
+
+                    if (applySharp)
+                    {
+                        var lap = (c << 2) - (source[lIdx + ch] + source[rIdx + ch] + u + dn);
+                        var absLap = Math.Abs(lap);
+                        if (absLap > SharpNoiseDeadzone)
+                        {
+                            var excess = lap > 0 ? absLap - SharpNoiseDeadzone : -(absLap - SharpNoiseDeadzone);
+                            val += (excess * sharpGain) >> 8;
+                        }
+                    }
+
+                    if ((uint)val > 255u)
+                    {
+                        val = val < 0 ? 0 : 255;
+                    }
+
+                    dst[d + ch] = lut[val];
                 }
 
                 dst[d + 3] = 0xFF;

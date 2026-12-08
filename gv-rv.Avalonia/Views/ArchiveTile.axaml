@@ -6,7 +6,7 @@
             BorderThickness="1"
             ClipToBounds="True">
         <Grid>
-            <Image x:Name="VideoImage" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="MediumQuality" />
+            <Image x:Name="VideoImage" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" />
 
             <TextBlock x:Name="MessageText" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12"
                        Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" TextAlignment="Center" Margin="12" />
