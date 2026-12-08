@@ -246,7 +246,12 @@ dotnet test gv-rv.xplat.slnf
 dotnet run --project gv-live.Avalonia/gv-live.Avalonia.csproj -c Release
 dotnet run --project gv-rv.Avalonia/gv-rv.Avalonia.csproj -c Release
 ```
-Збірка `.app` і `.dmg` для macOS (`osx-x64` за замовчуванням, із вбудованими `.dylib` FFmpeg у `Contents/MacOS/ffmpeg/`):
+Локальна збірка shared-бібліотек FFmpeg 9.1 для macOS (корисно на Intel Mac, де в Homebrew немає готових bottles; збирає без зовнішніх залежностей `liblzma` та `libX11`):
+```bash
+sudo mkdir -p /usr/local/ffmpeg-9.1 && sudo chown "$(whoami):admin" /usr/local/ffmpeg-9.1
+./packaging/macos/build-ffmpeg.sh
+```
+Збірка `.app` і `.dmg` для macOS (`osx-x64` за замовчуванням, із вбудованими `.dylib` FFmpeg у `Contents/MacOS/ffmpeg/` та переписаними шляхами `@loader_path`):
 ```bash
 ./packaging/macos/package.sh
 ```
