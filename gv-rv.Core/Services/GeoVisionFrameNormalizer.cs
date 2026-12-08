@@ -12,17 +12,25 @@ public enum GeoVisionFrameVariant
     Mpeg4,
 
     /// <summary>
-    /// Live 4550/5550 <c>GAVC</c>: marker <c>14 15 16 17 18</c>, 384 bytes XOR <c>0xA7</c>, then a 12-byte trailer
-    /// <c>00 00 00 01 xx xx xx 00 xx xx xx 00</c> at the end of the frame.
+    /// Live 4550/5550 <c>GAVC</c>: marker <c>14 15 16 17 18</c>, 384 bytes XOR <c>0xA7</c>, a 12-byte trailer after
+    /// the slice. The picture is stored bottom-up.
     /// </summary>
-    H264
+    H264Live,
+
+    /// <summary>
+    /// Archive and port 5552 <c>GAVC</c>: marker <c>AF B0 B1 B2 B3</c>, 384 bytes XOR <c>0xA7</c>, a trailer of
+    /// varying length after the slice (24 bytes, 56 in key frames). The picture is stored top-down.
+    /// </summary>
+    H264Archive
 }
 
 /// <summary>
 /// Turns a GeoVision frame into a plain MPEG-4 Part 2 or H.264 Annex B frame that a standard decoder (FFmpeg) accepts:
-/// removes the marker, the XOR mask over the start of the bitstream and, for live H.264, the trailer.
-/// Frames without a marker are returned as they are. The VFW GeoCodec expects the wrapped form, so frames for it must
-/// not be normalized. See <c>docs/archive-format.md</c> (section 4) and <c>docs/remote-live-protocol.md</c> (section 3.1).
+/// removes the marker, the XOR mask over the start of the bitstream and, for H.264, the trailer. An H.264 frame holds
+/// exactly one slice; everything from the next start code after it is GeoVision data (a NAL unit cannot contain a
+/// start code, so the boundary is exact). Frames without a marker are returned as they are. The VFW GeoCodec expects
+/// the wrapped form, so frames for it must not be normalized. See <c>docs/archive-format.md</c> (section 4) and
+/// <c>docs/remote-live-protocol.md</c> (section 3.1).
 /// </summary>
 public static class GeoVisionFrameNormalizer
 {
@@ -32,15 +40,15 @@ public static class GeoVisionFrameNormalizer
 
     public const int H264MaskedLength = 384;
 
-    public const int H264TrailerLength = 12;
-
     public const byte MaskKey = 0xA7;
 
     public static ReadOnlySpan<byte> Mpeg4Marker => [0x5F, 0x60, 0x61, 0x62, 0x63];
 
-    public static ReadOnlySpan<byte> H264Marker => [0x14, 0x15, 0x16, 0x17, 0x18];
+    public static ReadOnlySpan<byte> H264LiveMarker => [0x14, 0x15, 0x16, 0x17, 0x18];
 
-    private static ReadOnlySpan<byte> TrailerStart => [0x00, 0x00, 0x00, 0x01];
+    public static ReadOnlySpan<byte> H264ArchiveMarker => [0xAF, 0xB0, 0xB1, 0xB2, 0xB3];
+
+    private static ReadOnlySpan<byte> StartCode => [0x00, 0x00, 0x01];
 
     public static GeoVisionFrameVariant Detect(ReadOnlySpan<byte> frame)
     {
@@ -49,18 +57,31 @@ public static class GeoVisionFrameNormalizer
             return GeoVisionFrameVariant.Mpeg4;
         }
 
-        return frame.StartsWith(H264Marker) ? GeoVisionFrameVariant.H264 : GeoVisionFrameVariant.None;
+        if (frame.StartsWith(H264LiveMarker))
+        {
+            return GeoVisionFrameVariant.H264Live;
+        }
+
+        return frame.StartsWith(H264ArchiveMarker) ? GeoVisionFrameVariant.H264Archive : GeoVisionFrameVariant.None;
     }
 
     public static bool HasMarker(ReadOnlySpan<byte> frame) => Detect(frame) != GeoVisionFrameVariant.None;
 
-    /// <summary>Length of the frame after normalization.</summary>
-    public static int NormalizedLength(ReadOnlySpan<byte> frame) => Layout(frame).Length;
+    public static bool IsH264(GeoVisionFrameVariant variant) =>
+        variant is GeoVisionFrameVariant.H264Live or GeoVisionFrameVariant.H264Archive;
+
+    /// <summary>
+    /// Buffer size enough for the normalized frame. The exact length (an H.264 trailer is found only after unmasking)
+    /// is returned by <see cref="Normalize(ReadOnlySpan{byte}, Span{byte})"/>.
+    /// </summary>
+    public static int MaxNormalizedLength(ReadOnlySpan<byte> frame) =>
+        HasMarker(frame) ? frame.Length - MarkerLength : frame.Length;
 
     /// <summary>Writes the normalized frame to <paramref name="destination"/> and returns the number of bytes written.</summary>
     public static int Normalize(ReadOnlySpan<byte> frame, Span<byte> destination)
     {
-        var (variant, length) = Layout(frame);
+        var variant = Detect(frame);
+        var length = MaxNormalizedLength(frame);
         if (destination.Length < length)
         {
             throw new ArgumentException($"Destination holds {destination.Length} bytes, {length} needed.", nameof(destination));
@@ -72,58 +93,81 @@ public static class GeoVisionFrameNormalizer
             return length;
         }
 
-        frame.Slice(MarkerLength, length).CopyTo(destination);
-        Unmask(destination[..length], variant);
-        return length;
+        var body = destination[..length];
+        frame[MarkerLength..].CopyTo(body);
+        return Unwrap(body, variant);
     }
 
     public static byte[] Normalize(ReadOnlySpan<byte> frame)
     {
-        var result = new byte[NormalizedLength(frame)];
-        Normalize(frame, result);
-        return result;
+        var buffer = new byte[MaxNormalizedLength(frame)];
+        var length = Normalize(frame, buffer);
+        return length == buffer.Length ? buffer : buffer[..length];
     }
 
     /// <summary>Normalizes the frame in its own buffer and returns the slice that holds the result.</summary>
     public static Span<byte> NormalizeInPlace(Span<byte> frame)
     {
-        var (variant, length) = Layout(frame);
+        var variant = Detect(frame);
         if (variant == GeoVisionFrameVariant.None)
         {
             return frame;
         }
 
-        var body = frame.Slice(MarkerLength, length);
-        Unmask(body, variant);
-        return body;
+        var body = frame[MarkerLength..];
+        return body[..Unwrap(body, variant)];
     }
 
-    /// <summary>Variant and length of the bitstream that follows the marker (without the H.264 trailer).</summary>
-    private static (GeoVisionFrameVariant Variant, int Length) Layout(ReadOnlySpan<byte> frame)
+    /// <summary>Unmasks the bitstream after the marker and returns its length without the H.264 trailer.</summary>
+    private static int Unwrap(Span<byte> body, GeoVisionFrameVariant variant)
     {
-        var variant = Detect(frame);
-        if (variant == GeoVisionFrameVariant.None)
-        {
-            return (variant, frame.Length);
-        }
-
-        var length = frame.Length - MarkerLength;
-        if (variant == GeoVisionFrameVariant.H264 &&
-            length >= H264TrailerLength &&
-            frame[^H264TrailerLength..].StartsWith(TrailerStart))
-        {
-            length -= H264TrailerLength;
-        }
-
-        return (variant, length);
-    }
-
-    private static void Unmask(Span<byte> body, GeoVisionFrameVariant variant)
-    {
-        var masked = Math.Min(variant == GeoVisionFrameVariant.H264 ? H264MaskedLength : Mpeg4MaskedLength, body.Length);
+        var masked = Math.Min(IsH264(variant) ? H264MaskedLength : Mpeg4MaskedLength, body.Length);
         for (var i = 0; i < masked; i++)
         {
             body[i] ^= MaskKey;
+        }
+
+        return IsH264(variant) ? LengthThroughFirstSlice(body) : body.Length;
+    }
+
+    /// <summary>
+    /// Length of an H.264 Annex B stream up to the end of its first slice (NAL type 1 or 5): the next start code and the
+    /// zero bytes before it begin the GeoVision trailer. Without a slice, or without anything after it, the whole stream.
+    /// </summary>
+    private static int LengthThroughFirstSlice(ReadOnlySpan<byte> stream)
+    {
+        var position = 0;
+        var inSlice = false;
+        while (true)
+        {
+            var found = stream[position..].IndexOf(StartCode);
+            if (found < 0)
+            {
+                return stream.Length;
+            }
+
+            var startCode = position + found;
+            if (inSlice)
+            {
+                var end = startCode;
+                while (end > 0 && stream[end - 1] == 0)
+                {
+                    end--;
+                }
+
+                return end;
+            }
+
+            var header = startCode + StartCode.Length;
+            if (header >= stream.Length)
+            {
+                return stream.Length;
+            }
+
+            var nal = stream[header];
+            var type = nal & 0x1F;
+            inSlice = (nal & 0x80) == 0 && type is 1 or 5;
+            position = header;
         }
     }
 }

@@ -49,13 +49,13 @@ public static class VideoKeyFrameDetector
     /// </summary>
     private static VideoFrameKind ClassifyMarked(ReadOnlySpan<byte> frame, string? fourCc)
     {
-        var length = GeoVisionFrameNormalizer.NormalizedLength(frame);
-        var buffer = ArrayPool<byte>.Shared.Rent(Math.Max(length, 1));
+        var buffer = ArrayPool<byte>.Shared.Rent(Math.Max(GeoVisionFrameNormalizer.MaxNormalizedLength(frame), 1));
         try
         {
-            GeoVisionFrameNormalizer.Normalize(frame, buffer);
-            // The live H.264 wrapping says the codec, whatever FourCC the caller passed.
-            var codec = GeoVisionFrameNormalizer.Detect(frame) == GeoVisionFrameVariant.H264 ? "H264" : fourCc;
+            var length = GeoVisionFrameNormalizer.Normalize(frame, buffer);
+
+            // The H.264 wrappings say the codec, whatever FourCC the caller passed.
+            var codec = GeoVisionFrameNormalizer.IsH264(GeoVisionFrameNormalizer.Detect(frame)) ? "H264" : fourCc;
             return ClassifyPlain(buffer.AsSpan(0, length), codec);
         }
         finally

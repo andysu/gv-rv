@@ -93,7 +93,7 @@ gv-rv/
 │       ├── CodecDialogSuppressor.cs    # Автозакриття діалогу кодека (ID 2106) у gv-rv, gv-live і Probe avikeys
 │       ├── DailyTimelineHelper.cs      # Динамічна шкала, zoom/pan, hit-test зелених сегментів
 │       ├── GeoBlowfishCipher.cs        # Blowfish LE шифрування для пакетів авторизації check_user
-│       ├── GeoVisionFrameNormalizer.cs # Кадр GeoVision → стандартний потік: GMP4 (архів, 5552) і GAVC (живий H.264)
+│       ├── GeoVisionFrameNormalizer.cs # Кадр GeoVision → стандартний потік: GMP4 (архів, 5552) і GAVC (H.264: живий потік і архів)
 │       ├── GeoVisionFileNameParser.cs  # Парсинг камер і міток часу з шляхів GeoVision
 │       ├── GitHubUpdateService.cs      # Перевірка релізів на GitHub та завантаження інсталятора
 │       ├── IocpFrameCodec.cs           # Фреймінг IOCPLink, заголовок GVNetHeader і SYSTEMTIME

@@ -110,4 +110,4 @@ dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -c Release -- avikeys <file.
 ```bash
 dotnet run --project gv-rv.Probe/gv-rv.Probe.csproj -c Release -p:PlatformTarget=AnyCPU -- get5552 1-16 - 300 /tmp/get5552 last
 ```
-Перевірено 2026-12-08: 8 активних камер віддають `GMP4` 704x576, кожен кадр має маркер архівного формату (`docs/archive-format.md`, розд. 4); після нормалізації FFmpeg декодує 2330 із 2330 кадрів.
+Перевірено 2026-12-08: 8 активних камер віддають `GMP4` 704x576, кожен кадр має маркер архівного формату (`docs/archive-format.md`, розд. 4); після нормалізації FFmpeg декодує 2330 із 2330 кадрів. Камери, переведені на H.264 (з 2026-12-08: 2 і 1), віддають `GAVC` (`docs/archive-format.md`, розд. 4.1).
