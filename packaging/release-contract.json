@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "require_clean": true,
+  "require_upstream": true,
+  "command_timeout_seconds": 1200,
+  "commands": [
+    {
+      "name": "tests",
+      "cwd": ".",
+      "argv": ["dotnet", "test", "gv-rv.Tests/gv-rv.Tests.csproj", "-c", "Release", "--nologo"]
+    },
+    {
+      "name": "gv-rv-win-x86",
+      "cwd": ".",
+      "argv": ["dotnet", "publish", "gv-rv/gv-rv.csproj", "-c", "Release", "-p:EnableWindowsTargeting=true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/win-x86/gv-rv"]
+    },
+    {
+      "name": "gv-live-win-x86",
+      "cwd": ".",
+      "argv": ["dotnet", "publish", "gv-live/gv-live.csproj", "-c", "Release", "-p:EnableWindowsTargeting=true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/win-x86/gv-live"]
+    },
+    {
+      "name": "gv-rv-avalonia-linux-x64",
+      "cwd": ".",
+      "argv": ["dotnet", "publish", "gv-rv.Avalonia/gv-rv.Avalonia.csproj", "-c", "Release", "-r", "linux-x64", "--self-contained", "true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/linux-x64/gv-rv"]
+    },
+    {
+      "name": "gv-live-avalonia-linux-x64",
+      "cwd": ".",
+      "argv": ["dotnet", "publish", "gv-live.Avalonia/gv-live.Avalonia.csproj", "-c", "Release", "-r", "linux-x64", "--self-contained", "true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/linux-x64/gv-live"]
+    },
+    {
+      "name": "gv-rv-avalonia-osx-x64",
+      "cwd": ".",
+      "argv": ["dotnet", "publish", "gv-rv.Avalonia/gv-rv.Avalonia.csproj", "-c", "Release", "-r", "osx-x64", "--self-contained", "true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/osx-x64/gv-rv"]
+    },
+    {
+      "name": "gv-live-avalonia-osx-x64",
+      "cwd": ".",
+      "argv": ["dotnet", "publish", "gv-live.Avalonia/gv-live.Avalonia.csproj", "-c", "Release", "-r", "osx-x64", "--self-contained", "true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/osx-x64/gv-live"]
+    },
+    {
+      "name": "gv-rv-avalonia-osx-arm64",
+      "cwd": ".",
+      "argv": ["dotnet", "publish", "gv-rv.Avalonia/gv-rv.Avalonia.csproj", "-c", "Release", "-r", "osx-arm64", "--self-contained", "true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/osx-arm64/gv-rv"]
+    },
+    {
+      "name": "gv-live-avalonia-osx-arm64",
+      "cwd": ".",
+      "argv": ["dotnet", "publish", "gv-live.Avalonia/gv-live.Avalonia.csproj", "-c", "Release", "-r", "osx-arm64", "--self-contained", "true", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "dist/release/osx-arm64/gv-live"]
+    }
+  ],
+  "artifacts": [
+    {"path": "dist/release/win-x86/gv-rv", "kind": "tree"},
+    {"path": "dist/release/win-x86/gv-live", "kind": "tree"},
+    {"path": "dist/release/linux-x64/gv-rv", "kind": "tree"},
+    {"path": "dist/release/linux-x64/gv-live", "kind": "tree"},
+    {"path": "dist/release/osx-x64/gv-rv", "kind": "tree"},
+    {"path": "dist/release/osx-x64/gv-live", "kind": "tree"},
+    {"path": "dist/release/osx-arm64/gv-rv", "kind": "tree"},
+    {"path": "dist/release/osx-arm64/gv-live", "kind": "tree"}
+  ]
+}
