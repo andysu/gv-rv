@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>GvLive.Avalonia</RootNamespace>
+    <AssemblyName>gv-live</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <ApplicationIcon>..\gv-rv\Resources\gv-rv.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\gv-rv.Core\gv-rv.Core.csproj" />
+    <ProjectReference Include="..\gv-rv.Media.FFmpeg\gv-rv.Media.FFmpeg.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Same strings as the WPF gv-live. -->
+    <EmbeddedResource Include="..\gv-live\Resources\Strings.resx" Link="Resources\Strings.resx" LogicalName="GvLive.Avalonia.Resources.Strings.resources" />
+    <EmbeddedResource Include="..\gv-live\Resources\Strings.uk.resx" Link="Resources\Strings.uk.resx" LogicalName="GvLive.Avalonia.Resources.Strings.uk.resources" />
+    <AvaloniaResource Include="..\gv-rv\Resources\gv-rv.ico" Link="Assets\gv-rv.ico" />
+    <!-- Google Fonts: Material Symbols Rounded (only the icons in Icons.cs, Apache 2.0) and Noto Sans (OFL). -->
+    <AvaloniaResource Include="Assets\Fonts\*.ttf" />
+    <None Include="Assets\Fonts\*.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

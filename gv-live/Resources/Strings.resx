@@ -45,4 +45,25 @@
   <data name="MsgValidationPort" xml:space="preserve"><value>Ports must be valid TCP numbers (1-65535).</value></data>
   <data name="MsgConnectFailed" xml:space="preserve"><value>Failed to connect: {0}</value></data>
   <data name="HintDoubleClick" xml:space="preserve"><value>Double-click tile for fullscreen</value></data>
+  <data name="ThemeSystem" xml:space="preserve">
+    <value>System</value>
+  </data>
+  <data name="ThemeDay" xml:space="preserve">
+    <value>Day</value>
+  </data>
+  <data name="ThemeNight" xml:space="preserve">
+    <value>Night</value>
+  </data>
+  <data name="BtnMore" xml:space="preserve">
+    <value>More</value>
+  </data>
+  <data name="LblLanguage" xml:space="preserve">
+    <value>Language</value>
+  </data>
+  <data name="LblConnection" xml:space="preserve">
+    <value>Connection</value>
+  </data>
+  <data name="HintFullscreen" xml:space="preserve">
+    <value>Double-click or F11 — fullscreen, Esc — back to grid</value>
+  </data>
 </root>

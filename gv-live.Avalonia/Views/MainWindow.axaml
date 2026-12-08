@@ -1,0 +1,110 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="GvLive.Avalonia.Views.MainWindow"
+        Title="gv-live"
+        Width="1280" Height="780" MinWidth="640" MinHeight="420"
+        WindowStartupLocation="CenterScreen"
+        Icon="avares://gv-live/Assets/gv-rv.ico"
+        Background="{DynamicResource WindowBgBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Window.Styles>
+        <Style Selector="Ellipse#ConnectionDot">
+            <Setter Property="Fill" Value="{DynamicResource DisconnectedBrush}" />
+        </Style>
+        <!-- Section titles and the hint in menus: inactive, but readable (secondary text colour, not the disabled one). -->
+        <Style Selector="MenuItem.note:disabled /template/ ContentPresenter#PART_HeaderPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="MenuItem.note:disabled /template/ ContentPresenter#PART_IconPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="Ellipse#ConnectionDot.connected">
+            <Setter Property="Fill" Value="{DynamicResource ConnectedBrush}" />
+        </Style>
+    </Window.Styles>
+    <DockPanel>
+        <!-- Toolbar: cameras, connection status (menu), grid and stream (menu), more (menu). -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceBgBrush}"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="6,4">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">
+                    <Button x:Name="GridButton" Classes="icon">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="GridIcon" Classes="icon" FontSize="20" />
+                            <TextBlock x:Name="GridExpandIcon" Classes="icon" FontSize="16" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem x:Name="GridHeader" Classes="note" IsEnabled="False" />
+                                <MenuItem x:Name="GridAutoItem" ToggleType="Radio" GroupName="grid" Tag="0" Click="OnGridItemClick" />
+                                <MenuItem x:Name="Grid1Item" Header="1" ToggleType="Radio" GroupName="grid" Tag="1" Click="OnGridItemClick" />
+                                <MenuItem x:Name="Grid4Item" Header="4" ToggleType="Radio" GroupName="grid" Tag="4" Click="OnGridItemClick" />
+                                <MenuItem x:Name="Grid6Item" Header="6" ToggleType="Radio" GroupName="grid" Tag="6" Click="OnGridItemClick" />
+                                <MenuItem x:Name="Grid8Item" Header="8" ToggleType="Radio" GroupName="grid" Tag="8" Click="OnGridItemClick" />
+                                <Separator />
+                                <MenuItem x:Name="StreamHeader" Classes="note" IsEnabled="False" />
+                                <MenuItem x:Name="Stream1Item" ToggleType="Radio" GroupName="stream" Click="OnStream1Click" />
+                                <MenuItem x:Name="Stream2Item" ToggleType="Radio" GroupName="stream" Click="OnStream2Click" />
+                                <Separator />
+                                <MenuItem x:Name="FullscreenHintItem" Classes="note" IsEnabled="False" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button x:Name="MoreButton" Classes="icon">
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem x:Name="StopAllItem" Click="OnStopAllClick" />
+                                <Separator />
+                                <MenuItem x:Name="ThemeMenu">
+                                    <MenuItem x:Name="ThemeSystemItem" ToggleType="Radio" GroupName="theme" Click="OnThemeItemClick" />
+                                    <MenuItem x:Name="ThemeDayItem" ToggleType="Radio" GroupName="theme" Click="OnThemeItemClick" />
+                                    <MenuItem x:Name="ThemeNightItem" ToggleType="Radio" GroupName="theme" Click="OnThemeItemClick" />
+                                </MenuItem>
+                                <MenuItem x:Name="LanguageMenu">
+                                    <MenuItem x:Name="LanguageEnItem" Header="English" ToggleType="Radio" GroupName="lang" Tag="en" Click="OnLanguageItemClick" />
+                                    <MenuItem x:Name="LanguageUkItem" Header="Українська" ToggleType="Radio" GroupName="lang" Tag="uk" Click="OnLanguageItemClick" />
+                                </MenuItem>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <Button x:Name="CamerasButton" Classes="icon" Click="OnToggleSidebarClick" />
+                    <Button x:Name="ConnectionButton" Background="Transparent" BorderThickness="0" Padding="8,4" MinHeight="32">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Ellipse x:Name="ConnectionDot" Width="9" Height="9" VerticalAlignment="Center" />
+                            <TextBlock x:Name="ConnectionStatusText" VerticalAlignment="Center" MaxWidth="420"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="ConnectionExpandIcon" Classes="icon" FontSize="16" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                <MenuItem x:Name="ConnectItem" Click="OnConnectClick" />
+                                <MenuItem x:Name="DisconnectItem" Click="OnDisconnectClick" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Collapsible camera list -->
+        <Border x:Name="CameraSidebar" DockPanel.Dock="Left" Width="200"
+                Background="{DynamicResource SurfaceBgBrush}"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,1,0" Padding="6">
+            <DockPanel>
+                <TextBlock x:Name="CamerasLabel" DockPanel.Dock="Top" Margin="4,2,4,6" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                <Button x:Name="StartLiveButton" DockPanel.Dock="Bottom" HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center" Margin="2,6,2,2" IsEnabled="False"
+                        Click="OnStartSelectedCameraClick" />
+                <ListBox x:Name="CameraListBox" Background="Transparent"
+                         SelectionChanged="OnCameraSelectionChanged" DoubleTapped="OnCameraListDoubleTapped" />
+            </DockPanel>
+        </Border>
+
+        <!-- Video grid -->
+        <UniformGrid x:Name="VideoGrid" Margin="2" Rows="2" Columns="2" />
+    </DockPanel>
+</Window>

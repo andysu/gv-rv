@@ -45,4 +45,25 @@
   <data name="MsgValidationPort" xml:space="preserve"><value>Порти мають бути коректними числами TCP (1-65535).</value></data>
   <data name="MsgConnectFailed" xml:space="preserve"><value>Помилка підключення: {0}</value></data>
   <data name="HintDoubleClick" xml:space="preserve"><value>Подвійний клік на плитку — на весь екран</value></data>
+  <data name="ThemeSystem" xml:space="preserve">
+    <value>Системна</value>
+  </data>
+  <data name="ThemeDay" xml:space="preserve">
+    <value>День</value>
+  </data>
+  <data name="ThemeNight" xml:space="preserve">
+    <value>Ніч</value>
+  </data>
+  <data name="BtnMore" xml:space="preserve">
+    <value>Більше</value>
+  </data>
+  <data name="LblLanguage" xml:space="preserve">
+    <value>Мова</value>
+  </data>
+  <data name="LblConnection" xml:space="preserve">
+    <value>Підключення</value>
+  </data>
+  <data name="HintFullscreen" xml:space="preserve">
+    <value>Подвійний клік або F11 — на весь екран, Esc — до сітки</value>
+  </data>
 </root>

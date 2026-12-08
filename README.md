@@ -3,6 +3,7 @@
 Проєкт містить два легкі десктопні Windows-клієнти для систем відеоспостереження **GeoVision (до версії 8.9.1)**:
 - **`gv-rv`** — переглядач відеоархіву (локальні/SMB-диски та віддалений сервер по порту `5552`, добовий таймлайн, пошук руху).
 - **`gv-live`** — окремий клієнт живого перегляду в реальному часі (порти `4550 / 5550`, VFW-декодування через `WriteableBitmap`, автопідключення).
+- **`gv-live.Avalonia`** — пілот живого перегляду для Linux і macOS (Avalonia, декодування через FFmpeg). Інсталятора поки немає, запуск із вихідного коду.
 
 Проєкт спроєктований під типові умови експлуатації:
 - **Кількість камер:** адаптивна сітка (`Авто`) та `1 / 4 / 6 / 8` камер одночасно.
@@ -58,6 +59,14 @@
   - адаптивна сітка **`Авто`** (`Auto`) та фіксовані **`1 / 4 / 6 / 8`** камер із автоматичним згортанням панелі камер після підключення під максимальну площу вікна, подвійний клік на плитку для повноекранного режиму;
   - OSD поверх кожної камери (назва, фактична роздільна здатність, FPS, час кадру, статус), теми **День / Ніч**, локалізація **EN / UK** і DPAPI-збереження облікових даних у `gv-live.settings.json`.
 
+### Живий перегляд на Linux і macOS (`gv-live.Avalonia`, пілот)
+- **Платформа:** `.NET 10`, Avalonia 12 (тема Fluent), декодування кадрів через FFmpeg (`gv-rv.Media.FFmpeg`). Перевірено на Linux (Fedora) з живим сервером; на macOS ще не перевірялося.
+- **Головний екран із мінімумом кнопок:** іконка списку камер, стан підключення з меню (підключитися / відключитися), меню сітки (`Авто / 1 / 4 / 6 / 8` і `Stream 1 / 2`) та меню «Більше» (зупинити все, тема, мова). У кожної іконки є підказка й назва для екранного диктора.
+- **Плитка:** номер камери (повна назва — у підказці), роздільна здатність, дата й час кадру в короткому форматі (на вузькій плитці лише час); статус показується лише під час помилки чи перепідключення. Кнопка закриття з'являється під курсором. Подвійний клік або `F11` розгортає плитку, `Esc` повертає до сітки.
+- **Теми й мова:** Системна (за налаштуванням ОС, типово), День, Ніч; EN / UK з тих самих `Strings.resx`, що й у WPF `gv-live`.
+- **Налаштування й пароль:** `gv-live.settings.json` у теці налаштувань (`~/.config/gv-rv` на Linux, `~/Library/Application Support/gv-rv` на macOS); пароль — у системному сховищі ключів (Secret Service / Keychain), без нього — у файлі `secrets.json` з доступом лише для користувача.
+- **Шрифти:** Material Symbols Rounded (іконки, лише потрібні гліфи) і Noto Sans з Google Fonts, вбудовані в застосунок.
+
 ---
 
 ## 3. Структура проєкту
@@ -65,6 +74,7 @@
 ```text
 gv-rv/
 ├── gv-rv.sln                           # Рішення .NET 10 (Debug|x86, Release|x86)
+├── gv-rv.xplat.slnf                    # Фільтр рішення без WPF для Linux/macOS (Core, Media.FFmpeg, gv-live.Avalonia, Tests)
 ├── global.json                         # Версія SDK (.NET 10)
 ├── Directory.Build.props               # Поточна версія збірки (<Version>)
 ├── build.ps1                           # Тести, publish (win-x86, EN/UK) та Inno Setup інсталятор
@@ -143,6 +153,14 @@ gv-rv/
 │       ├── LiveConnectDialog.xaml(.cs) # Діалог підключення (4550 / 5550, DPAPI)
 │       ├── LiveTileControl.xaml(.cs)   # Плитка живого потоку (WriteableBitmap, OSD, FPS)
 │       └── MainWindow.xaml(.cs)        # Головне вікно, вибір Stream 1/2, сітка Auto/1/4/6/8
+├── gv-live.Avalonia/                    # Пілот Live View для Linux/macOS (net10.0, Avalonia 12, EN/UK)
+│   ├── Assets/Fonts/                   # Material Symbols Rounded (підмножина) і Noto Sans з ліцензіями
+│   ├── App.axaml(.cs)                  # Теми Системна/День/Ніч, налаштування
+│   ├── LiveOsd.cs                      # Тексти OSD: номер камери, роздільність, час кадру
+│   └── Views/
+│       ├── ConnectDialog.axaml(.cs)    # Діалог підключення (4550 / 5550, пароль через SecretStores)
+│       ├── LiveTile.axaml(.cs)         # Плитка живого потоку (FfmpegFrameDecoder, WriteableBitmap, OSD)
+│       └── MainWindow.axaml(.cs)       # Іконки й меню, сітка Auto/1/4/6/8, F11/Esc
 ├── gv-rv.Tests/                        # Юніт-тести (net10.0, xUnit)
 ├── gv-rv.Probe/                        # Окремий дослідницький CLI для протоколів (80 / 5552)
 ├── TODO.md                             # План та журнал змін
@@ -183,6 +201,13 @@ dotnet test gv-rv.Tests/gv-rv.Tests.csproj
 dotnet build gv-rv.sln -c Release
 ```
 
+Linux/macOS (без WPF):
+```bash
+dotnet test gv-rv.xplat.slnf
+dotnet run --project gv-live.Avalonia/gv-live.Avalonia.csproj -c Release
+```
+Потрібні бібліотеки FFmpeg (див. команду `decode` нижче). Збір телеметрії збірки Avalonia вимикається змінною `AVALONIA_TELEMETRY_OPTOUT=1`.
+
 ### Журнал і діагностика
 - **Журнал `gv-rv`:** `%LOCALAPPDATA%\gv-rv\logs\gv-rv-РРРРММДД.log`, файли старші 7 днів видаляються при старті. Записуються старт і версія, підключення, індекс за камерами, пошук і відкриття файлів фрагментів, стани відтворення та помилки з текстом. Логін і пароль у журнал не потрапляють. Причина збою фрагмента показується й на плитці.
 - **`gv-rv.Probe` і `.env`:** скопіюйте [`.env.example`](.env.example) у `.env` у корені проекту й заповніть `GVRV_HOST`, `GVRV_PORT`, `GVRV_USER`, `GVRV_PASSWORD`. Файл `.env` у Git не потрапляє. Тоді команди `vl5552`, `bench5552`, `par5552`, `play5552`, `find5552`, `get5552`, `live5550` пишуться без адреси й облікових даних (або з `-` на їхньому місці):
@@ -209,5 +234,7 @@ dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -c Release -- find5552 9 202
 - **Ліцензія проєкту:** вихідний код `gv-rv`, HLSL-шейдер (`VideoAdjust.hlsl`), XAML-теми (включно з темою-стилізацією `ClassicViewLogTheme.xaml`) та іконка [`gv-rv.ico`](gv-rv/Resources/gv-rv.ico) розроблені з нуля для цього проєкту й поширюються за ліцензією **MIT** (див. [`LICENSE`](LICENSE)).
 - **Кодеки GeoVision (`GeoCodec`):** кодеки виробника (`GMP4`, `G264` тощо) перебувають у вільному доступі для користувачів обладнання GeoVision. Проєкт лише використовує їх у незмінному вигляді для декодування наявних архівів користувача — без реверс-інжинірингу, декомпіляції чи модифікації. Кодеки не є частиною відкритого коду `gv-rv` і не підпадають під дію ліцензії MIT; усі права на них належать **GeoVision Inc.**
 - **FFmpeg і FFmpeg.AutoGen:** `gv-rv.Media.FFmpeg` використовує бібліотеки [FFmpeg](https://ffmpeg.org) (LGPL 2.1 або новіша) через пакет [FFmpeg.AutoGen](https://github.com/Ruslan-B/FFmpeg.AutoGen) (LGPL 3.0). Бібліотеки FFmpeg завантажуються динамічно й у репозиторій не входять.
+- **Avalonia:** `gv-live.Avalonia` використовує [Avalonia](https://avaloniaui.net) (MIT).
+- **Шрифти Google Fonts:** [Material Symbols Rounded](https://fonts.google.com/icons) (Apache 2.0, [`LICENSE-MaterialSymbols.txt`](gv-live.Avalonia/Assets/Fonts/LICENSE-MaterialSymbols.txt)) і [Noto Sans](https://fonts.google.com/noto/specimen/Noto+Sans) (SIL OFL 1.1, [`OFL-NotoSans.txt`](gv-live.Avalonia/Assets/Fonts/OFL-NotoSans.txt)).
 - **Сумісність протоколів:** дослідження мережевих протоколів у `docs/` виконано виключно з метою забезпечення сумісності та інтероперабельності з наявним і знятим із підтримки обладнанням користувача.
 - **Торгові марки:** `gv-rv` є незалежним проєктом, не афілійованим із **GeoVision Inc.**, не схваленим і не підтримуваним нею. Усі згадані назви продуктів і торгові марки (*GeoVision*, *ViewLog* тощо) належать їхнім відповідним власникам і використовуються виключно для опису сумісності.

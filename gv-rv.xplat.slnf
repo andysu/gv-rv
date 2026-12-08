@@ -1,0 +1,11 @@
+{
+  "solution": {
+    "path": "gv-rv.sln",
+    "projects": [
+      "gv-rv.Core/gv-rv.Core.csproj",
+      "gv-rv.Media.FFmpeg/gv-rv.Media.FFmpeg.csproj",
+      "gv-live.Avalonia/gv-live.Avalonia.csproj",
+      "gv-rv.Tests/gv-rv.Tests.csproj"
+    ]
+  }
+}

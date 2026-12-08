@@ -1,0 +1,242 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Threading;
+using GvRv.Core.Models;
+using GvRv.Core.Services;
+using GvRv.Media.FFmpeg;
+
+namespace GvLive.Avalonia.Views;
+
+/// <summary>One live camera: stream, FFmpeg decoding and OSD, as the WPF <c>LiveTileControl</c>.</summary>
+public partial class LiveTile : UserControl
+{
+    private readonly object _frameLock = new();
+    private CancellationTokenSource? _streamCts;
+    private WriteableBitmap? _bitmap;
+    private byte[]? _latestBgr24;
+    private int _latestWidth;
+    private int _latestHeight;
+    private int _latestStride;
+    private DateTime _latestTimestamp;
+    private int _renderQueued;
+    private string _statusKey = "StatusStopped";
+    private string? _statusDetail;
+    private bool _narrow;
+
+    public LiveTile()
+    {
+        InitializeComponent();
+        DoubleTapped += (_, _) => TileDoubleClicked?.Invoke(this, EventArgs.Empty);
+        PointerPressed += (_, _) => TileSelected?.Invoke(this, EventArgs.Empty);
+        // The close button shows only under the pointer, so the grid stays free of controls.
+        PointerEntered += (_, _) => UpdateCloseButton(hovered: true);
+        PointerExited += (_, _) => UpdateCloseButton(hovered: false);
+        CloseTileButton.Content = Icons.Close;
+        // Narrow tiles keep the camera name; size and FPS give way first.
+        SizeChanged += (_, e) =>
+        {
+            _narrow = e.NewSize.Width < 260;
+        };
+        ApplyTexts();
+    }
+
+    public event EventHandler? TileDoubleClicked;
+
+    public event EventHandler? TileSelected;
+
+    public RemoteLiveCamera? AssignedCamera { get; private set; }
+
+    public bool IsStreaming => _streamCts is { IsCancellationRequested: false };
+
+    public void ApplyTexts()
+    {
+        StatusText.Text = _statusDetail is null ? Loc.Instance[_statusKey] : $"{Loc.Instance[_statusKey]}: {_statusDetail}";
+        // A playing tile shows no status word; connecting, stopped and errors stay visible.
+        StatusText.IsVisible = _statusKey != "StatusStreaming" || _statusDetail is not null;
+        // The icon-only close button needs a name for screen readers and a tooltip.
+        var stop = Loc.Instance["BtnStopLive"];
+        AutomationProperties.SetName(CloseTileButton, stop);
+        ToolTip.SetTip(CloseTileButton, stop);
+    }
+
+    public void StartStream(RemoteLiveConnectionOptions options, RemoteLiveCamera camera, RemoteLiveStreamProfile profile)
+    {
+        StopStream(clearCamera: false);
+        AssignedCamera = camera;
+        CameraNameText.Text = LiveOsd.CameraNumber(camera.Index);
+        ToolTip.SetTip(CameraNameText, camera.DisplayName);
+        TimestampText.Text = string.Empty;
+        ResolutionText.Text = string.Empty;
+        UpdateCloseButton(IsPointerOver);
+        SetStatus("StatusConnecting");
+
+        var cts = new CancellationTokenSource();
+        _streamCts = cts;
+        _ = Task.Run(() => RunStreamLoopAsync(options, camera, profile, cts.Token), cts.Token);
+    }
+
+    public void StopStream(bool clearCamera = true)
+    {
+        var cts = Interlocked.Exchange(ref _streamCts, null);
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+
+        if (clearCamera)
+        {
+            AssignedCamera = null;
+            CameraNameText.Text = string.Empty;
+            ToolTip.SetTip(CameraNameText, null);
+            VideoImage.Source = null;
+            _bitmap?.Dispose();
+            _bitmap = null;
+            UpdateCloseButton(hovered: false);
+            TimestampText.Text = string.Empty;
+            ResolutionText.Text = string.Empty;
+        }
+
+        SetStatus("StatusStopped");
+    }
+
+    private async Task RunStreamLoopAsync(
+        RemoteLiveConnectionOptions options,
+        RemoteLiveCamera camera,
+        RemoteLiveStreamProfile profile,
+        CancellationToken ct)
+    {
+        FfmpegFrameDecoder? decoder = null;
+        byte[]? decodeBuffer = null;
+        try
+        {
+            await new RemoteLiveClient().StreamCameraAsync(
+                options,
+                camera.Index,
+                onStreamHeader: bmi =>
+                {
+                    decoder?.Dispose();
+                    decoder = FfmpegFrameDecoder.TryCreate(bmi, out var error);
+                    if (decoder is null)
+                    {
+                        PostStatus("StatusCodecError", error, ct);
+                        throw new InvalidOperationException(error);
+                    }
+
+                    decodeBuffer = new byte[decoder.OutputSize];
+                    PostStatus("StatusStreaming", null, ct);
+                    return ValueTask.CompletedTask;
+                },
+                onFrame: frame =>
+                {
+                    if (decoder is null || decodeBuffer is null || !decoder.TryDecode(frame.Payload, decodeBuffer))
+                    {
+                        return ValueTask.CompletedTask;
+                    }
+
+                    lock (_frameLock)
+                    {
+                        if (_latestBgr24 is null || _latestBgr24.Length != decodeBuffer.Length)
+                        {
+                            _latestBgr24 = new byte[decodeBuffer.Length];
+                        }
+
+                        Buffer.BlockCopy(decodeBuffer, 0, _latestBgr24, 0, decodeBuffer.Length);
+                        _latestWidth = decoder.Width;
+                        _latestHeight = decoder.Height;
+                        _latestStride = decoder.OutputStride;
+                        _latestTimestamp = frame.Timestamp;
+                    }
+
+                    if (Interlocked.Exchange(ref _renderQueued, 1) == 0)
+                    {
+                        Dispatcher.UIThread.Post(RenderLatestFrame, DispatcherPriority.Render);
+                    }
+
+                    return ValueTask.CompletedTask;
+                },
+                ct,
+                profile).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            PostStatus("StatusStreamError", ex.Message, ct);
+        }
+        catch (Exception)
+        {
+        }
+        finally
+        {
+            decoder?.Dispose();
+        }
+    }
+
+    private void RenderLatestFrame()
+    {
+        Interlocked.Exchange(ref _renderQueued, 0);
+        if (!IsStreaming)
+        {
+            return;
+        }
+
+        DateTime timestamp;
+        int width;
+        int height;
+        lock (_frameLock)
+        {
+            if (_latestBgr24 is null || _latestWidth <= 0 || _latestHeight <= 0)
+            {
+                return;
+            }
+
+            width = _latestWidth;
+            height = _latestHeight;
+            timestamp = _latestTimestamp;
+            if (_bitmap is null || _bitmap.PixelSize.Width != width || _bitmap.PixelSize.Height != height)
+            {
+                _bitmap?.Dispose();
+                _bitmap = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
+                VideoImage.Source = _bitmap;
+            }
+
+            using var buffer = _bitmap.Lock();
+            unsafe
+            {
+                var target = new Span<byte>((void*)buffer.Address, buffer.RowBytes * height);
+                FramePixels.Bgr24ToBgra(_latestBgr24, _latestStride, target, buffer.RowBytes, width, height);
+            }
+        }
+
+        VideoImage.InvalidateVisual();
+        TimestampText.Text = LiveOsd.Timestamp(timestamp, _narrow);
+        ResolutionText.Text = LiveOsd.Resolution(width, height);
+    }
+
+    // A stream that was stopped or replaced must not overwrite the status of the next one.
+    private void PostStatus(string key, string? detail, CancellationToken ct) =>
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                SetStatus(key, detail);
+            }
+        });
+
+    private void SetStatus(string key, string? detail = null)
+    {
+        _statusKey = key;
+        _statusDetail = detail;
+        ApplyTexts();
+    }
+
+    private void UpdateCloseButton(bool hovered) => CloseTileButton.IsVisible = hovered && AssignedCamera is not null;
+
+    private void OnStopTileClick(object? sender, RoutedEventArgs e) => StopStream();
+}

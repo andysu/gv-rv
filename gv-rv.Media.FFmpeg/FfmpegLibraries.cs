@@ -46,6 +46,8 @@ public static class FfmpegLibraries
         try
         {
             var version = ffmpeg.av_version_info();
+            // Frames before the first key frame of a live stream fail to decode by design; TryDecode reports it.
+            ffmpeg.av_log_set_level(ffmpeg.AV_LOG_FATAL);
             _ = ffmpeg.swscale_version();
             LoadedFrom = folder;
             return version is null ? "FFmpeg did not report its version." : null;

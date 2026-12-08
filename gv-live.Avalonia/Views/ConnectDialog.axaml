@@ -1,0 +1,31 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="GvLive.Avalonia.Views.ConnectDialog"
+        Width="380" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBgBrush}">
+    <StackPanel Margin="16" Spacing="6">
+        <TextBlock x:Name="HostLabel" />
+        <TextBox x:Name="HostBox" />
+        <Grid ColumnDefinitions="*,12,*">
+            <StackPanel Grid.Column="0" Spacing="6">
+                <TextBlock x:Name="Port4550Label" />
+                <TextBox x:Name="Port4550Box" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="6">
+                <TextBlock x:Name="Port5550Label" />
+                <TextBox x:Name="Port5550Box" />
+            </StackPanel>
+        </Grid>
+        <TextBlock x:Name="UsernameLabel" />
+        <TextBox x:Name="UsernameBox" />
+        <TextBlock x:Name="PasswordLabel" />
+        <TextBox x:Name="PasswordBox" PasswordChar="•" />
+        <CheckBox x:Name="SavePasswordBox" IsChecked="True" />
+        <TextBlock x:Name="ErrorText" Foreground="{DynamicResource ErrorTextBrush}" TextWrapping="Wrap" IsVisible="False" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
+            <Button x:Name="OkButton" Classes="accent" IsDefault="True" MinWidth="90" Click="OnConnectClick" />
+            <Button x:Name="CancelButton" IsCancel="True" MinWidth="90" Click="OnCancelClick" />
+        </StackPanel>
+    </StackPanel>
+</Window>
