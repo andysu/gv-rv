@@ -39,7 +39,7 @@ public partial class MainWindow
 
     private void InitializeMacMenu()
     {
-        if (!OperatingSystem.IsMacOS())
+        if (!OperatingSystem.IsMacOS() || _macFileMenu is not null)
         {
             return;
         }

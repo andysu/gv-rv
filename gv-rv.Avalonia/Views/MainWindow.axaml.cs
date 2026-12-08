@@ -241,8 +241,7 @@ public partial class MainWindow : Window
         finally
         {
             SourceButton.IsEnabled = true;
-            InitializeMacMenu();
-        ApplyTexts();
+            ApplyTexts();
         }
     }
 
@@ -261,7 +260,6 @@ public partial class MainWindow : Window
         RefreshCameraList();
         PopulateRecordingsTree(keepExpanded: keepSelection);
         ApplyGridLayout();
-        InitializeMacMenu();
         ApplyTexts();
     }
 
