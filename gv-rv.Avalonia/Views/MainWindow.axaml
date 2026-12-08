@@ -45,6 +45,21 @@
                 BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="6,4">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">
+                    <!-- Motion search of the selected camera and day (local archive), then jump to the next motion. -->
+                    <Button x:Name="MotionButton" Background="Transparent" BorderThickness="0" Padding="8,4" MinHeight="32"
+                            ToolTip.ShowOnDisabled="True" Click="OnMotionClick">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock x:Name="MotionIcon" Classes="icon" FontSize="20" />
+                            <TextBlock x:Name="MotionText" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="NextMotionButton" Background="Transparent" BorderThickness="0" Padding="8,4" MinHeight="32"
+                            IsVisible="False" Click="OnNextMotionClick">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock x:Name="NextMotionIcon" Classes="icon" FontSize="20" Foreground="{DynamicResource MotionBrush}" />
+                            <TextBlock x:Name="NextMotionText" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="GridButton" Classes="icon">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock x:Name="GridIcon" Classes="icon" FontSize="20" />
@@ -71,6 +86,8 @@
                                     <MenuItem x:Name="LanguageEnItem" Header="English" ToggleType="Radio" GroupName="lang" Tag="en" Click="OnLanguageItemClick" />
                                     <MenuItem x:Name="LanguageUkItem" Header="Українська" ToggleType="Radio" GroupName="lang" Tag="uk" Click="OnLanguageItemClick" />
                                 </MenuItem>
+                                <Separator />
+                                <MenuItem x:Name="HelpItem" InputGesture="F1" Click="OnHelpClick" />
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
@@ -123,7 +140,7 @@
                                                IsVisible="{Binding IsDamaged}" />
                                     <TextBlock Classes="badge" Text="●" Foreground="{DynamicResource MotionBrush}"
                                                IsVisible="{Binding HasMotion}" />
-                                    <TextBlock Classes="segment" Classes.pending="{Binding !CanPlay}"
+                                    <TextBlock Classes="segment" Classes.pending="{Binding IsDimmed}"
                                                Classes.motion="{Binding HasMotion}" Text="{Binding DisplayText}" />
                                 </StackPanel>
                             </DataTemplate>

@@ -70,7 +70,7 @@ public sealed partial class AviFrameIndex
             }
 
             var end = Math.Min(length, position + 8 + size);
-            ScanList(stream, position + 12, end, state);
+            ScanList(stream, position + 12, end, state, depth: 1);
             position = position + 8 + size + (size & 1);
         }
 
@@ -160,7 +160,10 @@ public sealed partial class AviFrameIndex
         return times;
     }
 
-    private static void ScanList(Stream stream, long start, long end, ScanState state)
+    // Lists in a recording are nested a few levels deep; a damaged file must not nest them until the stack runs out.
+    private const int MaxListDepth = 8;
+
+    private static void ScanList(Stream stream, long start, long end, ScanState state, int depth)
     {
         Span<byte> header = stackalloc byte[12];
         var position = start;
@@ -197,7 +200,10 @@ public sealed partial class AviFrameIndex
                         state.StreamCount++;
                     }
 
-                    ScanList(stream, dataStart + 4, dataStart + size, state);
+                    if (depth < MaxListDepth)
+                    {
+                        ScanList(stream, dataStart + 4, dataStart + size, state, depth + 1);
+                    }
                 }
             }
             else if (id.SequenceEqual("strh"u8))

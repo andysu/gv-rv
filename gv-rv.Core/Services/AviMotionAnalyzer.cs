@@ -77,7 +77,7 @@ public sealed class AviMotionAnalyzer
             return new SegmentMotionResult(sourcePath, segment.CameraId, segment.StartTime, effectiveEndTime, Array.Empty<MotionInterval>(), 0);
         }
 
-        var info = new FileInfo(sourcePath);
+        var info = AviRepairService.ResolveRecording(sourcePath);
         if (TryLoadCache(sourcePath, info.Length, info.LastWriteTimeUtc.Ticks, segment, effectiveEndTime, out var cached))
         {
             return cached;

@@ -1,0 +1,20 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="GvRv.Avalonia.Views.HelpDialog"
+        Width="620" Height="560" MinWidth="420" MinHeight="360"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBgBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <DockPanel Margin="16">
+        <TextBlock x:Name="IntroText" DockPanel.Dock="Top" Margin="0,0,0,12" TextWrapping="Wrap"
+                   Foreground="{DynamicResource TextSecondaryBrush}" />
+        <Button x:Name="CloseButton" DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,14,0,0" MinWidth="90"
+                Classes="accent" IsDefault="True" IsCancel="True" Click="OnCloseClick" />
+        <Border Background="{DynamicResource SurfaceBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
+                BorderThickness="1" CornerRadius="4">
+            <ScrollViewer x:Name="BodyScroll" HorizontalScrollBarVisibility="Disabled">
+                <SelectableTextBlock x:Name="BodyText" Margin="12,10" TextWrapping="Wrap" LineHeight="20" />
+            </ScrollViewer>
+        </Border>
+    </DockPanel>
+</Window>

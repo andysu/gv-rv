@@ -250,6 +250,9 @@
   <data name="MotionCompletedFormat" xml:space="preserve">
     <value>Motion search completed. Segments with motion: {0} of {1}.</value>
   </data>
+  <data name="MotionNotCheckedFormat" xml:space="preserve">
+    <value>Could not be checked: {0}.</value>
+  </data>
   <data name="HelpButtonText" xml:space="preserve">
     <value>?</value>
   </data>
@@ -400,5 +403,51 @@ HOTKEYS
   </data>
   <data name="SpeedMenuFormat" xml:space="preserve">
     <value>Speed: {0}</value>
+  </data>
+  <data name="MotionStartButton" xml:space="preserve">
+    <value>Start search</value>
+  </data>
+  <data name="MotionStopToolTip" xml:space="preserve">
+    <value>Stop motion search</value>
+  </data>
+  <data name="MotionLocalOnly" xml:space="preserve">
+    <value>Motion search is available for a local archive</value>
+  </data>
+  <data name="NextMotionLabel" xml:space="preserve">
+    <value>Next motion</value>
+  </data>
+  <data name="HelpMenu" xml:space="preserve">
+    <value>Help</value>
+  </data>
+  <data name="AvaloniaHelpBody" xml:space="preserve">
+    <value>TOOLBAR
+• Open archive (left) — a local GeoVision archive folder or a server (port 5552). Next to it: what is open and how many cameras and recordings it has.
+• Cameras and recordings (camera icon) — show or hide the sidebar.
+• Motion — check all recordings of the selected camera for the selected day (local archive only). The button shows the progress; click it again to stop. Recordings with motion get a ● mark in the tree, and motion appears on the timeline in the upper part of the bar.
+• Next motion — open the next motion found after the shown frame.
+• Grid 1 / 4 / 8 — number of cameras on screen.
+• More — theme (system, day, night), language, help.
+
+CAMERAS AND RECORDINGS
+• Selecting a camera shows its recordings by date; the newest date is expanded.
+• Double-click a recording to start all visible cameras from that moment.
+• Next to the start time is the length of the recording. The ! mark means a damaged file (for example, recording stopped abruptly); it plays from the frames it has.
+
+TIMELINE
+• Green bars are the recordings of the primary camera for the day; the blue mark is the shown frame.
+• Click to open that moment on all visible cameras.
+• The mouse wheel zooms around the cursor. Right-drag or horizontal scrolling (touchpad, Shift+wheel) moves a zoomed timeline. Double-click or the 24h button returns to the whole day.
+• Under the cursor: the time, the recording's start and end, and a motion mark.
+
+PLAYBACK
+• Bar under the timeline: −10 s, play / pause, stop, +10 s, speed 1/2x–8x; on the right, the position in the recording and the date and time of the shown frame.
+• When a recording ends, the next recording of the camera for that day opens.
+
+KEYS
+• Space — play / pause
+• ← / → — 10 s back / forward, with Shift 60 s
+• ↑ / ↓ — speed
+• 1 / 4 / 8 — grid
+• F1 — help</value>
   </data>
 </root>

@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="GvRv.Avalonia.Views.MessageDialog"
+        Width="420" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBgBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <StackPanel Margin="16" Spacing="16">
+        <TextBlock x:Name="MessageText" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <!-- Cancel on the leading side, the default action on the trailing side (Linux and macOS order). -->
+            <Button x:Name="CancelButton" IsCancel="True" MinWidth="90" Click="OnCancelClick" />
+            <Button x:Name="PrimaryButton" Classes="accent" IsDefault="True" MinWidth="90" Click="OnPrimaryClick" />
+        </StackPanel>
+    </StackPanel>
+</Window>

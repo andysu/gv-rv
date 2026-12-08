@@ -48,13 +48,13 @@ public sealed class AviRepairService
 
         try
         {
-            var info = new FileInfo(filePath);
+            var info = ResolveRecording(filePath);
             if (!info.Exists || info.Length < 12)
             {
                 return default;
             }
 
-            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var stream = new FileStream(info.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             var scan = ScanHeader(stream, info.Length);
             var healthy = scan.IsAviWithMovi && !scan.NeedsRepair;
             return new AviInspectionResult(healthy, healthy ? scan.HeaderDuration : null);
@@ -67,6 +67,32 @@ public sealed class AviRepairService
         {
             return default;
         }
+    }
+
+    /// <summary>
+    /// The file a recording path points to. A symbolic link reports its own size, not the size of the recording, so
+    /// it is resolved; only reparse points are asked (other files need no extra call), and a link that cannot be
+    /// resolved is used as it is.
+    /// </summary>
+    public static FileInfo ResolveRecording(string path)
+    {
+        var info = new FileInfo(path);
+        try
+        {
+            if (info.Exists && info.Attributes.HasFlag(FileAttributes.ReparsePoint) &&
+                info.ResolveLinkTarget(returnFinalTarget: true) is FileInfo target)
+            {
+                return target;
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+
+        return info;
     }
 
     /// <summary>
@@ -113,7 +139,7 @@ public sealed class AviRepairService
         HeaderScanResult scan;
         try
         {
-            sourceInfo = new FileInfo(sourcePath);
+            sourceInfo = ResolveRecording(sourcePath);
             if (!sourceInfo.Exists || sourceInfo.Length < 12)
             {
                 return sourcePath;

@@ -27,11 +27,19 @@ public partial class MainWindow : Window
     private readonly ArchiveSessionController _controller = new();
     private readonly List<ArchiveTile> _tiles = new(ArchiveLayout.MaxTiles);
     private readonly ObservableCollection<ArchiveTreeNode> _treeNodes = new();
-    private readonly ConcurrentDictionary<string, AviRepairService.AviInspectionResult> _inspectionCache =
+    private readonly ConcurrentDictionary<string, SegmentInspection.Result> _inspectionCache =
         new(StringComparer.Ordinal);
     private readonly Dictionary<ArchiveTile, int> _failures = new();
     private readonly Dictionary<int, int> _keyIntervalByCamera = new();
     private readonly DispatcherTimer _positionTimer;
+    private readonly AviMotionAnalyzer _motionAnalyzer;
+    private readonly Dictionary<string, SegmentMotionResult> _motionByFile = new(StringComparer.Ordinal);
+    private IReadOnlyList<MotionInterval> _dayMotion = [];
+    private CancellationTokenSource? _motionCts;
+    private readonly HashSet<string> _motionPendingFiles = new(StringComparer.Ordinal);
+    private int _motionDone;
+    private int _motionTotal;
+    private DateTime? _lastMotionJump;
 
     private IArchiveSource? _source;
     private ArchiveIndexResult? _lastIndex;
@@ -49,6 +57,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _motionAnalyzer = new AviMotionAnalyzer(_aviRepairService, sessionFactory: AviMotionAnalyzer.DecoderSessionFactory(CreateDecoder));
         _controller.SetLayoutMode(GridLayoutMode.Single);
         for (var i = 0; i < ArchiveLayout.MaxTiles; i++)
         {
@@ -77,6 +86,7 @@ public partial class MainWindow : Window
         {
             _indexCts?.Cancel();
             _inspectCts?.Cancel();
+            _motionCts?.Cancel();
             _positionTimer.Stop();
             StopAll();
             (_source as IDisposable)?.Dispose();
@@ -156,6 +166,8 @@ public partial class MainWindow : Window
         var token = _indexCts.Token;
 
         StopAll();
+        CancelMotion();
+        _motionByFile.Clear();
         var previous = _source;
         _source = null;
         (previous as IDisposable)?.Dispose();
@@ -288,7 +300,11 @@ public partial class MainWindow : Window
         for (var i = 0; i < dates.Count; i++)
         {
             var node = new DateTreeNode(dates[i], _controller.GetSegmentsForPrimaryCameraOnDate(dates[i]));
-            node.ChildrenLoaded += (_, _) => QueueInspection(node.Segments, token);
+            node.ChildrenLoaded += (_, _) =>
+            {
+                QueueInspection(node.Segments, token);
+                ApplyKnownMotion(node.Segments);
+            };
             _treeNodes.Add(node);
             if (keepExpanded ? expanded.Contains(node.Date) : i == 0)
             {
@@ -305,7 +321,10 @@ public partial class MainWindow : Window
         RefreshTimeline();
     }
 
-    /// <summary>Durations and damage of local files are read in the background; server segments carry them.</summary>
+    /// <summary>
+    /// Durations and damage of local files are read in the background; server segments carry them. A damaged file
+    /// keeps its mark and plays from the frames it has.
+    /// </summary>
     private void QueueInspection(IEnumerable<SegmentTreeNode> nodes, CancellationToken token)
     {
         var pending = new List<SegmentTreeNode>();
@@ -317,7 +336,7 @@ public partial class MainWindow : Window
             }
             else if (_inspectionCache.TryGetValue(InspectionKey(node.Segment), out var cached))
             {
-                node.ApplyInspectionResult(!cached.IsHealthy, cached.Duration);
+                node.ApplyInspectionResult(cached.IsDamaged, cached.Duration);
                 Timeline.Refresh();
             }
             else
@@ -340,12 +359,12 @@ public partial class MainWindow : Window
                     new ParallelOptions { CancellationToken = token, MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8) },
                     node =>
                     {
-                        var result = _inspectionCache.GetOrAdd(InspectionKey(node.Segment), _ => AviRepairService.InspectAvi(node.Segment.FilePath));
+                        var result = _inspectionCache.GetOrAdd(InspectionKey(node.Segment), _ => SegmentInspection.Inspect(node.Segment.FilePath));
                         Dispatcher.UIThread.Post(() =>
                         {
                             if (!token.IsCancellationRequested)
                             {
-                                node.ApplyInspectionResult(!result.IsHealthy, result.Duration);
+                                node.ApplyInspectionResult(result.IsDamaged, result.Duration);
                                 Timeline.Refresh();
                             }
                         });
@@ -364,7 +383,230 @@ public partial class MainWindow : Window
     private TimeSpan? InspectedDuration(ArchiveSegment segment) =>
         !segment.IsRemote && _inspectionCache.TryGetValue(InspectionKey(segment), out var result) ? result.Duration : null;
 
-    private void RefreshTimeline() => Timeline.SetDay(_controller.SelectedDate, _controller.GetPrimaryDaySegments());
+    private void RefreshTimeline()
+    {
+        Timeline.SetDay(_controller.SelectedDate, _controller.GetPrimaryDaySegments());
+        RefreshDayMotion();
+    }
+
+    /// <summary>Motion intervals of the shown camera and day from the searches made so far.</summary>
+    private void RefreshDayMotion()
+    {
+        _dayMotion = _controller.GetPrimaryDaySegments()
+            .Where(s => _motionByFile.TryGetValue(s.FilePath, out var r) && r.HasMotion)
+            .SelectMany(s => _motionByFile[s.FilePath].Intervals)
+            .OrderBy(i => i.StartTime)
+            .ToList();
+        Timeline.SetMotion(_dayMotion);
+        UpdateMotionControls();
+    }
+
+    /// <summary>Marks of recordings shown after the tree was rebuilt or a day was opened: found motion, or still waiting.</summary>
+    private void ApplyKnownMotion(IEnumerable<SegmentTreeNode> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            var path = node.Segment.FilePath;
+            node.HasMotion = _motionByFile.TryGetValue(path, out var result) && result.HasMotion;
+            node.IsMotionPending = _motionPendingFiles.Contains(path);
+        }
+    }
+
+    private IEnumerable<SegmentTreeNode> LoadedSegmentNodes() =>
+        _treeNodes.OfType<DateTreeNode>().SelectMany(n => n.Children.OfType<SegmentTreeNode>());
+
+    /// <summary>
+    /// Searches the recordings of the selected camera and day for motion, as the WPF "Motion search": each file is
+    /// marked when done, motion appears on the timeline; a second click stops. Local archive only.
+    /// </summary>
+    private async void OnMotionClick(object? sender, RoutedEventArgs e)
+    {
+        if (_motionCts is not null)
+        {
+            CancelMotion();
+            return;
+        }
+
+        var loc = Loc.Instance;
+        var title = loc["MotionConfirmTitle"];
+        var camera = _controller.PrimaryCameraId;
+        var day = _controller.GetPrimaryDaySegments();
+        if (_controller.SelectedDate is not { } date || day.Count == 0)
+        {
+            await MessageDialog.ShowAsync(this, title, loc["MotionSelectCameraAndDate"], loc["HelpClose"]);
+            return;
+        }
+
+        var question = loc.Format("MotionConfirmFormat", camera, date.ToDateTime(TimeOnly.MinValue), day.Count);
+        if (!await MessageDialog.AskAsync(this, title, question, loc["MotionStartButton"], loc["RemoteCancelButton"]) ||
+            _motionCts is not null)
+        {
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _motionCts = cts;
+        _motionDone = 0;
+        _motionTotal = day.Count;
+        foreach (var segment in day)
+        {
+            // A new search replaces what earlier ones found for these recordings.
+            _motionByFile.Remove(segment.FilePath);
+            _motionPendingFiles.Add(segment.FilePath);
+        }
+
+        ApplyKnownMotion(LoadedSegmentNodes());
+        RefreshDayMotion();
+        var found = 0;
+        var notChecked = 0;
+        var completed = false;
+        try
+        {
+            foreach (var segment in day)
+            {
+                if (cts.IsCancellationRequested || _motionCts != cts)
+                {
+                    break;
+                }
+
+                var end = InspectedDuration(segment) is { } duration && duration > TimeSpan.Zero
+                    ? segment.StartTime + duration
+                    : segment.EndTime;
+                SegmentMotionResult? result = null;
+                try
+                {
+                    // Off the UI thread: a cached result is read from disk before the analyzer's first await.
+                    result = await Task.Run(() => _motionAnalyzer.AnalyzeSegmentAsync(segment, end, cancellationToken: cts.Token), cts.Token);
+                }
+                catch (OperationCanceledException) when (cts.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Error("motion", $"Motion search failed for {Path.GetFileName(segment.FilePath)}", ex);
+                }
+
+                if (cts.IsCancellationRequested || _motionCts != cts)
+                {
+                    break;
+                }
+
+                if (result is not null)
+                {
+                    _motionByFile[segment.FilePath] = result;
+                }
+
+                if (result is null || result.SampledFrames == 0)
+                {
+                    notChecked++;
+                }
+
+                found += result?.HasMotion == true ? 1 : 0;
+                _motionDone++;
+                _motionPendingFiles.Remove(segment.FilePath);
+                ApplyKnownMotion(LoadedSegmentNodes().Where(n => n.Segment.FilePath == segment.FilePath));
+                RefreshDayMotion();
+            }
+
+            completed = !cts.IsCancellationRequested && _motionCts == cts;
+            if (completed)
+            {
+                AppLog.Info("motion", $"cam {camera} {date:yyyy-MM-dd}: {found} of {day.Count} with motion, {notChecked} not checked");
+            }
+        }
+        finally
+        {
+            // A search that was stopped has already been cleared by CancelMotion, possibly with a new one started since.
+            if (_motionCts == cts)
+            {
+                _motionCts = null;
+                ClearMotionPending();
+            }
+
+            cts.Dispose();
+        }
+
+        if (completed && IsVisible)
+        {
+            var message = loc.Format("MotionCompletedFormat", found, day.Count);
+            if (notChecked > 0)
+            {
+                message += Environment.NewLine + loc.Format("MotionNotCheckedFormat", notChecked);
+            }
+
+            await MessageDialog.ShowAsync(this, title, message, loc["HelpClose"]);
+        }
+    }
+
+    private void CancelMotion()
+    {
+        _motionCts?.Cancel();
+        _motionCts = null;
+        ClearMotionPending();
+    }
+
+    private void ClearMotionPending()
+    {
+        _motionPendingFiles.Clear();
+        foreach (var node in LoadedSegmentNodes())
+        {
+            node.IsMotionPending = false;
+        }
+
+        UpdateMotionControls();
+    }
+
+    /// <summary>Opens the next motion after the shown frame (from the start of the day when nothing plays).</summary>
+    private void OnNextMotionClick(object? sender, RoutedEventArgs e)
+    {
+        if (_controller.SelectedDate is not { } date)
+        {
+            return;
+        }
+
+        var after = PrimaryWallClock() ?? date.ToDateTime(TimeOnly.MinValue).AddSeconds(-1);
+        if (_lastMotionJump is { } last && last > after)
+        {
+            after = last; // the picture is still on its way from the key frame to the last motion opened
+        }
+
+        if (DailyTimelineHelper.FindNextMotionStart(_dayMotion, after) is { } next)
+        {
+            PlayAt(next, _playing);
+            _lastMotionJump = next;
+        }
+    }
+
+    private void UpdateMotionControls()
+    {
+        var loc = Loc.Instance;
+        var local = _source is LocalDirectoryArchiveSource && _lastIndex is not null && !_indexing;
+        var running = _motionCts is not null;
+        MotionButton.IsEnabled = local || running;
+        MotionIcon.Text = running ? Icons.StopCircle : Icons.DirectionsRun;
+        MotionText.Text = running ? loc.Format("AnalyzeMotionProgressFormat", _motionDone, _motionTotal) : loc["AnalyzeMotion"];
+        SetAccessibleName(MotionButton, running ? loc["MotionStopToolTip"]
+            : local ? loc["AnalyzeMotionToolTip"]
+            : loc["MotionLocalOnly"]);
+        NextMotionButton.IsVisible = _dayMotion.Count > 0;
+        NextMotionIcon.Text = Icons.SkipNext;
+        NextMotionText.Text = loc["NextMotionLabel"];
+        SetAccessibleName(NextMotionButton, loc["NextMotionToolTip"]);
+    }
+
+    private void OnHelpClick(object? sender, RoutedEventArgs e) => ShowHelp();
+
+    private void ShowHelp()
+    {
+        if (OwnedWindows.OfType<HelpDialog>().FirstOrDefault() is { } open)
+        {
+            open.Activate();
+            return;
+        }
+
+        new HelpDialog().Show(this);
+    }
 
     private void OnTimelineResetZoomClick(object? sender, RoutedEventArgs e) => Timeline.ResetZoom();
 
@@ -380,7 +622,8 @@ public partial class MainWindow : Window
         var onRecording = hit.IsOnGreenSegment && hit.HitSegment is not null;
         TimelineLegendDot.IsVisible = onRecording;
         TimelineLegendTimeText.Text = (onRecording ? hit.SeekTime : hit.HoverTime).ToString("HH:mm:ss", CultureInfo.InvariantCulture);
-        TimelineLegendDetailText.Text = TimelineView.LegendDetail(hit, key => Loc.Instance[key]);
+        var time = onRecording ? hit.SeekTime : hit.HoverTime;
+        TimelineLegendDetailText.Text = TimelineView.LegendDetail(hit, key => Loc.Instance[key], TimelineView.IsInMotion(_dayMotion, time));
         _timelineHoverX = hit.X;
         TimelineLegendPopup.IsOpen = true;
         PositionTimelineLegend();
@@ -472,6 +715,7 @@ public partial class MainWindow : Window
     /// <summary>Every visible tile plays its camera from the recording at (or after) <paramref name="target"/>.</summary>
     private void PlayAt(DateTime target, bool autoPlay)
     {
+        _lastMotionJump = null;
         if (_lastIndex is null)
         {
             return;
@@ -633,6 +877,7 @@ public partial class MainWindow : Window
     private void StopAll()
     {
         _playing = false;
+        _lastMotionJump = null;
         foreach (var tile in _tiles)
         {
             if (tile.HasSession || tile.Segment is not null)
@@ -689,6 +934,9 @@ public partial class MainWindow : Window
 
         switch (e.Key)
         {
+            case Key.F1:
+                ShowHelp();
+                break;
             case Key.Space:
                 TogglePlay();
                 break;
@@ -795,6 +1043,9 @@ public partial class MainWindow : Window
         ThemeNightItem.Header = loc["MenuThemeNight"];
         LanguageMenu.Header = loc["MenuLanguage"];
         LanguageMenu.Icon = MenuIcon(Icons.Language);
+        HelpItem.Header = loc["HelpMenu"];
+        HelpItem.Icon = MenuIcon(Icons.Help);
+        UpdateMotionControls();
 
         CamerasLabel.Text = loc["CamerasHeader"];
         RecordingsLabel.Text = loc["RecordingsHeader"];

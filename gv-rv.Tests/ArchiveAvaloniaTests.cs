@@ -124,6 +124,13 @@ public class ArchiveAvaloniaTests
     [InlineData("TimelineLegendNoVideo")]
     [InlineData("TimelineResetZoom")]
     [InlineData("TimelineResetZoomToolTip")]
+    [InlineData("MotionStartButton")]
+    [InlineData("MotionStopToolTip")]
+    [InlineData("MotionLocalOnly")]
+    [InlineData("MotionNotCheckedFormat")]
+    [InlineData("NextMotionLabel")]
+    [InlineData("HelpMenu")]
+    [InlineData("AvaloniaHelpBody")]
     public void NewStrings_ExistInBothLanguages(string key)
     {
         var resources = new ResourceManager("GvRv.Avalonia.Resources.Strings", typeof(Loc).Assembly);
@@ -216,6 +223,100 @@ public class ArchiveAvaloniaTests
         // 15.92 s of a file reads as 00:16, the same as in the recordings tree.
         var inspected = atEnd with { HitSegmentEndTime = start.AddSeconds(15.92) };
         Assert.Equal("TimelineLegendHasVideo: 10:00:00 – 10:00:16 (00:16)", TimelineView.LegendDetail(inspected, key => key));
+    }
+
+    [Fact]
+    public void TimelineView_LegendNamesMotionUnderTheCursor()
+    {
+        var start = new DateTime(2026, 12, 8, 10, 0, 0);
+        var segment = Segment(start);
+        var motion = new[] { new MotionInterval(start.AddSeconds(10), start.AddSeconds(14), 0.2) };
+        var hit = new DailyTimelineHelper.TimelineHoverInfo(0, start.AddSeconds(12), start.AddSeconds(12), true, segment, segment.EndTime);
+
+        Assert.True(TimelineView.IsInMotion(motion, start.AddSeconds(12)));
+        Assert.False(TimelineView.IsInMotion(motion, start.AddSeconds(20)));
+        Assert.EndsWith("(01:00) · MotionDetectedSuffix", TimelineView.LegendDetail(hit, key => key, inMotion: true));
+    }
+
+    [Fact]
+    public void SegmentNode_IsDimmedWhileMotionSearchIsPending()
+    {
+        var node = new SegmentTreeNode(new DateOnly(2026, 12, 8), Segment(new DateTime(2026, 12, 8, 10, 0, 0)));
+        node.ApplyInspectionResult(isDamaged: false, TimeSpan.FromSeconds(16));
+        Assert.False(node.IsDimmed);
+
+        node.IsMotionPending = true;
+        Assert.True(node.IsDimmed);
+        Assert.True(node.CanPlay); // still playable while waiting
+
+        node.IsMotionPending = false;
+        node.HasMotion = true;
+        Assert.False(node.IsDimmed);
+        Assert.Contains(Loc.Instance["MotionDetectedSuffix"], node.ToolTipText);
+    }
+
+    [Fact]
+    public void Inspection_DamagedFileKeepsItsMarkAndGetsLengthFromFrames()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"gvrv-test-{Guid.NewGuid():N}.avi");
+        // No index at the end (as when recording stopped abruptly): four frames at 25 fps with their times.
+        File.WriteAllBytes(path, AviFrameIndexTests.BuildAvi(
+            frames: [[1], [2], [3], [4]],
+            texts: ["#1-10:00:00.000", "#1-10:00:00.040", "#1-10:00:00.160", "#1-10:00:00.200"]));
+        try
+        {
+            var result = SegmentInspection.Inspect(path);
+            Assert.True(result.IsDamaged);
+            Assert.Equal(TimeSpan.FromMilliseconds(240), result.Duration); // last frame time + one frame step
+
+            var node = new SegmentTreeNode(new DateOnly(2026, 12, 8), Segment(new DateTime(2026, 12, 8, 10, 0, 0)));
+            node.ApplyInspectionResult(result.IsDamaged, result.Duration);
+            Assert.True(node.CanPlay);
+            Assert.True(node.IsDamaged);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Inspection_UnreadableFileIsDamagedWithoutLength()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"gvrv-test-{Guid.NewGuid():N}.avi");
+        File.WriteAllBytes(path, new byte[64]);
+        try
+        {
+            Assert.Equal(new SegmentInspection.Result(true, null), SegmentInspection.Inspect(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>A symbolic link to a recording is inspected as the recording itself (real sample from <c>GVRV_SAMPLE_AVI</c>).</summary>
+    [Fact]
+    public void Inspection_SymbolicLinkIsTheRecording()
+    {
+        var sample = GeoVisionFrameNormalizerTests.SamplePath("GVRV_SAMPLE_AVI");
+        if (sample is null || OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var link = Path.Combine(Path.GetTempPath(), $"gvrv-test-{Guid.NewGuid():N}.avi");
+        File.CreateSymbolicLink(link, sample);
+        try
+        {
+            Assert.True(AviRepairService.InspectAvi(sample).IsHealthy);
+            Assert.Equal(AviRepairService.InspectAvi(sample), AviRepairService.InspectAvi(link));
+            Assert.False(SegmentInspection.Inspect(link).IsDamaged);
+        }
+        finally
+        {
+            File.Delete(link);
+        }
     }
 
     private static ArchiveSegment Segment(DateTime start) =>

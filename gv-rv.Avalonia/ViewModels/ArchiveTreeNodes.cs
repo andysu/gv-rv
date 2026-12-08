@@ -53,6 +53,7 @@ public sealed class SegmentTreeNode : ArchiveTreeNode
     private bool _isInspected;
     private bool _isDamaged;
     private bool _hasMotion;
+    private bool _isMotionPending;
 
     public SegmentTreeNode(DateOnly date, ArchiveSegment segment)
     {
@@ -85,7 +86,25 @@ public sealed class SegmentTreeNode : ArchiveTreeNode
         }
     }
 
+    /// <summary>Waiting for the motion search (shown dimmed until its result arrives, as in WPF).</summary>
+    public bool IsMotionPending
+    {
+        get => _isMotionPending;
+        set
+        {
+            if (_isMotionPending != value)
+            {
+                _isMotionPending = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsDimmed));
+            }
+        }
+    }
+
     public bool CanPlay => _isInspected && _duration is { } d && d > TimeSpan.Zero;
+
+    /// <summary>Not playable yet, or waiting for the motion search.</summary>
+    public bool IsDimmed => !CanPlay || _isMotionPending;
 
     public override string DisplayText => SegmentText.Display(Segment.StartTime, _duration);
 
@@ -127,6 +146,7 @@ public sealed class SegmentTreeNode : ArchiveTreeNode
         OnPropertyChanged(nameof(ToolTipText));
         OnPropertyChanged(nameof(IsDamaged));
         OnPropertyChanged(nameof(CanPlay));
+        OnPropertyChanged(nameof(IsDimmed));
     }
 }
 

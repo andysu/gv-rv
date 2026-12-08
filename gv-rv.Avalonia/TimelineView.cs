@@ -1,4 +1,5 @@
 using GvRv.Avalonia.ViewModels;
+using GvRv.Core.Models;
 using GvRv.Core.Services;
 using static GvRv.Core.Services.DailyTimelineHelper;
 
@@ -60,18 +61,24 @@ public sealed class TimelineView
         return hit.SeekTime;
     }
 
+    /// <summary>Whether <paramref name="time"/> falls into one of the motion intervals.</summary>
+    public static bool IsInMotion(IReadOnlyList<MotionInterval> intervals, DateTime time) =>
+        intervals.Any(i => time >= i.StartTime && time <= i.EndTime);
+
     /// <summary>Second line of the cursor legend: the recording under the cursor, or that there is none.</summary>
-    public static string LegendDetail(TimelineHoverInfo hit, Func<string, string> text)
+    public static string LegendDetail(TimelineHoverInfo hit, Func<string, string> text, bool inMotion = false)
     {
         if (hit is not { IsOnGreenSegment: true, HitSegment: { } segment })
         {
             return text("TimelineLegendNoVideo");
         }
 
+        var motion = inMotion ? $" · {text("MotionDetectedSuffix")}" : string.Empty;
+
         // Whole seconds rounded as in the recordings tree, so both show the same duration.
         var end = hit.HitSegmentEndTime ?? segment.EndTime;
         var duration = TimeSpan.FromSeconds(Math.Round(Math.Max(0, (end - segment.StartTime).TotalSeconds)));
         var shownEnd = segment.StartTime + duration;
-        return $"{text("TimelineLegendHasVideo")}: {segment.StartTime:HH:mm:ss} – {shownEnd:HH:mm:ss} ({SegmentText.FormatDuration(duration)})";
+        return $"{text("TimelineLegendHasVideo")}: {segment.StartTime:HH:mm:ss} – {shownEnd:HH:mm:ss} ({SegmentText.FormatDuration(duration)}){motion}";
     }
 }

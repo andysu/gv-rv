@@ -24,6 +24,7 @@ public sealed class TimelineRuler : Control
 
     private readonly TimelineView _view = new();
     private IReadOnlyList<ArchiveSegment> _segments = [];
+    private IReadOnlyList<MotionInterval> _motion = [];
     private DateOnly? _date;
     private DateTime? _playhead;
     private double? _hoverX;
@@ -41,8 +42,9 @@ public sealed class TimelineRuler : Control
         // The reset button appears when zoomed and narrows the timeline: the legend follows.
         SizeChanged += (_, _) =>
         {
-            if (_hoverX is not null)
+            if (_hoverX is { } x)
             {
+                _hoverX = ClampX(x);
                 UpdateHover();
             }
         };
@@ -73,6 +75,13 @@ public sealed class TimelineRuler : Control
 
         _date = date;
         _segments = date is null ? [] : segments;
+        InvalidateVisual();
+    }
+
+    /// <summary>Motion found in the recordings of the shown day.</summary>
+    public void SetMotion(IReadOnlyList<MotionInterval> intervals)
+    {
+        _motion = intervals;
         InvalidateVisual();
     }
 
@@ -119,6 +128,20 @@ public sealed class TimelineRuler : Control
             foreach (var (startX, endX) in TimelineView.MergeSpans(projected))
             {
                 context.FillRectangle(segmentBrush, new Rect(startX, top, Math.Max(1, endX - startX), TrackHeight));
+            }
+
+            if (_date is { } day && _motion.Count > 0)
+            {
+                // Motion: upper part of the bar in the motion colour, set off from the recording by a surface-coloured edge.
+                var motionBrush = Brush("MotionBrush");
+                var edge = Brush("SurfaceBgBrush");
+                var motionHeight = Math.Round(TrackHeight * 0.55);
+                foreach (var (startX, endX) in ProjectMotionIntervals(_motion, day, _view.StartSec, _view.EndSec, width))
+                {
+                    var barWidth = Math.Max(2, endX - startX);
+                    context.FillRectangle(edge, new Rect(startX - 1, top, barWidth + 2, motionHeight + 1));
+                    context.FillRectangle(motionBrush, new Rect(startX, top, barWidth, motionHeight));
+                }
             }
         }
 

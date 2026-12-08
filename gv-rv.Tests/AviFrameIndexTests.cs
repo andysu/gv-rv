@@ -8,6 +8,26 @@ namespace GvRv.Tests;
 public class AviFrameIndexTests
 {
     [Fact]
+    public void Read_DeeplyNestedListsInADamagedFileAreRejectedWithoutRunningOutOfStack()
+    {
+        // 200 000 lists, each one inside the previous: a damaged file, not a recording.
+        const int depth = 200_000;
+        var data = new byte[12 + depth * 12];
+        "RIFF"u8.CopyTo(data);
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(4), (uint)(data.Length - 8));
+        "AVI "u8.CopyTo(data.AsSpan(8));
+        for (var i = 0; i < depth; i++)
+        {
+            var at = 12 + i * 12;
+            "LIST"u8.CopyTo(data.AsSpan(at));
+            BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(at + 4), (uint)(data.Length - at - 8));
+            "hdrl"u8.CopyTo(data.AsSpan(at + 8));
+        }
+
+        Assert.Throws<InvalidDataException>(() => AviFrameIndex.Read(new MemoryStream(data)));
+    }
+
+    [Fact]
     public void Read_FindsVideoFramesFormatRateAndFrameTimes()
     {
         var avi = BuildAvi(
@@ -96,7 +116,7 @@ public class AviFrameIndexTests
     }
 
     /// <summary>Minimal AVI like the recordings: stream 0 video (25 fps), stream 1 text, chunks 00dc / 01dc in movi.</summary>
-    private static byte[] BuildAvi(IReadOnlyList<byte[]> frames, IReadOnlyList<string> texts)
+    internal static byte[] BuildAvi(IReadOnlyList<byte[]> frames, IReadOnlyList<string> texts)
     {
         var strh = new byte[56];
         "vids"u8.CopyTo(strh);
