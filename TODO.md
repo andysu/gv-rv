@@ -1,6 +1,6 @@
 # TODO — gv-rv
 
-Відкриті пункти: 61–65 (етап 7: перенесення на Linux/macOS).
+Відкриті пункти: 62–65 (етап 7: перенесення на Linux/macOS).
 
 ## Виконані етапи (Етап 1: локальний/SMB переглядач та інсталятор)
 - [x] 1. Створити базову структуру рішення (`gv-rv.sln`, `gv-rv.Core`, `gv-rv` WPF `x86`, `gv-rv.Tests`).
@@ -403,9 +403,13 @@
   - Документація: README (платформа, структура, `global.json`, захист легкого пакета, `-FullOnlyRelease`).
   - Коміти: d0e7d05.
   - Реліз ще не випущено: перший реліз на .NET 10 — `.\build.ps1 -Bump Minor -PublishRelease -FullOnlyRelease` на Windows.
-- [ ] 61. **`gv-rv.Media.FFmpeg`** — `FfmpegFrameDecoder : IVideoFrameDecoder` (нормалізація кадру → FFmpeg → BGR24), тест на зразку. Нова залежність `FFmpeg.AutoGen`.
+- [x] 61. **`gv-rv.Media.FFmpeg`** — `FfmpegFrameDecoder : IVideoFrameDecoder` (нормалізація кадру → FFmpeg → BGR24), тест на зразку. Нова залежність `FFmpeg.AutoGen`.
   - Погоджено: 2026-12-08 (модель `opus` / `medium`); виконується після 59б.
   - План: (1) проект `gv-rv.Media.FFmpeg` (`net10.0`) з `FFmpeg.AutoGen` 9.0.x (FFmpeg 9; FFmpeg постачається з програмою в пункті 65); (2) `FfmpegFrameDecoder`: кодек за FourCC (`GMP4`/`XVID` → `mpeg4`; `GAVC`/`G264`/`H264` → `h264`, інакше `libopenh264`), нормалізація кадру в повторно використовуваному буфері, BGR24 зверху донизу розміру з заголовка (з масштабуванням), вертикальне перевертання лише для живого варіанта (`14 15 16 17 18`); (3) пошук бібліотек: `GVRV_FFMPEG_PATH`, тека `ffmpeg` поруч із програмою, системні шляхи; без бібліотек `TryCreate` → `null` із причиною в журналі; (4) `Probe decode <файл.avi> <тека> [N]` — кадри в BMP; (5) тести: створення за FourCC, некоректний заголовок, декодування зразків (`GVRV_SAMPLE_AVI`, `GVRV_SAMPLE_LIVE_AVI`, `GVRV_SAMPLE_H264_AVI`) без помилок і не однотонне; без FFmpeg тести нічого не перевіряють; (6) README (проект, команда, сторонні компоненти: FFmpeg і FFmpeg.AutoGen під LGPL), `docs/`, TODO.
+  - Перевірка (2026-12-08, Linux, системний FFmpeg 9): `Probe decode` — архівний MPEG-4 398/398 (`mpeg4`), живий потік 8 камер `Stream 1` по 150/150 і 2 камери `Stream 2` по 60/60, архівний H.264 камер 1 і 2 по 100/100 (`libopenh264`); зображення переглянуто, орієнтація правильна. `dotnet test` 175/175 (13 нових); на файлі з неправильним FourCC тест на зразку падає. `gv-rv.sln` збирається без попереджень. Прийнято 2026-12-08 («Приймаю»).
+  - Не перевірено: Windows і macOS; вбудований декодер `h264` (у Fedora його немає). Застосунки декодер ще не використовують (пункти 63–64), постачання FFmpeg — пункт 65.
+  - Додатково: `AviVideoReader` у `gv-rv.Core` (заголовок і кадри AVI для `Probe decode` і тестів).
+  - Документація: README (структура, команда `decode`, `GVRV_FFMPEG_PATH`, FFmpeg і FFmpeg.AutoGen під LGPL), `.env.example`.
 - [ ] 62. **Платформні абстракції в ядрі** — `ISecretStore` (DPAPI / Keychain / libsecret, резерв — файл з правами `0600`), налаштування в теці користувача, `AviMotionAnalyzer` через `IVideoFrameDecoder`.
 - [ ] 63. **Пілот `gv-live.Avalonia`** — живий перегляд на Linux/macOS (сітка, OSD, теми, EN/UK).
 - [ ] 64. **`gv-rv.Avalonia`** — архів: дерево, таймлайн, єдиний конвеєр відтворення локальних і віддалених фрагментів без `MediaElement`, теми.

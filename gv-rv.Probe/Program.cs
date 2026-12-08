@@ -25,6 +25,7 @@ internal static class Program
             Console.WriteLine("  dotnet run -- vl5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-ddTHH:mm:ss]");
             Console.WriteLine("  dotnet run -- par5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-dd] [HH:mm:ss]");
             Console.WriteLine("  dotnet run -- avikeys <file.avi | directory>");
+            Console.WriteLine("  dotnet run -- decode <file.avi> [outDir] [saveEveryN]");
             Console.WriteLine("  dotnet run -- bench5552 <host> <port> <user> <pwd> [cam1Based] [count] [yyyy-MM-dd]");
             Console.WriteLine("  dotnet run -- play5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-dd]");
             Console.WriteLine("  dotnet run -- find5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-dd] [HH:mm:ss]");
@@ -222,6 +223,17 @@ internal static class Program
 
                 AviKeys.Run(args[1]);
                 break;
+            }
+            case "decode":
+            {
+                if (args.Length < 2)
+                {
+                    Console.WriteLine("Usage: decode <file.avi> [outDir] [saveEveryN]");
+                    return 1;
+                }
+
+                var every = args.Length > 3 && int.TryParse(args[3], out var n) ? n : 100;
+                return DecodeAvi.Run(args[1], args.Length > 2 ? args[2] : "decoded", every);
             }
             case "live4550":
             {

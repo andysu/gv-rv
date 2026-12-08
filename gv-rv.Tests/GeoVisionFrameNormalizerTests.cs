@@ -310,7 +310,7 @@ public class GeoVisionFrameNormalizerTests
         return frames;
     }
 
-    private static string? SamplePath(string key)
+    internal static string? SamplePath(string key)
     {
         var value = Environment.GetEnvironmentVariable(key);
         if (string.IsNullOrWhiteSpace(value))

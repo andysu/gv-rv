@@ -88,6 +88,7 @@ gv-rv/
 │       ├── AviHeaderValidator.cs       # Швидка перевірка RIFF/AVI заголовків
 │       ├── AviMotionAnalyzer.cs        # VFW-аналіз ключових кадрів AVI на рух і кеш на диску
 │       ├── AviMuxer.cs                 # Збірка валідного RIFF/AVI з відеокадрів /rpb
+│       ├── AviVideoReader.cs           # Заголовок і кадри відеопотоку AVI (Probe decode, тести)
 │       ├── AviRepairService.cs         # Інспекція тривалості та ремонт idx1 у битих AVI
 │       ├── CodecDialogMatcher.cs       # Визначення сигнатури діалогу кодека Defog/Stabilization
 │       ├── CodecDialogSuppressor.cs    # Автозакриття діалогу кодека (ID 2106) у gv-rv, gv-live і Probe avikeys
@@ -116,6 +117,7 @@ gv-rv/
 │       ├── TimelineService.cs          # Швидкий пошук сегментів за часом O(log N)
 │       ├── VfwFrameDecoder.cs          # Потоковий VFW-декодер кадрів (msvfw32.dll -> BGR24)
 │       └── VideoKeyFrameDetector.cs    # Визначення ключових кадрів за потоком MPEG-4 / H.264
+├── gv-rv.Media.FFmpeg/                 # Декодер кадрів через FFmpeg (net10.0, Linux/macOS): FfmpegFrameDecoder -> BGR24
 ├── gv-rv/                              # WPF-клієнт (net10.0-windows, win-x86, EN/UK)
 │   ├── Effects/VideoAdjustmentEffect.cs# WPF ShaderEffect (яскравість, контраст, згладжування)
 │   ├── Shaders/VideoAdjust.hlsl(.ps)   # Скомпільований HLSL pixel shader (ps_2_0)
@@ -188,6 +190,7 @@ dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -c Release -- find5552 9 202
 ```
   `find5552` надсилає варіанти запиту пошуку файлу (`0x05/0x08`) і виводить сирі відповіді сервера.
   `get5552` (порт 5552) і `live5550` (живий потік) зберігають кадри в AVI без декодування й показують FourCC і формат кадру; працюють і на Linux/macOS (`-p:PlatformTarget=AnyCPU`).
+  `decode <файл.avi> [тека] [N]` декодує файл через FFmpeg (`gv-rv.Media.FFmpeg`), показує, скільки кадрів декодовано, і зберігає кожен N-й кадр у BMP (за замовчуванням 100-й). Бібліотеки FFmpeg шукаються в теці зі змінної `GVRV_FFMPEG_PATH`, у теці `ffmpeg` поруч із програмою, потім у системних теках Linux/macOS. На Linux достатньо системного FFmpeg 9 (для H.264 — з `libopenh264`).
 
 ### Гарячі клавіші та керування мишею
 - `Пробіл` або **ЛКМ по вікну відео** — пауза / відтворення
@@ -203,5 +206,6 @@ dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -c Release -- find5552 9 202
 
 - **Ліцензія проєкту:** вихідний код `gv-rv`, HLSL-шейдер (`VideoAdjust.hlsl`), XAML-теми (включно з темою-стилізацією `ClassicViewLogTheme.xaml`) та іконка [`gv-rv.ico`](gv-rv/Resources/gv-rv.ico) розроблені з нуля для цього проєкту й поширюються за ліцензією **MIT** (див. [`LICENSE`](LICENSE)).
 - **Кодеки GeoVision (`GeoCodec`):** кодеки виробника (`GMP4`, `G264` тощо) перебувають у вільному доступі для користувачів обладнання GeoVision. Проєкт лише використовує їх у незмінному вигляді для декодування наявних архівів користувача — без реверс-інжинірингу, декомпіляції чи модифікації. Кодеки не є частиною відкритого коду `gv-rv` і не підпадають під дію ліцензії MIT; усі права на них належать **GeoVision Inc.**
+- **FFmpeg і FFmpeg.AutoGen:** `gv-rv.Media.FFmpeg` використовує бібліотеки [FFmpeg](https://ffmpeg.org) (LGPL 2.1 або новіша) через пакет [FFmpeg.AutoGen](https://github.com/Ruslan-B/FFmpeg.AutoGen) (LGPL 3.0). Бібліотеки FFmpeg завантажуються динамічно й у репозиторій не входять.
 - **Сумісність протоколів:** дослідження мережевих протоколів у `docs/` виконано виключно з метою забезпечення сумісності та інтероперабельності з наявним і знятим із підтримки обладнанням користувача.
 - **Торгові марки:** `gv-rv` є незалежним проєктом, не афілійованим із **GeoVision Inc.**, не схваленим і не підтримуваним нею. Усі згадані назви продуктів і торгові марки (*GeoVision*, *ViewLog* тощо) належать їхнім відповідним власникам і використовуються виключно для опису сумісності.
