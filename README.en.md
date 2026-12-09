@@ -41,6 +41,29 @@ The project is designed for typical operating conditions:
 
 ## 2. Main features
 
+### Features by platform
+
+Linux and macOS use the same code (Avalonia), so the table compares Windows with Linux/macOS. On macOS there is also the top system menu and a macOS-style sidebar.
+
+| Feature | Windows (`gv-rv`, `gv-live`) | Linux and macOS (`gv-rv.Avalonia`, `gv-live.Avalonia`) |
+|---|---|---|
+| Archive: server (port `5552`) and local folder | yes | yes |
+| Archive: timeline, `1 / 4 / 8` grid, `1/2x`–`8x` speed, keys | yes | yes |
+| Archive: motion search in the day's recordings in a local folder | yes | yes |
+| Archive: saving a fragment (**Save Clip...**) | yes | no |
+| Archive: opening the next fragment from the server in advance | yes | no |
+| Live view: `Auto / 1 / 4 / 6 / 8` grid, tile on the full window | yes | yes |
+| Live view: stream quality | `Stream 1 / 2` for all cameras | `HI / LOW` for each tile |
+| Live view: motion mark from the server | no | yes |
+| Brightness, contrast, smoothing | archive only | yes |
+| Filters: deinterlace, 3D DNR, CLAHE, sharpness, shadows, **Night** | no | yes |
+| Boxes around moving objects | no | yes |
+| Themes | Day, Night, ViewLog (archive) | System, Day, Night |
+| Update check | yes (archive) | no |
+| Password storage | DPAPI | Secret Service / Keychain, fallback: a file readable only by the user |
+
+Moving the missing features is planned in items 85–90 of [`TODO.md`](TODO.md).
+
 ### Archive, recording tree and recovery of damaged AVI files
 - **Fast parallel indexing (`ArchiveIndexer`):** scans folders and file-name metadata on several threads without opening each video at startup.
 - **Background check and real duration (`AviRepairService.InspectAvi`):** when a camera/date is opened, AVI headers are read in the background:
