@@ -6,6 +6,7 @@ using GvLive.Localization;
 using GvLive.Themes;
 using GvRv.Core.Models;
 using GvRv.Core.Services;
+using GvRv.Imaging;
 
 namespace GvLive.Views;
 
@@ -20,6 +21,7 @@ public partial class MainWindow : Window
     private RemoteLiveStreamProfile _streamProfile = RemoteLiveStreamProfile.Stream2;
     private int _nextTileIndex;
     private LiveTileControl? _fullscreenTile;
+    private DateTime _videoAdjustClosedAt;
 
     public MainWindow()
     {
@@ -33,11 +35,97 @@ public partial class MainWindow : Window
             VideoGrid.Children.Add(tile);
         }
 
+        SetupVideoAdjust();
         UpdateToolbarSelectionStyles();
         UpdateConnectionButtonState();
         UpdateWindowTitle();
         ApplyGridLayout();
         Loaded += OnWindowLoaded;
+    }
+
+    private void SetupVideoAdjust()
+    {
+        var s = App.CurrentSettings;
+        var initial = new VideoAdjustOptions(
+            s.VideoBrightness,
+            s.VideoContrast,
+            s.VideoSmoothness,
+            s.VideoFilterEnabled,
+            s.VideoDeinterlace,
+            s.VideoSharpness,
+            s.VideoShadows,
+            s.VideoTemporalDnr,
+            s.VideoLocalContrast,
+            s.VideoMotionObjects);
+        VideoAdjustPanel.SetValues(initial);
+        ApplyVideoAdjust(initial);
+
+        VideoAdjustPanel.Adjusted += (_, options) => ApplyVideoAdjust(options);
+        VideoAdjustPanel.Committed += (_, options) => SaveVideoAdjust(options);
+        VideoAdjustPopup.Closed += (_, _) =>
+        {
+            _videoAdjustClosedAt = DateTime.UtcNow;
+            SaveVideoAdjust(VideoAdjustPanel.CurrentOptions);
+        };
+        // The panel opens in its own popup window: keyboard focus goes into it, Esc closes it and returns focus to
+        // the button.
+        VideoAdjustPopup.Opened += (_, _) => VideoAdjustPanel.FocusFirst();
+        VideoAdjustPopup.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                VideoAdjustPopup.IsOpen = false;
+                VideoAdjustButton.Focus();
+                e.Handled = true;
+            }
+        };
+        // Slider changes are saved when the panel closes; closing the window with the panel open saves them too.
+        Closing += (_, _) => SaveVideoAdjust(VideoAdjustPanel.CurrentOptions);
+    }
+
+    private void OnVideoAdjustClick(object sender, RoutedEventArgs e)
+    {
+        // A click on the button while the panel is open first closes the panel (StaysOpen="False"); it must not open it
+        // again at once.
+        if (DateTime.UtcNow - _videoAdjustClosedAt < TimeSpan.FromMilliseconds(300))
+        {
+            return;
+        }
+
+        VideoAdjustPopup.IsOpen = true;
+    }
+
+    private void ApplyVideoAdjust(VideoAdjustOptions options)
+    {
+        foreach (var tile in _tiles)
+        {
+            tile.SetVideoAdjustments(options);
+        }
+
+        VideoAdjustButton.SetResourceReference(
+            ForegroundProperty,
+            !options.IsIdentity || options.MotionObjects ? "ActiveTextBrush" : "TextPrimaryBrush");
+    }
+
+    private static void SaveVideoAdjust(VideoAdjustOptions options)
+    {
+        var updated = App.CurrentSettings with
+        {
+            VideoBrightness = options.Brightness,
+            VideoContrast = options.Contrast,
+            VideoSmoothness = options.Smoothness,
+            VideoFilterEnabled = options.Enabled,
+            VideoDeinterlace = options.Deinterlace,
+            VideoSharpness = options.Sharpness,
+            VideoShadows = options.Shadows,
+            VideoTemporalDnr = options.TemporalDnr,
+            VideoLocalContrast = options.LocalContrast,
+            VideoMotionObjects = options.MotionObjects
+        };
+        if (updated != App.CurrentSettings)
+        {
+            App.SaveSettings(updated);
+        }
     }
 
     private async void OnWindowLoaded(object sender, RoutedEventArgs e)

@@ -1,13 +1,16 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using GvLive.Localization;
 using GvRv.Core.Models;
 using GvRv.Core.Services;
+using GvRv.Imaging;
 
 namespace GvLive.Views;
 
@@ -26,11 +29,37 @@ public partial class LiveTileControl : UserControl, IDisposable
     private int _fpsFrameCount;
     private readonly Stopwatch _fpsWatch = new();
     private double _currentFps;
+    private byte[]? _bgraBuffer;
+    private VideoAdjustOptions _adjust = VideoAdjustOptions.Default;
+    private readonly VideoFilterWorker _filterWorker;
+    private bool _filterWorkerUsed;
+    private int _filteredQueued;
+    private readonly MotionHold _motion = new();
+    private readonly DispatcherTimer _motionTimer = new();
 
     public LiveTileControl()
     {
         InitializeComponent();
         StatusText.Text = Loc.Instance["StatusStopped"];
+        // Picture filters and the moving object search run outside the UI thread; the newest result is shown.
+        _filterWorker = new VideoFilterWorker(
+            () =>
+            {
+                if (Interlocked.Exchange(ref _filteredQueued, 1) == 0)
+                {
+                    Dispatcher.BeginInvoke(ShowFilteredFrame, DispatcherPriority.Render);
+                }
+            },
+            ex => AppLog.Warn("tile", "Picture filter failed", ex));
+        _motionTimer.Tick += (_, _) => ShowMotion(_motion.IsOn(DateTime.UtcNow));
+        // The "Motion" state for screen readers follows the interface language.
+        Loc.Instance.LanguageChanged += (_, _) =>
+        {
+            if (MotionFrame.Visibility == Visibility.Visible)
+            {
+                AutomationProperties.SetItemStatus(this, Loc.Instance["TileMotion"]);
+            }
+        };
     }
 
     public RemoteLiveCamera? AssignedCamera { get; private set; }
@@ -70,6 +99,11 @@ public partial class LiveTileControl : UserControl, IDisposable
             cts.Cancel();
             cts.Dispose();
         }
+
+        ResetFilter();
+        MotionOverlay.Clear();
+        _motion.Reset();
+        ShowMotion(false);
 
         if (clearCamera)
         {
@@ -157,7 +191,14 @@ public partial class LiveTileControl : UserControl, IDisposable
                     return ValueTask.CompletedTask;
                 },
                 ct,
-                streamProfile).ConfigureAwait(false);
+                streamProfile,
+                onMotionMask: mask => Dispatcher.BeginInvoke(() =>
+                {
+                    if (!ct.IsCancellationRequested)
+                    {
+                        ShowMotion(_motion.Update(RemoteLiveStatusReader.HasMotion(mask, camera.Index), DateTime.UtcNow));
+                    }
+                })).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -173,7 +214,19 @@ public partial class LiveTileControl : UserControl, IDisposable
         }
     }
 
-    private void RenderLatestFrame()
+    /// <summary>Applies the picture filter settings; the shown frame is redrawn at once.</summary>
+    public void SetVideoAdjustments(VideoAdjustOptions options)
+    {
+        _adjust = options;
+        if (_bitmap is not null)
+        {
+            RenderLatestFrame(isNewFrame: false);
+        }
+    }
+
+    private void RenderLatestFrame() => RenderLatestFrame(isNewFrame: true);
+
+    private void RenderLatestFrame(bool isNewFrame)
     {
         Interlocked.Exchange(ref _renderQueued, 0);
         if (_streamCts is null || _streamCts.IsCancellationRequested)
@@ -181,10 +234,8 @@ public partial class LiveTileControl : UserControl, IDisposable
             return;
         }
 
-        byte[]? frameCopy = null;
         int w;
         int h;
-        int stride;
         DateTime ts;
 
         lock (_frameLock)
@@ -196,40 +247,92 @@ public partial class LiveTileControl : UserControl, IDisposable
 
             w = _latestWidth;
             h = _latestHeight;
-            stride = _latestStride;
             ts = _latestTimestamp;
-            frameCopy = new byte[_latestBgr24.Length];
-            Buffer.BlockCopy(_latestBgr24, 0, frameCopy, 0, _latestBgr24.Length);
-        }
+            EnsureBitmap(w, h);
 
-        if (_bitmap is null || _bitmap.PixelWidth != w || _bitmap.PixelHeight != h)
-        {
-            _bitmap = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgr24, null);
-            VideoImage.Source = _bitmap;
-        }
-
-        _bitmap.Lock();
-        try
-        {
-            var dstStride = _bitmap.BackBufferStride;
-            var copyRowBytes = Math.Min(stride, dstStride);
-            var backBuffer = _bitmap.BackBuffer;
-            for (var y = 0; y < h; y++)
+            if (VideoFilterWorker.IsNeeded(_adjust))
             {
-                Marshal.Copy(frameCopy, y * stride, IntPtr.Add(backBuffer, y * dstStride), copyRowBytes);
+                // The worker copies the frame; the result comes back through ShowFilteredFrame.
+                _filterWorkerUsed = true;
+                _filterWorker.Submit(_latestBgr24, _latestStride, w, h, _adjust, isNewFrame);
             }
+            else
+            {
+                ResetFilter();
+                MotionOverlay.Clear();
+                var size = w * h * 4;
+                if (_bgraBuffer is null || _bgraBuffer.Length != size)
+                {
+                    _bgraBuffer = new byte[size];
+                }
 
-            _bitmap.AddDirtyRect(new Int32Rect(0, 0, w, h));
-        }
-        finally
-        {
-            _bitmap.Unlock();
+                FramePixels.Bgr24ToBgra(_latestBgr24, _latestStride, _bgraBuffer, w * 4, w, h, _adjust);
+                _bitmap!.WritePixels(new Int32Rect(0, 0, w, h), _bgraBuffer, w * 4, 0);
+            }
         }
 
         TimestampText.Text = ts.ToString("yyyy-MM-dd HH:mm:ss");
         FpsText.Text = _currentFps > 0.1
             ? $"{w}x{h} · {_currentFps:0.0} fps"
             : $"{w}x{h}";
+    }
+
+    private void ShowFilteredFrame()
+    {
+        Interlocked.Exchange(ref _filteredQueued, 0);
+        if (!IsStreaming || !_filterWorkerUsed || !_filterWorker.TryTakeResult(out var pixels, out var width, out var height, out var boxes))
+        {
+            return;
+        }
+
+        EnsureBitmap(width, height);
+        MotionOverlay.SetBoxes(boxes, width, height);
+        if (MemoryMarshal.TryGetArray(pixels, out var segment) && segment.Array is not null)
+        {
+            _bitmap!.WritePixels(new Int32Rect(0, 0, width, height), segment.Array, width * 4, segment.Offset);
+        }
+        else
+        {
+            _bitmap!.WritePixels(new Int32Rect(0, 0, width, height), pixels.ToArray(), width * 4, 0);
+        }
+    }
+
+    private void EnsureBitmap(int width, int height)
+    {
+        if (_bitmap is null || _bitmap.PixelWidth != width || _bitmap.PixelHeight != height)
+        {
+            // BGRA from FramePixels and the filter; the fourth byte is not used as transparency.
+            _bitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgr32, null);
+            VideoImage.Source = _bitmap;
+        }
+    }
+
+    private void ResetFilter()
+    {
+        if (_filterWorkerUsed)
+        {
+            _filterWorkerUsed = false;
+            _filterWorker.Reset();
+        }
+    }
+
+    /// <summary>Shows or hides the motion frame and wakes up when a held frame has to go off.</summary>
+    private void ShowMotion(bool on)
+    {
+        var visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        if (MotionFrame.Visibility != visibility)
+        {
+            MotionFrame.Visibility = visibility;
+            // Screen readers hear "Motion" as the state of the tile.
+            AutomationProperties.SetItemStatus(this, on ? Loc.Instance["TileMotion"] : string.Empty);
+        }
+
+        _motionTimer.Stop();
+        if (on && _motion.OffAt is { } offAt)
+        {
+            _motionTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(50, (offAt - DateTime.UtcNow).TotalMilliseconds + 20));
+            _motionTimer.Start();
+        }
     }
 
     private void SetStatusOnUi(string text)

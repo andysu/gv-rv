@@ -84,4 +84,28 @@
   <data name="Reset" xml:space="preserve">
     <value>Скинути</value>
   </data>
+  <data name="FilterEnable" xml:space="preserve">
+    <value>Увімкнути фільтр</value>
+  </data>
+  <data name="FilterDeinterlace" xml:space="preserve">
+    <value>Прибрати полоси через рядок (Deinterlace)</value>
+  </data>
+  <data name="FilterLocalContrast" xml:space="preserve">
+    <value>Локальний контраст (CLAHE)</value>
+  </data>
+  <data name="FilterDnr" xml:space="preserve">
+    <value>Шумодав / Анти-флікер (3D DNR)</value>
+  </data>
+  <data name="FilterSharpness" xml:space="preserve">
+    <value>Різкість по контурах</value>
+  </data>
+  <data name="FilterShadows" xml:space="preserve">
+    <value>Висвітлення тіней</value>
+  </data>
+  <data name="FilterNight" xml:space="preserve">
+    <value>Ніч</value>
+  </data>
+  <data name="FilterMotionObjects" xml:space="preserve">
+    <value>Рамки рухомих об'єктів</value>
+  </data>
 </root>

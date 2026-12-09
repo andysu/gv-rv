@@ -54,15 +54,15 @@ Linux and macOS use the same code (Avalonia), so the table compares Windows with
 | Archive: opening the next fragment from the server in advance | yes | no |
 | Live view: `Auto / 1 / 4 / 6 / 8` grid, tile on the full window | yes | yes |
 | Live view: stream quality | `Stream 1 / 2` for all cameras | `HI / LOW` for each tile |
-| Live view: motion mark from the server | no | yes |
-| Brightness, contrast, smoothing | archive only | yes |
-| Filters: deinterlace, 3D DNR, CLAHE, sharpness, shadows, **Night** | no | yes |
-| Boxes around moving objects | no | yes |
+| Live view: motion mark from the server | yes | yes |
+| Brightness, contrast, smoothing | yes | yes |
+| Filters: deinterlace, 3D DNR, CLAHE, sharpness, shadows, **Night** | live view only | yes |
+| Boxes around moving objects | live view only | yes |
 | Themes | Day, Night, ViewLog (archive) | System, Day, Night |
 | Update check | yes (archive) | no |
 | Password storage | DPAPI | Secret Service / Keychain, fallback: a file readable only by the user |
 
-Moving the missing features is planned in items 85–90 of [`TODO.md`](TODO.md).
+Moving the missing features is planned in items 87–90 of [`TODO.md`](TODO.md).
 
 ### Archive, recording tree and recovery of damaged AVI files
 - **Fast parallel indexing (`ArchiveIndexer`):** scans folders and file-name metadata on several threads without opening each video at startup.
@@ -97,6 +97,8 @@ Moving the missing features is planned in items 85–90 of [`TODO.md`](TODO.md).
   - choice of **`Stream 1`** (full resolution) or **`Stream 2`** (`320x240`) with an immediate restart of the active cameras;
   - adaptive **`Auto`** grid and fixed **`1 / 4 / 6 / 8`** camera layouts; the camera panel collapses after connection to give the video the whole window; double click on a tile for full screen;
   - OSD over each camera (name, actual resolution, FPS, frame time, status), **Day / Night** themes, **EN / UK** localisation and DPAPI-protected credentials in `gv-live.settings.json`.
+  - the **Video Adjust** button opens the same filter panel as in the Avalonia applications: picture filters, the **Night** and **Reset** presets, boxes around moving objects; the settings apply to all tiles and are saved; while anything is on, the button text has the accent colour;
+  - when the server reports motion on a camera, the tile gets a green frame along its edge, held for 2 s after the motion ends.
 
 ### Live view on Linux and macOS (`gv-live.Avalonia`, pilot)
 - **Platform:** `.NET 10`, Avalonia 12 (Fluent theme), frame decoding through FFmpeg (`gv-rv.Media.FFmpeg`). Tested on Linux (Fedora) with a live server; not yet tested on macOS.
@@ -226,7 +228,9 @@ gv-rv/
 │   ├── Themes/                         # DarkTheme / LightTheme / ThemeManager
 │   └── Views/
 │       ├── LiveConnectDialog.xaml(.cs) # Connection dialog (4550 / 5550, DPAPI)
-│       ├── LiveTileControl.xaml(.cs)   # Live stream tile (WriteableBitmap, OSD, FPS)
+│       ├── LiveTileControl.xaml(.cs)   # Live stream tile (WriteableBitmap, OSD, FPS, filter, motion frame)
+│       ├── MotionBoxOverlay.cs         # Boxes of moving objects over the tile picture
+│       ├── VideoAdjustPanel.xaml(.cs)  # Picture filter panel and the moving object boxes checkbox
 │       └── MainWindow.xaml(.cs)        # Main window, Stream 1/2 choice, Auto/1/4/6/8 grid
 ├── gv-rv.UI.Avalonia/                  # Shared by the Avalonia applications: fonts, icons, theme colours, styles, filter panel, boxes
 │   ├── AccentPalette.cs                # System accent colour with adjusted brightness for readable text

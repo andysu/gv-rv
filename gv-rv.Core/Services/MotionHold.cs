@@ -1,4 +1,4 @@
-namespace GvLive.Avalonia;
+namespace GvRv.Core.Services;
 
 /// <summary>
 /// The motion frame of a tile: on while the server reports motion for the camera and for a short time after it,

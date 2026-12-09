@@ -14,4 +14,8 @@
     <SolidColorBrush x:Key="HoverBgBrush" Color="#2D2F34" />
     <SolidColorBrush x:Key="SelectedBgBrush" Color="#1F4268" />
     <SolidColorBrush x:Key="HairlineBrush" Color="#2A2D32" />
+    <!-- Motion reported by the server: the frame along the tile edge (as ConnectedBrush in the Avalonia apps). -->
+    <SolidColorBrush x:Key="MotionBrush" Color="#4ADE80" />
+    <!-- Text of a toolbar button whose setting is on: the accent hue with at least 4.5:1 on the button. -->
+    <SolidColorBrush x:Key="ActiveTextBrush" Color="#3B9EFF" />
 </ResourceDictionary>
