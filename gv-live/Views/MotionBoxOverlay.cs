@@ -2,9 +2,10 @@ using System.Windows;
 using System.Windows.Media;
 using GvRv.Imaging;
 
-namespace GvLive.Views;
+namespace GvRv.Wpf;
 
 /// <summary>
+/// Shared by both WPF applications (gv-live owns the file, gv-rv links it).
 /// Draws the boxes of moving objects over a video <see cref="System.Windows.Controls.Image"/> with
 /// <c>Stretch="Uniform"</c> that fills the same cell: frame pixels are mapped to the centred, uniformly scaled picture.
 /// Each box is an amber line with a dark edge, as in the Avalonia applications, so it stays visible on snow and on a

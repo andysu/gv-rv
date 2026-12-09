@@ -409,73 +409,196 @@
             </Border>
         </Grid>
 
-        <!-- Collapsible Video Image Controls Bar (Brightness / Contrast / Smoothing) -->
+        <!-- Collapsible picture filter bar (as the filter panel of the other applications). The full filter and the
+             boxes of moving objects apply to segments played while they download from the server; MediaElement
+             playback (local and cached files) gets brightness, contrast and smoothing only. -->
         <Border x:Name="VideoAdjustBar"
                 Grid.Row="2"
                 Background="{DynamicResource SurfaceAltBgBrush}"
-                Padding="14,6"
+                Padding="14,4"
                 Visibility="Collapsed">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="{Binding [BrightnessLabel], Source={x:Static loc:Loc.Instance}}"
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <CheckBox x:Name="FilterEnabledCheck"
+                          Margin="0,3,18,3"
+                          VerticalAlignment="Center"
+                          VerticalContentAlignment="Center"
+                          Foreground="{DynamicResource TextPrimaryBrush}"
+                          FontSize="12"
+                          Content="{Binding [FilterEnable], Source={x:Static loc:Loc.Instance}}"
+                          Checked="VideoAdjustToggle_Changed"
+                          Unchecked="VideoAdjustToggle_Changed" />
+                <CheckBox x:Name="DeinterlaceCheck"
+                          Margin="0,3,18,3"
+                          VerticalAlignment="Center"
+                          VerticalContentAlignment="Center"
+                          Foreground="{DynamicResource TextPrimaryBrush}"
+                          FontSize="12"
+                          Content="{Binding [FilterDeinterlace], Source={x:Static loc:Loc.Instance}}"
+                          Checked="VideoAdjustToggle_Changed"
+                          Unchecked="VideoAdjustToggle_Changed" />
+                <StackPanel Orientation="Horizontal" Margin="0,3,18,3">
+                    <TextBlock Text="{Binding [FilterLocalContrast], Source={x:Static loc:Loc.Instance}}"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               FontSize="12"
+                               Margin="0,0,8,0" />
+                    <Slider x:Name="LocalContrastSlider"
+                            Style="{StaticResource MetroSliderStyle}"
+                            Width="110"
+                            Minimum="0.0"
+                            Maximum="1.0"
+                            Value="0.0"
+                            SmallChange="0.05"
+                            LargeChange="0.2"
+                            IsMoveToPointEnabled="True"
+                            ValueChanged="VideoAdjustmentSlider_ValueChanged"
+                            PreviewMouseLeftButtonUp="VideoAdjustmentSlider_MouseUp"
+                            PreviewKeyUp="VideoAdjustmentSlider_KeyUp" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,3,18,3">
+                    <TextBlock Text="{Binding [FilterDnr], Source={x:Static loc:Loc.Instance}}"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               FontSize="12"
+                               Margin="0,0,8,0" />
+                    <Slider x:Name="DnrSlider"
+                            Style="{StaticResource MetroSliderStyle}"
+                            Width="110"
+                            Minimum="0.0"
+                            Maximum="1.0"
+                            Value="0.0"
+                            SmallChange="0.05"
+                            LargeChange="0.2"
+                            IsMoveToPointEnabled="True"
+                            ValueChanged="VideoAdjustmentSlider_ValueChanged"
+                            PreviewMouseLeftButtonUp="VideoAdjustmentSlider_MouseUp"
+                            PreviewKeyUp="VideoAdjustmentSlider_KeyUp" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,3,18,3">
+                    <TextBlock Text="{Binding [FilterSharpness], Source={x:Static loc:Loc.Instance}}"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               FontSize="12"
+                               Margin="0,0,8,0" />
+                    <Slider x:Name="SharpnessSlider"
+                            Style="{StaticResource MetroSliderStyle}"
+                            Width="110"
+                            Minimum="0.0"
+                            Maximum="1.0"
+                            Value="0.0"
+                            SmallChange="0.05"
+                            LargeChange="0.2"
+                            IsMoveToPointEnabled="True"
+                            ValueChanged="VideoAdjustmentSlider_ValueChanged"
+                            PreviewMouseLeftButtonUp="VideoAdjustmentSlider_MouseUp"
+                            PreviewKeyUp="VideoAdjustmentSlider_KeyUp" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,3,18,3">
+                    <TextBlock Text="{Binding [FilterShadows], Source={x:Static loc:Loc.Instance}}"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               FontSize="12"
+                               Margin="0,0,8,0" />
+                    <Slider x:Name="ShadowsSlider"
+                            Style="{StaticResource MetroSliderStyle}"
+                            Width="110"
+                            Minimum="0.0"
+                            Maximum="1.0"
+                            Value="0.0"
+                            SmallChange="0.05"
+                            LargeChange="0.2"
+                            IsMoveToPointEnabled="True"
+                            ValueChanged="VideoAdjustmentSlider_ValueChanged"
+                            PreviewMouseLeftButtonUp="VideoAdjustmentSlider_MouseUp"
+                            PreviewKeyUp="VideoAdjustmentSlider_KeyUp" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,3,18,3">
+                    <TextBlock Text="{Binding [BrightnessLabel], Source={x:Static loc:Loc.Instance}}"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               FontSize="12"
+                               Margin="0,0,8,0" />
+                    <Slider x:Name="BrightnessSlider"
+                            Style="{StaticResource MetroSliderStyle}"
+                            Width="110"
+                            Minimum="-0.5"
+                            Maximum="0.5"
+                            Value="0"
+                            SmallChange="0.02"
+                            LargeChange="0.1"
+                            IsMoveToPointEnabled="True"
+                            ValueChanged="VideoAdjustmentSlider_ValueChanged"
+                            PreviewMouseLeftButtonUp="VideoAdjustmentSlider_MouseUp"
+                            PreviewKeyUp="VideoAdjustmentSlider_KeyUp" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,3,18,3">
+                    <TextBlock Text="{Binding [ContrastLabel], Source={x:Static loc:Loc.Instance}}"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               FontSize="12"
+                               Margin="0,0,8,0" />
+                    <Slider x:Name="ContrastSlider"
+                            Style="{StaticResource MetroSliderStyle}"
+                            Width="110"
+                            Minimum="0.5"
+                            Maximum="2.0"
+                            Value="1.0"
+                            SmallChange="0.05"
+                            LargeChange="0.15"
+                            IsMoveToPointEnabled="True"
+                            ValueChanged="VideoAdjustmentSlider_ValueChanged"
+                            PreviewMouseLeftButtonUp="VideoAdjustmentSlider_MouseUp"
+                            PreviewKeyUp="VideoAdjustmentSlider_KeyUp" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,3,18,3">
+                    <TextBlock Text="{Binding [SmoothnessLabel], Source={x:Static loc:Loc.Instance}}"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               FontSize="12"
+                               Margin="0,0,8,0" />
+                    <Slider x:Name="SmoothnessSlider"
+                            Style="{StaticResource MetroSliderStyle}"
+                            Width="110"
+                            Minimum="0.0"
+                            Maximum="1.0"
+                            Value="0.0"
+                            SmallChange="0.05"
+                            LargeChange="0.2"
+                            IsMoveToPointEnabled="True"
+                            ValueChanged="VideoAdjustmentSlider_ValueChanged"
+                            PreviewMouseLeftButtonUp="VideoAdjustmentSlider_MouseUp"
+                            PreviewKeyUp="VideoAdjustmentSlider_KeyUp" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,3,18,3">
+                    <Button Style="{StaticResource MetroFlatButtonStyle}"
+                            Background="{DynamicResource SurfaceBgBrush}"
+                            Content="{Binding [FilterNight], Source={x:Static loc:Loc.Instance}}"
+                            Padding="10,4"
+                            Margin="0,0,6,0"
+                            Click="VideoAdjustNightButton_Click" />
+                    <Button Style="{StaticResource MetroFlatButtonStyle}"
+                            Background="{DynamicResource SurfaceBgBrush}"
+                            Content="{Binding [Reset], Source={x:Static loc:Loc.Instance}}"
+                            Padding="10,4"
+                            Click="VideoAdjustResetButton_Click" />
+                </StackPanel>
+                <CheckBox x:Name="MotionObjectsCheck"
+                          Margin="0,3,12,3"
+                          VerticalAlignment="Center"
+                          VerticalContentAlignment="Center"
+                          Foreground="{DynamicResource TextPrimaryBrush}"
+                          FontSize="12"
+                          Content="{Binding [FilterMotionObjects], Source={x:Static loc:Loc.Instance}}"
+                          Checked="VideoAdjustToggle_Changed"
+                          Unchecked="VideoAdjustToggle_Changed" />
+                <TextBlock Text="{Binding [FilterServerOnlyNote], Source={x:Static loc:Loc.Instance}}"
                            VerticalAlignment="Center"
+                           Margin="0,3,0,3"
                            Foreground="{DynamicResource TextSecondaryBrush}"
-                           FontSize="12"
-                           Margin="0,0,8,0" />
-                <Slider x:Name="BrightnessSlider"
-                        Style="{StaticResource MetroSliderStyle}"
-                        Width="130"
-                        Minimum="-0.5"
-                        Maximum="0.5"
-                        Value="0"
-                        SmallChange="0.02"
-                        LargeChange="0.1"
-                        IsMoveToPointEnabled="True"
-                        Margin="0,0,18,0"
-                        ValueChanged="VideoAdjustmentSlider_ValueChanged"
-                        PreviewMouseLeftButtonUp="VideoAdjustmentSlider_MouseUp" />
-
-                <TextBlock Text="{Binding [ContrastLabel], Source={x:Static loc:Loc.Instance}}"
-                           VerticalAlignment="Center"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           FontSize="12"
-                           Margin="0,0,8,0" />
-                <Slider x:Name="ContrastSlider"
-                        Style="{StaticResource MetroSliderStyle}"
-                        Width="130"
-                        Minimum="0.5"
-                        Maximum="2.0"
-                        Value="1.0"
-                        SmallChange="0.05"
-                        LargeChange="0.15"
-                        IsMoveToPointEnabled="True"
-                        Margin="0,0,18,0"
-                        ValueChanged="VideoAdjustmentSlider_ValueChanged"
-                        PreviewMouseLeftButtonUp="VideoAdjustmentSlider_MouseUp" />
-
-                <TextBlock Text="{Binding [SmoothnessLabel], Source={x:Static loc:Loc.Instance}}"
-                           VerticalAlignment="Center"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           FontSize="12"
-                           Margin="0,0,8,0" />
-                <Slider x:Name="SmoothnessSlider"
-                        Style="{StaticResource MetroSliderStyle}"
-                        Width="130"
-                        Minimum="0.0"
-                        Maximum="1.0"
-                        Value="0.0"
-                        SmallChange="0.05"
-                        LargeChange="0.2"
-                        IsMoveToPointEnabled="True"
-                        Margin="0,0,16,0"
-                        ValueChanged="VideoAdjustmentSlider_ValueChanged"
-                        PreviewMouseLeftButtonUp="VideoAdjustmentSlider_MouseUp" />
-
-                <Button Style="{StaticResource MetroFlatButtonStyle}"
-                        Background="{DynamicResource SurfaceBgBrush}"
-                        Content="{Binding [Reset], Source={x:Static loc:Loc.Instance}}"
-                        Padding="10,4"
-                        Click="VideoAdjustResetButton_Click" />
-            </StackPanel>
+                           FontSize="11"
+                           TextWrapping="Wrap"
+                           MaxWidth="360" />
+            </WrapPanel>
         </Border>
 
         <!-- Bottom Playback & Timeline Bar -->

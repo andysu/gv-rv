@@ -1,12 +1,15 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using GvRv.Core.Models;
 using GvRv.Core.Services;
 using GvRv.Effects;
+using GvRv.Imaging;
 using GvRv.Localization;
 
 namespace GvRv.Views;
@@ -30,9 +33,12 @@ public partial class CameraTileControl : UserControl
     private string _statusKey = string.Empty;
     private string? _statusDetail;
     private VideoAdjustmentEffect? _videoEffect;
-    private double _brightness;
-    private double _contrast = 1.0;
-    private double _smoothness;
+    private VideoAdjustOptions _adjust = VideoAdjustOptions.Default;
+    private readonly VideoFilterWorker _filterWorker;
+    private bool _filterWorkerUsed;
+    private int _filteredQueued;
+    private PlaybackFrame? _lastFrame;
+    private byte[]? _bgraBuffer;
     private RemotePlaybackSession? _session;
     private CancellationTokenSource? _sessionCts;
     private RemotePlaybackSession? _preparedSession;
@@ -53,6 +59,16 @@ public partial class CameraTileControl : UserControl
         _activePlayer = Player;
         _standbyPlayer = PreloadPlayer;
         Loc.Instance.LanguageChanged += (_, _) => RefreshLocalizedText();
+        // Picture filters and the moving object search for session frames run outside the UI thread.
+        _filterWorker = new VideoFilterWorker(
+            () =>
+            {
+                if (Interlocked.Exchange(ref _filteredQueued, 1) == 0)
+                {
+                    Dispatcher.BeginInvoke(ShowFilteredFrame, DispatcherPriority.Render);
+                }
+            },
+            ex => AppLog.Warn("tile", "Picture filter failed", ex));
     }
 
     public int CameraId { get; private set; }
@@ -476,6 +492,9 @@ public partial class CameraTileControl : UserControl
             : (max > TimeSpan.Zero && position > max ? max : position);
         if (_session is not null)
         {
+            // Another moment: the background of the moving object search is learned again.
+            ResetFilter();
+            MotionOverlay.Clear();
             if (_session.IsOpen)
             {
                 Forget(_session.SeekAsync(clamped));
@@ -519,19 +538,29 @@ public partial class CameraTileControl : UserControl
         TimestampBadge.Visibility = Visibility.Visible;
     }
 
-    public void SetVideoAdjustments(double brightness, double contrast, double smoothness)
+    /// <summary>
+    /// Picture settings. Session frames (segments played while they download) go through the full filter and the
+    /// moving object search; MediaElement playback gets brightness, contrast and smoothing through the GPU shader.
+    /// </summary>
+    public void SetVideoAdjustments(VideoAdjustOptions options)
     {
-        _brightness = brightness;
-        _contrast = contrast;
-        _smoothness = smoothness;
+        _adjust = options;
         ApplyVideoEffectToActivePlayer();
+        if (_session is not null && _lastFrame is { } last && _frameBitmap is not null)
+        {
+            DrawFrame(last, isNewFrame: false);
+        }
     }
 
     private void ApplyVideoEffectToActivePlayer()
     {
-        var isDefault = Math.Abs(_brightness) < 0.005 &&
-                        Math.Abs(_contrast - 1.0) < 0.005 &&
-                        _smoothness < 0.005;
+        // Session frames are adjusted on the CPU (FramePixels / VideoFilterWorker), so the shader is only for MediaElement.
+        FrameImage.Effect = null;
+        var isDefault = _session is not null ||
+                        !_adjust.Enabled ||
+                        (Math.Abs(_adjust.Brightness) < 0.005 &&
+                         Math.Abs(_adjust.Contrast - 1.0) < 0.005 &&
+                         _adjust.Smoothness < 0.005);
 
         if (isDefault)
         {
@@ -543,32 +572,17 @@ public partial class CameraTileControl : UserControl
         }
 
         _videoEffect ??= new VideoAdjustmentEffect();
-        _videoEffect.Brightness = _brightness;
-        _videoEffect.Contrast = _contrast;
-        _videoEffect.Smoothness = _smoothness;
-        double w;
-        double h;
-        if (_session is not null)
-        {
-            var bitmap = _frameBitmap;
-            w = bitmap is { PixelWidth: > 0 } ? bitmap.PixelWidth : 704.0;
-            h = bitmap is { PixelHeight: > 0 } ? bitmap.PixelHeight : 576.0;
-        }
-        else
-        {
-            w = _activePlayer.NaturalVideoWidth > 0 ? _activePlayer.NaturalVideoWidth : 704.0;
-            h = _activePlayer.NaturalVideoHeight > 0 ? _activePlayer.NaturalVideoHeight : 576.0;
-        }
-
+        _videoEffect.Brightness = _adjust.Brightness;
+        _videoEffect.Contrast = _adjust.Contrast;
+        _videoEffect.Smoothness = _adjust.Smoothness;
+        var w = _activePlayer.NaturalVideoWidth > 0 ? _activePlayer.NaturalVideoWidth : 704.0;
+        var h = _activePlayer.NaturalVideoHeight > 0 ? _activePlayer.NaturalVideoHeight : 576.0;
         _videoEffect.TexelStep = new Point(1.0 / w, 1.0 / h);
 
         _standbyPlayer.Effect = null;
-        UIElement target = _session is not null ? FrameImage : _activePlayer;
-        UIElement other = _session is not null ? _activePlayer : FrameImage;
-        other.Effect = null;
-        if (!ReferenceEquals(target.Effect, _videoEffect))
+        if (!ReferenceEquals(_activePlayer.Effect, _videoEffect))
         {
-            target.Effect = _videoEffect;
+            _activePlayer.Effect = _videoEffect;
         }
     }
 
@@ -690,16 +704,80 @@ public partial class CameraTileControl : UserControl
         }
     }
 
-    private void DrawFrame(PlaybackFrame frame)
+    private void DrawFrame(PlaybackFrame frame, bool isNewFrame = true)
     {
-        if (_frameBitmap is null || _frameBitmap.PixelWidth != frame.Width || _frameBitmap.PixelHeight != frame.Height)
+        _lastFrame = frame;
+
+        // Deinterlacing, noise reduction, local contrast, sharpening and the moving object search run outside the UI
+        // thread. At 4x and 8x only key frames are shown, too far apart for the search.
+        var adjust = _adjust with { MotionObjects = _adjust.MotionObjects && _speedRatio <= 2.0 };
+        if (VideoFilterWorker.IsNeeded(adjust))
         {
-            _frameBitmap = new WriteableBitmap(frame.Width, frame.Height, 96, 96, PixelFormats.Bgr24, null);
-            FrameImage.Source = _frameBitmap;
-            ApplyVideoEffectToActivePlayer();
+            EnsureFrameBitmap(frame.Width, frame.Height, PixelFormats.Bgr32);
+            _filterWorkerUsed = true;
+            _filterWorker.Submit(frame.Pixels, frame.Stride, frame.Width, frame.Height, adjust, isNewFrame);
+            return;
         }
 
-        _frameBitmap.WritePixels(new Int32Rect(0, 0, frame.Width, frame.Height), frame.Pixels, frame.Stride, 0);
+        ResetFilter();
+        MotionOverlay.Clear();
+        if (adjust.IsIdentity)
+        {
+            // No adjustment: the decoded frame is written as it is, without a pass over the pixels on the UI thread.
+            EnsureFrameBitmap(frame.Width, frame.Height, PixelFormats.Bgr24);
+            _frameBitmap!.WritePixels(new Int32Rect(0, 0, frame.Width, frame.Height), frame.Pixels, frame.Stride, 0);
+            return;
+        }
+
+        EnsureFrameBitmap(frame.Width, frame.Height, PixelFormats.Bgr32);
+        var size = frame.Width * frame.Height * 4;
+        if (_bgraBuffer is null || _bgraBuffer.Length != size)
+        {
+            _bgraBuffer = new byte[size];
+        }
+
+        FramePixels.Bgr24ToBgra(frame.Pixels, frame.Stride, _bgraBuffer, frame.Width * 4, frame.Width, frame.Height, adjust);
+        _frameBitmap!.WritePixels(new Int32Rect(0, 0, frame.Width, frame.Height), _bgraBuffer, frame.Width * 4, 0);
+    }
+
+    private void ShowFilteredFrame()
+    {
+        Interlocked.Exchange(ref _filteredQueued, 0);
+        if (_session is null || !_filterWorkerUsed || !_filterWorker.TryTakeResult(out var pixels, out var width, out var height, out var boxes))
+        {
+            return;
+        }
+
+        EnsureFrameBitmap(width, height, PixelFormats.Bgr32);
+        MotionOverlay.SetBoxes(boxes, width, height);
+        if (MemoryMarshal.TryGetArray(pixels, out var segment) && segment.Array is not null)
+        {
+            _frameBitmap!.WritePixels(new Int32Rect(0, 0, width, height), segment.Array, width * 4, segment.Offset);
+        }
+        else
+        {
+            _frameBitmap!.WritePixels(new Int32Rect(0, 0, width, height), pixels.ToArray(), width * 4, 0);
+        }
+    }
+
+    /// <summary>Bgr24 for frames shown as decoded; Bgr32 for BGRA from FramePixels and the filter (no transparency).</summary>
+    private void EnsureFrameBitmap(int width, int height, PixelFormat format)
+    {
+        if (_frameBitmap is null || _frameBitmap.PixelWidth != width || _frameBitmap.PixelHeight != height ||
+            _frameBitmap.Format != format)
+        {
+            _frameBitmap = new WriteableBitmap(width, height, 96, 96, format, null);
+            FrameImage.Source = _frameBitmap;
+        }
+    }
+
+    private void ResetFilter()
+    {
+        if (_filterWorkerUsed)
+        {
+            _filterWorkerUsed = false;
+            _filterWorker.Reset();
+        }
     }
 
     /// <summary>Leaves session mode; the session (and the prepared one) are disposed in the background.</summary>
@@ -709,6 +787,9 @@ public partial class CameraTileControl : UserControl
         _sessionCts?.Dispose();
         _sessionCts = null;
         UnhookRendering();
+        ResetFilter();
+        MotionOverlay.Clear();
+        _lastFrame = null;
         FrameImage.Visibility = Visibility.Collapsed;
         var session = _session;
         _session = null;

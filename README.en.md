@@ -56,13 +56,13 @@ Linux and macOS use the same code (Avalonia), so the table compares Windows with
 | Live view: stream quality | `Stream 1 / 2` for all cameras | `HI / LOW` for each tile |
 | Live view: motion mark from the server | yes | yes |
 | Brightness, contrast, smoothing | yes | yes |
-| Filters: deinterlace, 3D DNR, CLAHE, sharpness, shadows, **Night** | live view only | yes |
-| Boxes around moving objects | live view only | yes |
+| Filters: deinterlace, 3D DNR, CLAHE, sharpness, shadows, **Night** | live view; in the archive, recordings played from the server while they download | yes |
+| Boxes around moving objects | live view; in the archive, recordings played from the server while they download | yes |
 | Themes | Day, Night, ViewLog (archive) | System, Day, Night |
 | Update check | yes (archive) | no |
 | Password storage | DPAPI | Secret Service / Keychain, fallback: a file readable only by the user |
 
-Moving the missing features is planned in items 87–90 of [`TODO.md`](TODO.md).
+Moving the missing features is planned in items 88–90 of [`TODO.md`](TODO.md). On Windows the full filter and the boxes for local and already downloaded recordings are not planned: `MediaElement` plays them, and only brightness, contrast and smoothing apply to them.
 
 ### Archive, recording tree and recovery of damaged AVI files
 - **Fast parallel indexing (`ArchiveIndexer`):** scans folders and file-name metadata on several threads without opening each video at startup.
@@ -87,6 +87,7 @@ Moving the missing features is planned in items 87–90 of [`TODO.md`](TODO.md).
 - **On-screen information (OSD):** camera name in the top-left corner and the current recording date and time in the top-right corner of each tile.
 - **Playback speed:** **`1/2x`**, **`1x`**, **`2x`**, **`4x`**, **`8x`**.
 - **Picture correction on the GPU (`VideoAdjust.ps` / `VideoAdjustmentEffect`):** a built-in HLSL pixel shader (`ps_2_0`) + `BitmapScalingMode="Fant"` adjusts **Brightness**, **Contrast** and **Smoothing** without extra CPU load (with default settings the shader is switched off).
+- **Picture filter and boxes around moving objects:** the **Video** button opens a bar under the grid with the same settings and **Night** / **Reset** presets as the filter panel of the other applications, and the moving object boxes checkbox; the settings are saved. The full filter and the boxes work for recordings played from the server while they download: the application shows these frames itself. Local and already downloaded recordings are played by `MediaElement`, and only brightness, contrast and smoothing (the shader above) apply to them. The boxes are off at `4x` and `8x` and start again after a jump to another moment.
 - **Saving the active clip:** the **Save Clip...** button exports the current active segment to a local `.avi` file (rebuilding the index if needed).
 - **Themes, languages and updates:** choice of the **Day** (`Light`), **Night** (`Dark`) or **ViewLog** (`ClassicViewLog` — silver body, blue LCD display) theme in the **Theme** list of the top bar; in **ViewLog** mode you return to **Day** / **Night** with the round theme button (moon icon) on the right vertical bar, which opens the theme menu. Live switching between **EN / UK**, saving of user settings, checking for and downloading updates from **GitHub Releases**.
 
@@ -217,7 +218,7 @@ gv-rv/
 │   ├── Themes/                         # DarkTheme / LightTheme / ClassicViewLogTheme / MetroStyles / ThemeManager
 │   ├── ViewModels/ArchiveTreeNodes.cs  # Date and segment tree nodes ((?), !, duration)
 │   └── Views/
-│       ├── CameraTileControl.xaml(.cs) # Camera tile, OSD, preload and GPU shader
+│       ├── CameraTileControl.xaml(.cs) # Camera tile, OSD, preload, GPU shader, filter and boxes for server frames
 │       ├── HelpDialog.xaml(.cs)        # Help window for buttons, timeline and hotkeys
 │       ├── MainWindow.xaml(.cs)        # Main window, timeline, video control bar
 │       ├── RemoteConnectDialog.xaml(.cs) # GeoVision server connection dialog (Remote ViewLog, port 5552)

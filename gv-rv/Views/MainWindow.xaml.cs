@@ -12,6 +12,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using GvRv.Core.Models;
 using GvRv.Core.Services;
+using GvRv.Imaging;
 using GvRv.Localization;
 using GvRv.Themes;
 using GvRv.ViewModels;
@@ -107,16 +108,12 @@ public partial class MainWindow : Window
             tile.SegmentEnded += Tile_SegmentEnded;
             tile.SegmentFailed += Tile_SegmentFailed;
             tile.SessionFullyRead += Tile_SessionFullyRead;
-            tile.SetVideoAdjustments(_settings.VideoBrightness, _settings.VideoContrast, _settings.VideoSmoothness);
+            tile.SetVideoAdjustments(VideoAdjustFromSettings(_settings));
             _tiles.Add(tile);
             VideoGrid.Children.Add(tile);
         }
 
-        _isInitializingVideoAdjustments = true;
-        BrightnessSlider.Value = _settings.VideoBrightness;
-        ContrastSlider.Value = _settings.VideoContrast;
-        SmoothnessSlider.Value = _settings.VideoSmoothness;
-        _isInitializingVideoAdjustments = false;
+        SetVideoAdjustControls(VideoAdjustFromSettings(_settings));
 
         _playbackTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _playbackTimer.Tick += PlaybackTimer_Tick;
@@ -2116,35 +2113,108 @@ public partial class MainWindow : Window
         ApplyVideoAdjustmentsToTiles();
     }
 
-    private void VideoAdjustmentSlider_MouseUp(object sender, MouseButtonEventArgs e)
-    {
-        SaveSettings(
-            videoBrightness: BrightnessSlider.Value,
-            videoContrast: ContrastSlider.Value,
-            videoSmoothness: SmoothnessSlider.Value);
-    }
+    private void VideoAdjustmentSlider_MouseUp(object sender, MouseButtonEventArgs e) => SaveVideoAdjustments();
 
-    private void VideoAdjustResetButton_Click(object sender, RoutedEventArgs e)
+    private void VideoAdjustmentSlider_KeyUp(object sender, KeyEventArgs e) => SaveVideoAdjustments();
+
+    private void VideoAdjustToggle_Changed(object sender, RoutedEventArgs e)
     {
-        _isInitializingVideoAdjustments = true;
-        BrightnessSlider.Value = 0.0;
-        ContrastSlider.Value = 1.0;
-        SmoothnessSlider.Value = 0.0;
-        _isInitializingVideoAdjustments = false;
+        if (_isInitializingVideoAdjustments || _tiles.Count == 0)
+        {
+            return;
+        }
 
         ApplyVideoAdjustmentsToTiles();
-        SaveSettings(videoBrightness: 0.0, videoContrast: 1.0, videoSmoothness: 0.0);
+        SaveVideoAdjustments();
+    }
+
+    private void VideoAdjustNightButton_Click(object sender, RoutedEventArgs e) => ApplyVideoPreset(VideoAdjustOptions.NightPreset);
+
+    private void VideoAdjustResetButton_Click(object sender, RoutedEventArgs e) => ApplyVideoPreset(VideoAdjustOptions.Default);
+
+    private void ApplyVideoPreset(VideoAdjustOptions preset)
+    {
+        // Presets change the picture; the boxes of moving objects stay as they are.
+        SetVideoAdjustControls(preset with { MotionObjects = MotionObjectsCheck.IsChecked == true });
+        ApplyVideoAdjustmentsToTiles();
+        SaveVideoAdjustments();
+    }
+
+    private VideoAdjustOptions CurrentVideoAdjustments() => new(
+        Brightness: BrightnessSlider.Value,
+        Contrast: ContrastSlider.Value,
+        Smoothness: SmoothnessSlider.Value,
+        Enabled: FilterEnabledCheck.IsChecked == true,
+        Deinterlace: DeinterlaceCheck.IsChecked == true,
+        Sharpness: SharpnessSlider.Value,
+        Shadows: ShadowsSlider.Value,
+        TemporalDnr: DnrSlider.Value,
+        LocalContrast: LocalContrastSlider.Value,
+        MotionObjects: MotionObjectsCheck.IsChecked == true);
+
+    private static VideoAdjustOptions VideoAdjustFromSettings(AppSettings s) => new(
+        s.VideoBrightness,
+        s.VideoContrast,
+        s.VideoSmoothness,
+        s.VideoFilterEnabled,
+        s.VideoDeinterlace,
+        s.VideoSharpness,
+        s.VideoShadows,
+        s.VideoTemporalDnr,
+        s.VideoLocalContrast,
+        s.VideoMotionObjects);
+
+    private void SetVideoAdjustControls(VideoAdjustOptions options)
+    {
+        _isInitializingVideoAdjustments = true;
+        try
+        {
+            FilterEnabledCheck.IsChecked = options.Enabled;
+            DeinterlaceCheck.IsChecked = options.Deinterlace;
+            MotionObjectsCheck.IsChecked = options.MotionObjects;
+            LocalContrastSlider.Value = Math.Clamp(options.LocalContrast, 0.0, 1.0);
+            DnrSlider.Value = Math.Clamp(options.TemporalDnr, 0.0, 1.0);
+            SharpnessSlider.Value = Math.Clamp(options.Sharpness, 0.0, 1.0);
+            ShadowsSlider.Value = Math.Clamp(options.Shadows, 0.0, 1.0);
+            BrightnessSlider.Value = Math.Clamp(options.Brightness, -0.5, 0.5);
+            ContrastSlider.Value = Math.Clamp(options.Contrast, 0.5, 2.0);
+            SmoothnessSlider.Value = Math.Clamp(options.Smoothness, 0.0, 1.0);
+        }
+        finally
+        {
+            _isInitializingVideoAdjustments = false;
+        }
     }
 
     private void ApplyVideoAdjustmentsToTiles()
     {
-        var brightness = BrightnessSlider.Value;
-        var contrast = ContrastSlider.Value;
-        var smoothness = SmoothnessSlider.Value;
-
+        var options = CurrentVideoAdjustments();
         foreach (var tile in _tiles)
         {
-            tile.SetVideoAdjustments(brightness, contrast, smoothness);
+            tile.SetVideoAdjustments(options);
+        }
+    }
+
+    private void SaveVideoAdjustments()
+    {
+        var options = CurrentVideoAdjustments();
+        var updated = _settings with
+        {
+            VideoBrightness = options.Brightness,
+            VideoContrast = options.Contrast,
+            VideoSmoothness = options.Smoothness,
+            VideoFilterEnabled = options.Enabled,
+            VideoDeinterlace = options.Deinterlace,
+            VideoSharpness = options.Sharpness,
+            VideoShadows = options.Shadows,
+            VideoTemporalDnr = options.TemporalDnr,
+            VideoLocalContrast = options.LocalContrast,
+            VideoMotionObjects = options.MotionObjects
+        };
+        if (updated != _settings)
+        {
+            _settings = updated;
+            AppSettingsStore.Default.TrySave(_settings);
         }
     }
 
@@ -2232,21 +2302,24 @@ public partial class MainWindow : Window
             ? (isDarkTheme.Value ? AppThemeMode.Dark : AppThemeMode.Light)
             : ThemeManager.Instance.CurrentTheme);
 
-        _settings = new AppSettings(
-            Language: language ?? Loc.Instance.CurrentLanguageCode,
-            IsDarkTheme: effectiveTheme == AppThemeMode.Dark,
-            ArchiveDirectory: archiveDirectory ?? _settings.ArchiveDirectory,
-            VideoBrightness: videoBrightness ?? _settings.VideoBrightness,
-            VideoContrast: videoContrast ?? _settings.VideoContrast,
-            VideoSmoothness: videoSmoothness ?? _settings.VideoSmoothness,
-            AutoCheckUpdates: autoCheckUpdates ?? _settings.AutoCheckUpdates,
-            ThemeMode: effectiveTheme,
-            RemoteHost: remoteHost ?? _settings.RemoteHost,
-            RemoteHttpPort: remoteHttpPort ?? _settings.RemoteHttpPort,
-            RemoteViewLogPort: remoteViewLogPort ?? _settings.RemoteViewLogPort,
-            RemoteDaysToLoad: remoteDaysToLoad ?? _settings.RemoteDaysToLoad,
-            RemoteUsername: remoteUsername ?? _settings.RemoteUsername,
-            RemoteEncryptedPassword: remoteEncryptedPassword ?? _settings.RemoteEncryptedPassword);
+        // "with" keeps the settings this method does not name (the picture filter of item 87 and later ones).
+        _settings = _settings with
+        {
+            Language = language ?? Loc.Instance.CurrentLanguageCode,
+            IsDarkTheme = effectiveTheme == AppThemeMode.Dark,
+            ArchiveDirectory = archiveDirectory ?? _settings.ArchiveDirectory,
+            VideoBrightness = videoBrightness ?? _settings.VideoBrightness,
+            VideoContrast = videoContrast ?? _settings.VideoContrast,
+            VideoSmoothness = videoSmoothness ?? _settings.VideoSmoothness,
+            AutoCheckUpdates = autoCheckUpdates ?? _settings.AutoCheckUpdates,
+            ThemeMode = effectiveTheme,
+            RemoteHost = remoteHost ?? _settings.RemoteHost,
+            RemoteHttpPort = remoteHttpPort ?? _settings.RemoteHttpPort,
+            RemoteViewLogPort = remoteViewLogPort ?? _settings.RemoteViewLogPort,
+            RemoteDaysToLoad = remoteDaysToLoad ?? _settings.RemoteDaysToLoad,
+            RemoteUsername = remoteUsername ?? _settings.RemoteUsername,
+            RemoteEncryptedPassword = remoteEncryptedPassword ?? _settings.RemoteEncryptedPassword
+        };
         AppSettingsStore.Default.TrySave(_settings);
     }
 

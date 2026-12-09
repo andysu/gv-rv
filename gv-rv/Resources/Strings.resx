@@ -450,4 +450,31 @@ KEYS
 • 1 / 4 / 8 — grid
 • F1 — help</value>
   </data>
+  <data name="FilterEnable" xml:space="preserve">
+    <value>Enable filter</value>
+  </data>
+  <data name="FilterDeinterlace" xml:space="preserve">
+    <value>Remove line-by-line stripes (Deinterlace)</value>
+  </data>
+  <data name="FilterLocalContrast" xml:space="preserve">
+    <value>Local contrast (CLAHE)</value>
+  </data>
+  <data name="FilterDnr" xml:space="preserve">
+    <value>Denoise / Deflicker (3D DNR)</value>
+  </data>
+  <data name="FilterSharpness" xml:space="preserve">
+    <value>Contour sharpness</value>
+  </data>
+  <data name="FilterShadows" xml:space="preserve">
+    <value>Shadow lift</value>
+  </data>
+  <data name="FilterNight" xml:space="preserve">
+    <value>Night</value>
+  </data>
+  <data name="FilterMotionObjects" xml:space="preserve">
+    <value>Boxes around moving objects</value>
+  </data>
+  <data name="FilterServerOnlyNote" xml:space="preserve">
+    <value>Filters other than brightness, contrast and smoothing, and the boxes, work for recordings played from the server while they download.</value>
+  </data>
 </root>
