@@ -59,7 +59,7 @@ Linux and macOS use the same code (Avalonia), so the table compares Windows with
 | Filters: deinterlace, 3D DNR, CLAHE, sharpness, shadows, **Night** | live view; in the archive, recordings played from the server while they download | yes |
 | Boxes around moving objects | live view; in the archive, recordings played from the server while they download | yes |
 | Themes | System, Day, Night, ViewLog (archive) | System, Day, Night |
-| Update check | yes (archive) | no |
+| Update check | yes (in `gv-rv`; updates both applications) | no |
 | Password storage | DPAPI | Secret Service / Keychain, fallback: a file readable only by the user |
 
 The missing features were moved in items 85–90 of [`TODO.md`](TODO.md), except two not planned for Linux/macOS: the update check (Releases have no packages for these systems yet) and the ViewLog theme. On Windows the full filter and the boxes for local and already downloaded recordings are not planned: `MediaElement` plays them, and only brightness, contrast and smoothing apply to them.
@@ -90,6 +90,14 @@ The missing features were moved in items 85–90 of [`TODO.md`](TODO.md), except
 - **Picture filter and boxes around moving objects:** the **Video** button opens a bar under the grid with the same settings and **Night** / **Reset** presets as the filter panel of the other applications, and the moving object boxes checkbox; the settings are saved. The full filter and the boxes work for recordings played from the server while they download: the application shows these frames itself. Local and already downloaded recordings are played by `MediaElement`, and only brightness, contrast and smoothing (the shader above) apply to them. The boxes are off at `4x` and `8x` and start again after a jump to another moment.
 - **Saving the active clip:** the **Save Clip...** button exports the current active segment to a local `.avi` file (rebuilding the index if needed).
 - **Themes, languages and updates:** choice of the **System** (follows the light or dark mode of Windows and changes with it without a restart), **Day** (`Light`), **Night** (`Dark`) or **ViewLog** (`ClassicViewLog` — silver body, blue LCD display) theme in the **Theme** list of the top bar; in **ViewLog** mode you return to another theme with the round theme button (moon icon) on the right vertical bar, which opens the theme menu. Live switching between **EN / UK**, saving of user settings, checking for and downloading updates from **GitHub Releases**.
+
+### Updates (Windows)
+Updates are checked by the archive `gv-rv`; the installer updates both applications, `gv-rv` and `gv-live`. `gv-live` and the Linux/macOS applications do not check for updates.
+- **Check on startup:** if **Check for updates on startup** is enabled in the update dialog (it is by default), `gv-rv` looks up the latest GitHub release in the background. When a newer version exists, the **Updates** button in the top bar is highlighted and shows **Update vX.Y.Z**; no window opens, and background check errors are not shown.
+- **Manual check:** the **Updates** button shows a message that the latest version is installed, an error text, or a dialog with the new and current versions and the **Open Releases Page**, **Download & Install** and **Later** buttons.
+- **What is downloaded:** the lite package `gv-rv-update-v<Version>-win-x86.exe`, or the full `gv-rv-setup-v<Version>-win-x86.exe` if the release has no lite package. The file is saved to `%TEMP%\gv-rv-updates\` (progress is shown, the download can be cancelled). The release version comes from its tag (`vX.Y.Z`); drafts and pre-releases are not considered.
+- **Installation:** `gv-rv` starts the downloaded installer and closes. The installer asks for administrator rights, closes running `gv-rv` and `gv-live`, and does not start them after installation. The lite package does not install without `.NET 10 Desktop Runtime (x86)` and asks you to run the full one.
+- **Limitations:** the installer checksum and digital signature are not verified before it is started; release data is read from GitHub web pages rather than the GitHub API, so a change to those pages may stop the check.
 
 ### Live view (`gv-live`, separate application)
 - **Separate `win-x86` WPF application** in the solution (`gv-live`), only for watching cameras in real time without loading the archive interface.
@@ -241,12 +249,16 @@ gv-rv/
 │   ├── Osd.cs                          # Tile OSD texts: camera number, resolution, frame date and time
 │   ├── MotionBoxOverlay.cs             # Boxes of moving objects over the tile picture
 │   ├── VideoAdjustFlyout.cs            # Picture filter panel and the moving object boxes checkbox
+│   ├── MacTheme.axaml, MacStyles.axaml # macOS style: translucent sidebar, buttons and panels
+│   ├── MacWindow.cs                    # macOS window layout (full-height sidebar), macOS only
+│   ├── MacMenu.cs                      # Shared EN/UK labels and helpers for the macOS top menu
 │   └── Theme.axaml, Styles.axaml       # Light and dark theme colours, flat toolbar buttons, menu notes
 ├── gv-live.Avalonia/                   # Live View pilot for Linux/macOS (net10.0, Avalonia 12, EN/UK)
 │   ├── App.axaml(.cs)                  # System/Day/Night themes, settings
 │   └── Views/
 │       ├── ConnectDialog.axaml(.cs)    # Connection dialog (4550 / 5550, password through SecretStores)
 │       ├── LiveTile.axaml(.cs)         # Live stream tile (FfmpegFrameDecoder, WriteableBitmap, OSD)
+│       ├── MainWindow.MacMenu.cs       # macOS top menu
 │       └── MainWindow.axaml(.cs)       # Icons and menus, Auto/1/4/6/8 grid, F11/Esc
 ├── gv-rv.Avalonia/                     # Archive for Linux/macOS (net10.0, Avalonia 12, EN/UK), in development
 │   ├── SegmentInspection.cs            # Whether a local recording is complete and its duration (for a damaged one — by frames)
@@ -257,9 +269,13 @@ gv-rv/
 │       ├── MessageDialog.axaml(.cs)    # Messages and confirmations (motion search)
 │       ├── ArchiveTile.axaml(.cs)      # Camera tile: playback through RemotePlaybackSession, OSD with frame time
 │       ├── MainWindow.axaml(.cs)       # Source (folder / server), cameras, recordings, 1/4/8 grid, timeline, motion search, playback bar, keys
+│       ├── MainWindow.MacMenu.cs       # macOS top menu
 │       ├── TimelineRuler.cs            # Daily timeline: recordings, motion, scale, frame marker, mouse
 │       └── RemoteConnectDialog.axaml(.cs) # Server connection (port 5552)
-├── packaging/linux/                    # .desktop files and icons of the Avalonia applications for Linux
+├── packaging/
+│   ├── linux/                          # .desktop files, icons and package-appimage.sh (AppDir / AppImage)
+│   ├── macos/                          # package.sh (.app and .dmg), build-ffmpeg.sh, Info.plist, gv-rv.icns
+│   └── release-contract.json           # Test and publish commands per platform from which a release is built
 ├── gv-rv.Tests/                        # Unit tests (net10.0, xUnit)
 ├── gv-rv.Probe/                        # Separate CLI for checking server connections (80 / 4550 / 5550 / 5552)
 ├── TODO.md                             # Plan and change log (in Ukrainian)
@@ -294,6 +310,8 @@ The two packages:
 - **Light (`gv-rv-update-v<Version>-win-x86.exe`)** — contains updated `gv-rv` and `gv-live` files with the same choice of components (no runtimes or codecs). The built-in update from GitHub Releases (`GitHubUpdateService`) looks for the light `gv-rv-update-*` package first and, if there is none, for the full `gv-rv-setup-*`.
 - The light package does not install if the PC has no `.NET 10 Desktop Runtime (x86)` and asks to run the full one. A release that changes the required .NET version is published with the full installer only: `.\build.ps1 -Bump Minor -PublishRelease -FullOnlyRelease` (the built-in update then takes the full package).
 - If `gv-rv` is already installed, both installers offer **Update / reinstall** or **Uninstall** (`/UNINSTALL` is supported in silent mode).
+
+Before building the installers, `build.ps1` runs the whole test project `gv-rv.Tests`. It also holds the tests of the Avalonia applications, so the Avalonia and FFmpeg projects are built on Windows too; they do not go into the installer — only `gv-rv` and `gv-live` (WPF) are published.
 
 To run the tests or build the solution by hand:
 ```powershell
