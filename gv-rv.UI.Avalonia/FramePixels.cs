@@ -9,7 +9,8 @@ public readonly record struct VideoAdjustOptions(
     double Sharpness = 0.0,
     double Shadows = 0.0,
     double TemporalDnr = 0.0,
-    double LocalContrast = 0.0)
+    double LocalContrast = 0.0,
+    bool MotionObjects = false)
 {
     public static VideoAdjustOptions Default => new();
 
@@ -28,6 +29,7 @@ public readonly record struct VideoAdjustOptions(
         TemporalDnr: 0.90,
         LocalContrast: 0.35);
 
+    /// <summary>Picture unchanged by the filters (boxes of moving objects, <see cref="MotionObjects"/>, are drawn over it).</summary>
     public bool IsIdentity =>
         !Enabled ||
         (Math.Abs(Brightness) < 1e-4 &&

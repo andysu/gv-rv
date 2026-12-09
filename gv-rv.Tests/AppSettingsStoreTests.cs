@@ -67,6 +67,38 @@ public sealed class AppSettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void TrySave_AndLoad_RoundTripsPictureFiltersAndMotionBoxes()
+    {
+        // Items 78–79: the filter panel settings and the boxes of moving objects survive a restart.
+        var path = Path.Combine(_tempDir, "filters.settings.json");
+        var store = new AppSettingsStore(path);
+        var input = new AppSettings(
+            VideoFilterEnabled: false,
+            VideoDeinterlace: true,
+            VideoSharpness: 0.4,
+            VideoShadows: 0.45,
+            VideoTemporalDnr: 0.9,
+            VideoLocalContrast: 0.35,
+            VideoMotionObjects: true);
+
+        Assert.True(store.TrySave(input));
+        var loaded = store.Load();
+
+        Assert.False(loaded.VideoFilterEnabled);
+        Assert.True(loaded.VideoDeinterlace);
+        Assert.Equal(0.4, loaded.VideoSharpness);
+        Assert.Equal(0.45, loaded.VideoShadows);
+        Assert.Equal(0.9, loaded.VideoTemporalDnr);
+        Assert.Equal(0.35, loaded.VideoLocalContrast);
+        Assert.True(loaded.VideoMotionObjects);
+
+        Assert.True(store.TrySave(input with { VideoSharpness = double.NaN, VideoTemporalDnr = 5 }));
+        loaded = store.Load();
+        Assert.Equal(0.0, loaded.VideoSharpness);
+        Assert.Equal(1.0, loaded.VideoTemporalDnr);
+    }
+
+    [Fact]
     public void Load_LegacyJsonWithoutThemeMode_MigratesFromIsDarkTheme_AndRoundTripsClassicTheme()
     {
         var path = Path.Combine(_tempDir, "legacy.settings.json");

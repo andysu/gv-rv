@@ -30,10 +30,14 @@ public partial class ArchiveTile : UserControl
     private readonly VideoFilterWorker _filterWorker;
     private bool _filterWorkerUsed;
     private int _filteredQueued;
+    private readonly MotionBoxOverlay _motionOverlay = new();
+    private double _speed = 1.0;
 
     public ArchiveTile()
     {
         InitializeComponent();
+        var videoGrid = (Panel)VideoImage.Parent!;
+        videoGrid.Children.Insert(videoGrid.Children.IndexOf(VideoImage) + 1, _motionOverlay);
         _renderTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(15), DispatcherPriority.Render, (_, _) => Render());
         _filterWorker = new VideoFilterWorker(
             () =>
@@ -151,6 +155,9 @@ public partial class ArchiveTile : UserControl
         }
 
         _endReported = false;
+        // Another moment: the background of the moving-object search is learned again.
+        _filterWorker.Reset();
+        _motionOverlay.Clear();
         _ = session.SeekAsync(offset);
         return true;
     }
@@ -159,7 +166,11 @@ public partial class ArchiveTile : UserControl
 
     public void Pause() => _session?.Pause();
 
-    public Task SetSpeedAsync(double speed) => _session?.SetSpeedAsync(speed) ?? Task.CompletedTask;
+    public Task SetSpeedAsync(double speed)
+    {
+        _speed = speed;
+        return _session?.SetSpeedAsync(speed) ?? Task.CompletedTask;
+    }
 
     /// <summary>Closes the session and keeps the camera number.</summary>
     public void Stop() => Assign(CameraId);
@@ -247,15 +258,18 @@ public partial class ArchiveTile : UserControl
         _lastFrame = frame;
         EnsureBitmap(frame.Width, frame.Height);
 
-        // Deinterlacing, noise reduction, local contrast and sharpening run outside the UI thread.
-        if (VideoFilterWorker.IsNeeded(_adjust))
+        // Deinterlacing, noise reduction, local contrast, sharpening and the moving-object search run outside the UI
+        // thread. At 4x and 8x only key frames are shown, too far apart for the search.
+        var adjust = _adjust with { MotionObjects = _adjust.MotionObjects && _speed <= 2.0 };
+        if (VideoFilterWorker.IsNeeded(adjust))
         {
             _filterWorkerUsed = true;
-            _filterWorker.Submit(frame.Pixels, frame.Stride, frame.Width, frame.Height, _adjust, isNewFrame);
+            _filterWorker.Submit(frame.Pixels, frame.Stride, frame.Width, frame.Height, adjust, isNewFrame);
             return;
         }
 
         ResetFilter();
+        _motionOverlay.Clear();
         using (var buffer = _bitmap!.Lock())
         {
             unsafe
@@ -271,12 +285,13 @@ public partial class ArchiveTile : UserControl
     private void ShowFilteredFrame()
     {
         Interlocked.Exchange(ref _filteredQueued, 0);
-        if (!_filterWorkerUsed || !_filterWorker.TryTakeResult(out var pixels, out var width, out var height))
+        if (!_filterWorkerUsed || !_filterWorker.TryTakeResult(out var pixels, out var width, out var height, out var boxes))
         {
             return;
         }
 
         EnsureBitmap(width, height);
+        _motionOverlay.SetBoxes(boxes, width, height);
         using (var buffer = _bitmap!.Lock())
         {
             unsafe
@@ -332,6 +347,7 @@ public partial class ArchiveTile : UserControl
     private void ClearPicture()
     {
         _filterWorker.Reset();
+        _motionOverlay.Clear();
         _lastFrame = null;
         VideoImage.Source = null;
         _bitmap?.Dispose();

@@ -106,6 +106,7 @@ The project is designed for typical operating conditions:
   - the **Night** preset: on 8 recordings at 704×576 the picture is 32–56 brightness levels (out of 255) brighter, and the flicker between frames is 0.25–0.59 of the original.
 
   Processing runs on a background thread (`VideoFilterWorker`), separately for each tile: the interface does not wait for the filter, and if the filter falls behind, the newest frame is shown. **Night** takes about 5 ms per 704×576 frame on one x86-64 core.
+- **Boxes around moving objects (both Avalonia applications):** a checkbox at the bottom of the same panel. Moving objects (a person, a car) get an amber box with a dark edge. The search is separate from the picture filters and runs on the same background thread, about 1.5 ms per 704×576 frame (`MotionObjectDetector`): the background of each pixel is learned over a few seconds, a change of light over the whole frame gives no boxes, and the text areas at the top and bottom of the frame are not analysed. Branches in the wind, snow and night noise are mostly filtered out: a box appears when the object was found in 4 frames in a row and is dense enough. An object that stops becomes background in about 20 s and its box disappears. In the archive the search starts again after a jump to another moment and is off at 4x and 8x.
 - **macOS (both Avalonia applications):** top system menu (`File`, `View`, `Playback`, `Window`, `Help` with `Cmd+...` shortcuts) and a split-view layout with a translucent sidebar (`AcrylicBlur`).
 - **Damaged recordings:** a recording cut off during recording plays from the frames it contains; the duration in the tree and on the timeline follows those frames.
 - **Help:** menu **⋯** → **Help** or `F1`.
@@ -206,6 +207,8 @@ gv-rv/
 │   ├── Icons.cs                        # Icon codes (only those in the embedded subset)
 │   ├── Osd.cs                          # Tile OSD texts: camera number, resolution, frame date and time
 │   ├── RealtimeVideoFilter.cs          # Picture filters: line-by-line stripes, 3D DNR, CLAHE, sharpness, tone
+│   ├── MotionObjectDetector.cs         # Moving object search: background model, motion areas, boxes between frames
+│   ├── MotionBoxOverlay.cs             # Boxes of moving objects over the tile picture
 │   ├── VideoFilterWorker.cs            # Runs the filters on a background thread for one tile
 │   └── Theme.axaml, Styles.axaml       # Light and dark theme colours, flat toolbar buttons, menu notes
 ├── gv-live.Avalonia/                   # Live View pilot for Linux/macOS (net10.0, Avalonia 12, EN/UK)
@@ -298,6 +301,7 @@ dotnet run --project gv-rv.Probe\gv-rv.Probe.csproj -c Release -- find5552 9 202
   `find5552` sends variants of the file lookup request (`0x05/0x08`) and prints the raw server replies.
   `get5552` (port 5552) and `live5550` (live stream) save frames to AVI without decoding and show the FourCC and frame format; they also work on Linux/macOS (`-p:PlatformTarget=AnyCPU`).
   `filtercompare <file.avi> [frames] [folder] [frame]` runs the first frames of a recording (60 by default) through each filter separately and through **Night**, prints measurements (flicker between frames, noise on flat areas, edges, stripes, combing, colour noise, time per frame) to the console and a CSV, and saves one frame of each variant as BMP (the 40th by default, folder `gv-rv-filtercompare` in the system temporary folder). Camera pictures are not added to the repository.
+  `motionboxes <file.avi> [frames] [folder] [N]` runs a recording through the moving object search and prints in how many frames there are boxes, the mean and largest number of boxes, how many times a new box appeared and the time per frame; every N-th frame (the 25th by default) is saved as BMP with its boxes.
   `h264diag <file.avi> [libopenh264 | h264] [out.csv | -] [N]` decodes an H.264 recording frame by frame and prints for each frame the size before and after preparation for the decoder, the H.264 units (type, frame number, POC) and the FFmpeg decoder reply; `N` is how many first frames to show with the detailed FFmpeg log. This shows the first frame after which the decoder stops returning pictures.
   `decode <file.avi> [folder] [N]` decodes a file through FFmpeg (`gv-rv.Media.FFmpeg`), shows how many frames were decoded and saves every N-th frame as BMP (the 100th by default). The FFmpeg libraries are looked up in the folder from the `GVRV_FFMPEG_PATH` variable, in the `ffmpeg` folder next to the program, then in the system folders of Linux/macOS. On Linux the system FFmpeg 9 is enough (for H.264 — with `libopenh264`).
 

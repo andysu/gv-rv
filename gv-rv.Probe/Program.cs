@@ -27,6 +27,7 @@ internal static class Program
             Console.WriteLine("  dotnet run -- avikeys <file.avi | directory>");
             Console.WriteLine("  dotnet run -- decode <file.avi> [outDir] [saveEveryN]");
             Console.WriteLine("  dotnet run -- filtercompare <file.avi> [frames] [outDir] [savedFrame]");
+            Console.WriteLine("  dotnet run -- motionboxes <file.avi> [frames] [outDir] [saveEveryN]");
             Console.WriteLine("  dotnet run -- h264diag <file.avi> [decoder: libopenh264 | h264] [out.csv | -] [verboseFrames]");
             Console.WriteLine("  dotnet run -- bench5552 <host> <port> <user> <pwd> [cam1Based] [count] [yyyy-MM-dd]");
             Console.WriteLine("  dotnet run -- play5552 <host> <port> <user> <pwd> [cam1Based] [yyyy-MM-dd]");
@@ -240,6 +241,19 @@ internal static class Program
 
                 AviKeys.Run(args[1]);
                 break;
+            }
+            case "motionboxes":
+            {
+                if (args.Length < 2)
+                {
+                    Console.WriteLine("Usage: motionboxes <file.avi> [frames] [outDir] [saveEveryN]");
+                    return 1;
+                }
+
+                var count = args.Length > 2 ? int.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture) : 100000;
+                var outDir = args.Length > 3 ? args[3] : Path.Combine(Path.GetTempPath(), "gv-rv-motionboxes");
+                var every = args.Length > 4 ? int.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture) : 25;
+                return MotionBoxes.Run(args[1], count, outDir, every);
             }
             case "h264diag":
             {

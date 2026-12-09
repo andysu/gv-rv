@@ -23,7 +23,8 @@ public sealed record AppSettings(
     double VideoSharpness = 0.0,
     double VideoShadows = 0.0,
     double VideoTemporalDnr = 0.0,
-    double VideoLocalContrast = 0.0)
+    double VideoLocalContrast = 0.0,
+    bool VideoMotionObjects = false)
 {
     public AppThemeMode ResolveThemeMode() =>
         ThemeMode ?? (IsDarkTheme ? AppThemeMode.Dark : AppThemeMode.Light);

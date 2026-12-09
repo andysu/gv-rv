@@ -6,12 +6,13 @@ using Avalonia.Media;
 
 namespace GvRv.UI;
 
-/// <summary>Shared realtime video filter flyout (enable/disable, deinterlace, sharpness, shadows, brightness, contrast, smoothness).</summary>
+/// <summary>Shared realtime video filter flyout (enable/disable, deinterlace, sharpness, shadows, brightness, contrast, smoothness) and the boxes of moving objects.</summary>
 public sealed class VideoAdjustFlyout
 {
     private readonly TextBlock _title = new() { FontWeight = FontWeight.SemiBold, FontSize = 13 };
     private readonly CheckBox _enabledCheck = new() { IsChecked = true };
     private readonly CheckBox _deinterlaceCheck = new();
+    private readonly CheckBox _motionObjectsCheck = new();
 
     private readonly TextBlock _localContrastLabel = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _localContrastValue = new() { Width = 44, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
@@ -70,6 +71,8 @@ public sealed class VideoAdjustFlyout
         panel.Children.Add(Row(_contrastLabel, _contrastValue, _contrastSlider));
         panel.Children.Add(Row(_smoothnessLabel, _smoothnessValue, _smoothnessSlider));
         panel.Children.Add(actions);
+        panel.Children.Add(new Separator { Margin = new Thickness(0, 2) });
+        panel.Children.Add(_motionObjectsCheck);
 
         Flyout = new Flyout
         {
@@ -79,6 +82,7 @@ public sealed class VideoAdjustFlyout
 
         _enabledCheck.IsCheckedChanged += (_, _) => OnToggleChanged();
         _deinterlaceCheck.IsCheckedChanged += (_, _) => OnToggleChanged();
+        _motionObjectsCheck.IsCheckedChanged += (_, _) => OnToggleChanged();
         _localContrastSlider.PropertyChanged += (_, e) => OnSliderPropertyChanged(e);
         _dnrSlider.PropertyChanged += (_, e) => OnSliderPropertyChanged(e);
         _sharpnessSlider.PropertyChanged += (_, e) => OnSliderPropertyChanged(e);
@@ -104,7 +108,8 @@ public sealed class VideoAdjustFlyout
         Sharpness: _sharpnessSlider.Value,
         Shadows: _shadowsSlider.Value,
         TemporalDnr: _dnrSlider.Value,
-        LocalContrast: _localContrastSlider.Value);
+        LocalContrast: _localContrastSlider.Value,
+        MotionObjects: _motionObjectsCheck.IsChecked == true);
 
     public event EventHandler<VideoAdjustOptions>? Adjusted;
 
@@ -124,6 +129,7 @@ public sealed class VideoAdjustFlyout
         _contrastLabel.Text = contrast;
         _smoothnessLabel.Text = smoothness;
         _nightButton.Content = uk ? "Ніч" : "Night";
+        _motionObjectsCheck.Content = uk ? "Рамки рухомих об'єктів" : "Boxes around moving objects";
         _resetButton.Content = reset;
     }
 
@@ -134,6 +140,7 @@ public sealed class VideoAdjustFlyout
         {
             _enabledCheck.IsChecked = options.Enabled;
             _deinterlaceCheck.IsChecked = options.Deinterlace;
+            _motionObjectsCheck.IsChecked = options.MotionObjects;
             _localContrastSlider.Value = Math.Clamp(options.LocalContrast, 0.0, 1.0);
             _dnrSlider.Value = Math.Clamp(options.TemporalDnr, 0.0, 1.0);
             _sharpnessSlider.Value = Math.Clamp(options.Sharpness, 0.0, 1.0);
@@ -151,7 +158,8 @@ public sealed class VideoAdjustFlyout
 
     private void ApplyPresetAndCommit(VideoAdjustOptions preset)
     {
-        SetValues(preset);
+        // Presets change the picture; the boxes of moving objects stay as they are.
+        SetValues(preset with { MotionObjects = _motionObjectsCheck.IsChecked == true });
         var current = CurrentOptions;
         Adjusted?.Invoke(this, current);
         Committed?.Invoke(this, current);

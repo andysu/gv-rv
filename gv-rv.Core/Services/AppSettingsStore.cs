@@ -129,7 +129,14 @@ public sealed class AppSettingsStore
             RemoteViewLogPort: remoteViewLogPort,
             RemoteDaysToLoad: remoteDays,
             RemoteUsername: remoteUsername,
-            RemoteEncryptedPassword: remoteEncryptedPassword);
+            RemoteEncryptedPassword: remoteEncryptedPassword,
+            VideoFilterEnabled: source.VideoFilterEnabled,
+            VideoDeinterlace: source.VideoDeinterlace,
+            VideoSharpness: ClampFinite(source.VideoSharpness, 0.0, 1.0, 0.0),
+            VideoShadows: ClampFinite(source.VideoShadows, 0.0, 1.0, 0.0),
+            VideoTemporalDnr: ClampFinite(source.VideoTemporalDnr, 0.0, 1.0, 0.0),
+            VideoLocalContrast: ClampFinite(source.VideoLocalContrast, 0.0, 1.0, 0.0),
+            VideoMotionObjects: source.VideoMotionObjects);
     }
 
     public static string NormalizeLanguage(string? languageCode) =>

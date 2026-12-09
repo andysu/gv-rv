@@ -34,11 +34,14 @@ public partial class LiveTile : UserControl
     private VideoAdjustOptions _adjust = VideoAdjustOptions.Default;
     private readonly VideoFilterWorker _filterWorker;
     private bool _filterWorkerUsed;
+    private readonly MotionBoxOverlay _motionOverlay = new();
     private int _filteredQueued;
 
     public LiveTile()
     {
         InitializeComponent();
+        var videoGrid = (Panel)VideoImage.Parent!;
+        videoGrid.Children.Insert(videoGrid.Children.IndexOf(VideoImage) + 1, _motionOverlay);
         _filterWorker = new VideoFilterWorker(
             () =>
             {
@@ -126,6 +129,7 @@ public partial class LiveTile : UserControl
         }
 
         _filterWorker.Reset();
+        _motionOverlay.Clear();
         _motion.Reset();
         ShowMotion(false);
 
@@ -261,7 +265,8 @@ public partial class LiveTile : UserControl
             timestamp = _latestTimestamp;
             EnsureBitmap(width, height);
 
-            // Deinterlacing, noise reduction, local contrast and sharpening run outside the UI thread.
+            // Deinterlacing, noise reduction, local contrast, sharpening and the moving-object search run outside the
+            // UI thread.
             if (VideoFilterWorker.IsNeeded(_adjust))
             {
                 _filterWorkerUsed = true;
@@ -270,6 +275,7 @@ public partial class LiveTile : UserControl
             else
             {
                 ResetFilter();
+                _motionOverlay.Clear();
                 using var buffer = _bitmap!.Lock();
                 unsafe
                 {
@@ -291,12 +297,13 @@ public partial class LiveTile : UserControl
     private void ShowFilteredFrame()
     {
         Interlocked.Exchange(ref _filteredQueued, 0);
-        if (!IsStreaming || !_filterWorkerUsed || !_filterWorker.TryTakeResult(out var pixels, out var width, out var height))
+        if (!IsStreaming || !_filterWorkerUsed || !_filterWorker.TryTakeResult(out var pixels, out var width, out var height, out var boxes))
         {
             return;
         }
 
         EnsureBitmap(width, height);
+        _motionOverlay.SetBoxes(boxes, width, height);
         using (var buffer = _bitmap!.Lock())
         {
             unsafe

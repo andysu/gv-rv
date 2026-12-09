@@ -1158,7 +1158,8 @@ public partial class MainWindow : Window
             s.VideoSharpness,
             s.VideoShadows,
             s.VideoTemporalDnr,
-            s.VideoLocalContrast);
+            s.VideoLocalContrast,
+            s.VideoMotionObjects);
         _videoAdjust.SetValues(initial);
         ApplyVideoAdjust(initial);
 
@@ -1174,13 +1175,14 @@ public partial class MainWindow : Window
             VideoSharpness = options.Sharpness,
             VideoShadows = options.Shadows,
             VideoTemporalDnr = options.TemporalDnr,
-            VideoLocalContrast = options.LocalContrast
+            VideoLocalContrast = options.LocalContrast,
+            VideoMotionObjects = options.MotionObjects
         });
     }
 
     private void ApplyVideoAdjust(VideoAdjustOptions options)
     {
-        if (!options.IsIdentity && this.TryFindResource("AccentBrush", ActualThemeVariant, out var accent) && accent is global::Avalonia.Media.IBrush brush)
+        if ((!options.IsIdentity || options.MotionObjects) && this.TryFindResource("AccentBrush", ActualThemeVariant, out var accent) && accent is global::Avalonia.Media.IBrush brush)
         {
             VideoAdjustButton.Foreground = brush;
         }
