@@ -130,6 +130,7 @@
                               Margin="0,0,8,0"
                               ToolTip="{Binding [ClassicSwitchThemeToolTip], Source={x:Static loc:Loc.Instance}}"
                               SelectionChanged="ThemeComboBox_SelectionChanged">
+                        <ComboBoxItem Content="{Binding [ThemeSystem], Source={x:Static loc:Loc.Instance}}" Tag="System" />
                         <ComboBoxItem Content="{Binding [ThemeDay], Source={x:Static loc:Loc.Instance}}" Tag="Light" />
                         <ComboBoxItem Content="{Binding [ThemeNight], Source={x:Static loc:Loc.Instance}}" Tag="Dark" />
                         <ComboBoxItem Content="{Binding [ThemeClassic], Source={x:Static loc:Loc.Instance}}" Tag="ClassicViewLog" />

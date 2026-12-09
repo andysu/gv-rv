@@ -58,11 +58,11 @@ Linux and macOS use the same code (Avalonia), so the table compares Windows with
 | Brightness, contrast, smoothing | yes | yes |
 | Filters: deinterlace, 3D DNR, CLAHE, sharpness, shadows, **Night** | live view; in the archive, recordings played from the server while they download | yes |
 | Boxes around moving objects | live view; in the archive, recordings played from the server while they download | yes |
-| Themes | Day, Night, ViewLog (archive) | System, Day, Night |
+| Themes | System, Day, Night, ViewLog (archive) | System, Day, Night |
 | Update check | yes (archive) | no |
 | Password storage | DPAPI | Secret Service / Keychain, fallback: a file readable only by the user |
 
-Moving the missing features is planned in items 88–90 of [`TODO.md`](TODO.md). On Windows the full filter and the boxes for local and already downloaded recordings are not planned: `MediaElement` plays them, and only brightness, contrast and smoothing apply to them.
+Moving the missing features is planned in items 89–90 of [`TODO.md`](TODO.md). On Windows the full filter and the boxes for local and already downloaded recordings are not planned: `MediaElement` plays them, and only brightness, contrast and smoothing apply to them.
 
 ### Archive, recording tree and recovery of damaged AVI files
 - **Fast parallel indexing (`ArchiveIndexer`):** scans folders and file-name metadata on several threads without opening each video at startup.
@@ -89,7 +89,7 @@ Moving the missing features is planned in items 88–90 of [`TODO.md`](TODO.md).
 - **Picture correction on the GPU (`VideoAdjust.ps` / `VideoAdjustmentEffect`):** a built-in HLSL pixel shader (`ps_2_0`) + `BitmapScalingMode="Fant"` adjusts **Brightness**, **Contrast** and **Smoothing** without extra CPU load (with default settings the shader is switched off).
 - **Picture filter and boxes around moving objects:** the **Video** button opens a bar under the grid with the same settings and **Night** / **Reset** presets as the filter panel of the other applications, and the moving object boxes checkbox; the settings are saved. The full filter and the boxes work for recordings played from the server while they download: the application shows these frames itself. Local and already downloaded recordings are played by `MediaElement`, and only brightness, contrast and smoothing (the shader above) apply to them. The boxes are off at `4x` and `8x` and start again after a jump to another moment.
 - **Saving the active clip:** the **Save Clip...** button exports the current active segment to a local `.avi` file (rebuilding the index if needed).
-- **Themes, languages and updates:** choice of the **Day** (`Light`), **Night** (`Dark`) or **ViewLog** (`ClassicViewLog` — silver body, blue LCD display) theme in the **Theme** list of the top bar; in **ViewLog** mode you return to **Day** / **Night** with the round theme button (moon icon) on the right vertical bar, which opens the theme menu. Live switching between **EN / UK**, saving of user settings, checking for and downloading updates from **GitHub Releases**.
+- **Themes, languages and updates:** choice of the **System** (follows the light or dark mode of Windows and changes with it without a restart), **Day** (`Light`), **Night** (`Dark`) or **ViewLog** (`ClassicViewLog` — silver body, blue LCD display) theme in the **Theme** list of the top bar; in **ViewLog** mode you return to another theme with the round theme button (moon icon) on the right vertical bar, which opens the theme menu. Live switching between **EN / UK**, saving of user settings, checking for and downloading updates from **GitHub Releases**.
 
 ### Live view (`gv-live`, separate application)
 - **Separate `win-x86` WPF application** in the solution (`gv-live`), only for watching cameras in real time without loading the archive interface.
@@ -97,7 +97,7 @@ Moving the missing features is planned in items 88–90 of [`TODO.md`](TODO.md).
 - **Controls and interface:**
   - choice of **`Stream 1`** (full resolution) or **`Stream 2`** (`320x240`) with an immediate restart of the active cameras;
   - adaptive **`Auto`** grid and fixed **`1 / 4 / 6 / 8`** camera layouts; the camera panel collapses after connection to give the video the whole window; double click on a tile for full screen;
-  - OSD over each camera (name, actual resolution, FPS, frame time, status), **Day / Night** themes, **EN / UK** localisation and DPAPI-protected credentials in `gv-live.settings.json`.
+  - OSD over each camera (name, actual resolution, FPS, frame time, status), **System / Day / Night** themes (the **Theme** button opens the menu; System follows the light or dark mode of Windows), **EN / UK** localisation and DPAPI-protected credentials in `gv-live.settings.json`.
   - the **Video Adjust** button opens the same filter panel as in the Avalonia applications: picture filters, the **Night** and **Reset** presets, boxes around moving objects; the settings apply to all tiles and are saved; while anything is on, the button text has the accent colour;
   - when the server reports motion on a camera, the tile gets a green frame along its edge, held for 2 s after the motion ends.
 
@@ -226,7 +226,7 @@ gv-rv/
 ├── gv-live/                            # Separate WPF Live View client (win-x86, EN/UK)
 │   ├── Localization/Loc.cs             # Localisation switch (EN / UK)
 │   ├── Resources/Strings(.uk).resx     # EN / UK string resources
-│   ├── Themes/                         # DarkTheme / LightTheme / ThemeManager
+│   ├── Themes/                         # DarkTheme / LightTheme / ThemeManager / WindowsAppTheme (Windows mode, shared with gv-rv)
 │   └── Views/
 │       ├── LiveConnectDialog.xaml(.cs) # Connection dialog (4550 / 5550, DPAPI)
 │       ├── LiveTileControl.xaml(.cs)   # Live stream tile (WriteableBitmap, OSD, FPS, filter, motion frame)

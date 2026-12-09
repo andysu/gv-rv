@@ -477,16 +477,47 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Theme menu: System (follows Windows), Day, Night — as in the Avalonia application.</summary>
     private void OnToggleThemeClick(object sender, RoutedEventArgs e)
     {
-        var next = ThemeManager.CurrentTheme == AppThemeMode.Dark
-            ? AppThemeMode.Light
-            : AppThemeMode.Dark;
-        ThemeManager.ApplyTheme(next);
+        var button = (Button)sender;
+        var menu = new ContextMenu
+        {
+            PlacementTarget = button,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom
+        };
+
+        (AppThemeMode Mode, string Key)[] items =
+        [
+            (AppThemeMode.System, "ThemeSystem"),
+            (AppThemeMode.Light, "ThemeDay"),
+            (AppThemeMode.Dark, "ThemeNight")
+        ];
+
+        foreach (var (mode, key) in items)
+        {
+            var item = new MenuItem
+            {
+                Header = Loc.Instance[key],
+                IsCheckable = true,
+                IsChecked = ThemeManager.SelectedTheme == mode
+            };
+            var selected = mode;
+            item.Click += (_, _) => SelectTheme(selected);
+            menu.Items.Add(item);
+        }
+
+        // Not attached as the button's ContextMenu: a right click would open this menu again with stale checks.
+        menu.IsOpen = true;
+    }
+
+    private void SelectTheme(AppThemeMode mode)
+    {
+        ThemeManager.ApplyTheme(mode);
         App.SaveSettings(App.CurrentSettings with
         {
-            ThemeMode = next,
-            IsDarkTheme = next == AppThemeMode.Dark
+            ThemeMode = ThemeManager.SelectedTheme,
+            IsDarkTheme = ThemeManager.SelectedTheme == AppThemeMode.Dark
         });
     }
 

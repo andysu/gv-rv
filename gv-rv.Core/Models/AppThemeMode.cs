@@ -9,6 +9,6 @@ public enum AppThemeMode
     Dark = 1,
     ClassicViewLog = 2,
 
-    /// <summary>Follow the operating system appearance (Avalonia apps); WPF apps treat it as <see cref="Light"/>.</summary>
+    /// <summary>Follow the operating system appearance (light or dark), also when it changes while the app runs.</summary>
     System = 3
 }

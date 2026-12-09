@@ -1,11 +1,13 @@
 using System.ComponentModel;
 using System.Windows;
 using GvRv.Core.Models;
+using GvRv.Wpf;
 
 namespace GvRv.Themes;
 
 /// <summary>
-/// Manages Light (Day), Dark (Night), and ClassicViewLog resource dictionaries at runtime.
+/// Manages Light (Day), Dark (Night), and ClassicViewLog resource dictionaries at runtime; System follows the app
+/// mode of Windows (Light or Dark) and changes with it.
 /// </summary>
 public sealed class ThemeManager : INotifyPropertyChanged
 {
@@ -14,6 +16,8 @@ public sealed class ThemeManager : INotifyPropertyChanged
     private static readonly Uri ClassicViewLogUri = new("Themes/ClassicViewLogTheme.xaml", UriKind.Relative);
 
     private AppThemeMode _currentTheme = AppThemeMode.Light;
+    private AppThemeMode _effectiveTheme = AppThemeMode.Light;
+    private bool _followingWindows;
 
     private ThemeManager()
     {
@@ -23,41 +27,43 @@ public sealed class ThemeManager : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public AppThemeMode CurrentTheme
-    {
-        get => _currentTheme;
-        private set
-        {
-            if (_currentTheme == value)
-            {
-                return;
-            }
+    /// <summary>The chosen theme, including System.</summary>
+    public AppThemeMode CurrentTheme => _currentTheme;
 
-            _currentTheme = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentTheme)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsDark)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsClassicViewLog)));
-        }
-    }
+    /// <summary>The theme shown: Light, Dark or ClassicViewLog.</summary>
+    public AppThemeMode EffectiveTheme => _effectiveTheme;
 
-    public bool IsDark => CurrentTheme == AppThemeMode.Dark;
+    public bool IsDark => EffectiveTheme == AppThemeMode.Dark;
 
-    public bool IsClassicViewLog => CurrentTheme == AppThemeMode.ClassicViewLog;
+    public bool IsClassicViewLog => EffectiveTheme == AppThemeMode.ClassicViewLog;
 
     public void ApplyTheme(bool isDark) =>
         ApplyTheme(isDark ? AppThemeMode.Dark : AppThemeMode.Light);
 
     public void ApplyTheme(AppThemeMode mode)
     {
+        if (mode == AppThemeMode.System && !_followingWindows)
+        {
+            _followingWindows = true;
+            WindowsAppTheme.Changed += (_, _) =>
+            {
+                if (_currentTheme == AppThemeMode.System && Resolve(AppThemeMode.System) != _effectiveTheme)
+                {
+                    ApplyTheme(AppThemeMode.System);
+                }
+            };
+        }
+
+        var effective = Resolve(mode);
         var app = Application.Current;
         if (app is null)
         {
-            CurrentTheme = mode;
+            SetState(mode, effective);
             return;
         }
 
         var merged = app.Resources.MergedDictionaries;
-        var targetUri = mode switch
+        var targetUri = effective switch
         {
             AppThemeMode.Dark => DarkUri,
             AppThemeMode.ClassicViewLog => ClassicViewLogUri,
@@ -77,7 +83,29 @@ public sealed class ThemeManager : INotifyPropertyChanged
         }
 
         merged.Insert(0, new ResourceDictionary { Source = targetUri });
-        CurrentTheme = mode;
+        SetState(mode, effective);
+    }
+
+    private static AppThemeMode Resolve(AppThemeMode mode) => mode switch
+    {
+        AppThemeMode.System => WindowsAppTheme.IsDark() ? AppThemeMode.Dark : AppThemeMode.Light,
+        AppThemeMode.Dark or AppThemeMode.ClassicViewLog => mode,
+        _ => AppThemeMode.Light
+    };
+
+    private void SetState(AppThemeMode mode, AppThemeMode effective)
+    {
+        if (_currentTheme == mode && _effectiveTheme == effective)
+        {
+            return;
+        }
+
+        _currentTheme = mode;
+        _effectiveTheme = effective;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentTheme)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EffectiveTheme)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsDark)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsClassicViewLog)));
     }
 
     public void CycleTheme()

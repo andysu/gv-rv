@@ -27,6 +27,8 @@
     <EmbeddedResource Include="Shaders\VideoAdjust.ps" />
     <!-- Boxes of moving objects over the picture: the same control as in gv-live. -->
     <Compile Include="..\gv-live\Views\MotionBoxOverlay.cs" Link="Views\MotionBoxOverlay.cs" />
+    <!-- Light or dark mode of Windows for the "System" theme: the same code as in gv-live. -->
+    <Compile Include="..\gv-live\Themes\WindowsAppTheme.cs" Link="Themes\WindowsAppTheme.cs" />
     <Resource Include="Resources\gv-rv.ico" />
   </ItemGroup>
 

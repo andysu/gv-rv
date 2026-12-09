@@ -2012,6 +2012,7 @@ public partial class MainWindow : Window
 
         (AppThemeMode Mode, string Key)[] items =
         [
+            (AppThemeMode.System, "ThemeSystem"),
             (AppThemeMode.Light, "ThemeDay"),
             (AppThemeMode.Dark, "ThemeNight"),
             (AppThemeMode.ClassicViewLog, "ThemeClassic")
@@ -2030,7 +2031,7 @@ public partial class MainWindow : Window
             menu.Items.Add(menuItem);
         }
 
-        ClassicThemeButton.ContextMenu = menu;
+        // Not attached as the button's ContextMenu: a right click would open this menu again with stale checks.
         menu.IsOpen = true;
     }
 
@@ -2362,9 +2363,10 @@ public partial class MainWindow : Window
         _isInitializingTheme = true;
         ThemeComboBox.SelectedIndex = ThemeManager.Instance.CurrentTheme switch
         {
-            AppThemeMode.Dark => 1,
-            AppThemeMode.ClassicViewLog => 2,
-            _ => 0
+            AppThemeMode.System => 0,
+            AppThemeMode.Dark => 2,
+            AppThemeMode.ClassicViewLog => 3,
+            _ => 1
         };
         _isInitializingTheme = false;
     }
