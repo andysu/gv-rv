@@ -201,6 +201,9 @@ public sealed class VideoAdjustFlyout
 
     private static StackPanel Row(TextBlock label, TextBlock value, Slider slider)
     {
+        // A long label (Ukrainian «Шумодав / Анти-флікер (3D DNR)») goes on to a second line instead of being cut off.
+        label.TextWrapping = TextWrapping.Wrap;
+        value.VerticalAlignment = VerticalAlignment.Top;
         var header = new DockPanel();
         DockPanel.SetDock(value, Dock.Right);
         header.Children.Add(value);
