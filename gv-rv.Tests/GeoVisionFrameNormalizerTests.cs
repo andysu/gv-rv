@@ -51,6 +51,20 @@ public class GeoVisionFrameNormalizerTests
         Assert.False(GeoVisionFrameNormalizer.HasMarker(MarkedKeyFrameHead.AsSpan(0, 4)));
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void Normalize_SmallH264FrameWithoutMask_IsNotUnmasked(int startCodeLength)
+    {
+        // Item 77: small predicted frames of a dark picture come with a plain start code; unmasking them broke
+        // decoding until the next key frame.
+        var plain = Nal(0x41, 250)[(4 - startCodeLength)..];
+        byte[] wrapped = [.. GeoVisionFrameNormalizer.H264ArchiveMarker, .. plain, .. ArchiveTrailer];
+
+        Assert.Equal(plain, GeoVisionFrameNormalizer.Normalize(wrapped));
+        Assert.Equal(plain, GeoVisionFrameNormalizer.NormalizeInPlace((byte[])wrapped.Clone()).ToArray());
+    }
+
     [Fact]
     public void NormalizeInPlace_MatchesCopy()
     {
@@ -103,10 +117,12 @@ public class GeoVisionFrameNormalizerTests
         return nal;
     }
 
+    // As the server sends them: a slice shorter than the masked length comes without the mask (item 77).
     private static byte[] Wrap(ReadOnlySpan<byte> marker, byte[] plain, byte[] trailer)
     {
         byte[] body = [.. plain, .. trailer];
-        for (var i = 0; i < Math.Min(GeoVisionFrameNormalizer.H264MaskedLength, body.Length); i++)
+        var masked = plain.Length < GeoVisionFrameNormalizer.H264MaskedLength ? 0 : GeoVisionFrameNormalizer.H264MaskedLength;
+        for (var i = 0; i < masked; i++)
         {
             body[i] ^= GeoVisionFrameNormalizer.MaskKey;
         }
@@ -116,8 +132,9 @@ public class GeoVisionFrameNormalizerTests
 
     public static TheoryData<int, string> H264Cases => new()
     {
-        { 500, "live" }, { 384, "live" }, { 100, "live" },
-        { 500, "archive" }, { 100, "archive" }, { 500, "archive-key" }, { 300, "archive-key" },
+        { 500, "live" }, { 384, "live" }, { 383, "live" }, { 100, "live" },
+        { 500, "archive" }, { 384, "archive" }, { 383, "archive" }, { 100, "archive" },
+        { 500, "archive-key" }, { 300, "archive-key" },
     };
 
     [Theory]

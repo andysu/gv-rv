@@ -28,7 +28,9 @@ public enum GeoVisionFrameVariant
 /// Turns a GeoVision frame into a plain MPEG-4 Part 2 or H.264 Annex B frame that a standard decoder (FFmpeg) accepts:
 /// removes the marker, the XOR mask over the start of the bitstream and, for H.264, the trailer. An H.264 frame holds
 /// exactly one slice; everything from the next start code after it is GeoVision data (a NAL unit cannot contain a
-/// start code, so the boundary is exact). Frames without a marker are returned as they are. The VFW GeoCodec expects
+/// start code, so the boundary is exact). An H.264 frame whose slice is shorter than the masked length (small
+/// predicted frames of a dark, still picture) comes without the mask: such a frame already starts with a start code
+/// and is not unmasked (item 77). Frames without a marker are returned as they are. The VFW GeoCodec expects
 /// the wrapped form, so frames for it must not be normalized. See <c>docs/archive-format.md</c> (section 4) and
 /// <c>docs/remote-live-protocol.md</c> (section 3.1).
 /// </summary>
@@ -121,7 +123,8 @@ public static class GeoVisionFrameNormalizer
     /// <summary>Unmasks the bitstream after the marker and returns its length without the H.264 trailer.</summary>
     private static int Unwrap(Span<byte> body, GeoVisionFrameVariant variant)
     {
-        var masked = Math.Min(IsH264(variant) ? H264MaskedLength : Mpeg4MaskedLength, body.Length);
+        // A masked bitstream starts with a masked start code; a bitstream that starts with a plain one has no mask.
+        var masked = StartsWithStartCode(body) ? 0 : Math.Min(IsH264(variant) ? H264MaskedLength : Mpeg4MaskedLength, body.Length);
         for (var i = 0; i < masked; i++)
         {
             body[i] ^= MaskKey;
@@ -129,6 +132,9 @@ public static class GeoVisionFrameNormalizer
 
         return IsH264(variant) ? LengthThroughFirstSlice(body) : body.Length;
     }
+
+    private static bool StartsWithStartCode(ReadOnlySpan<byte> body) =>
+        body.StartsWith(StartCode) || (body.Length > StartCode.Length && body[0] == 0 && body[1..].StartsWith(StartCode));
 
     /// <summary>
     /// Length of an H.264 Annex B stream up to the end of its first slice (NAL type 1 or 5): the next start code and the
