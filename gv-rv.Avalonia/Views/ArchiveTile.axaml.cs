@@ -25,6 +25,13 @@ public partial class ArchiveTile : UserControl
     private string? _messageDetail;
     private DateTime? _frameTime;
     private bool _endReported;
+    private bool _fullyReadReported;
+    private RemotePlaybackSession? _prepared;
+    private ArchiveSegment? _preparedSegment;
+    private int _preparedSlot = -1;
+    private Task? _preparedOpen;
+    private double _preparedSpeed = 1.0;
+    private CancellationTokenSource? _preparedCts;
     private bool _narrow;
     private VideoAdjustOptions _adjust = VideoAdjustOptions.Default;
     private PlaybackFrame? _lastFrame;
@@ -72,6 +79,12 @@ public partial class ArchiveTile : UserControl
 
     public event EventHandler? TileSelected;
 
+    /// <summary>Raised once per session when every frame of the current recording has been read from the server.</summary>
+    public event EventHandler<ArchiveSegment>? SessionFullyRead;
+
+    /// <summary>The current recording has been read to the end (its connection is free for the next one).</summary>
+    public bool IsFullyRead => _session?.IsFullyRead == true;
+
     public int? CameraId { get; private set; }
 
     public ArchiveSegment? Segment { get; private set; }
@@ -109,23 +122,71 @@ public partial class ArchiveTile : UserControl
     }
 
     /// <summary>Plays <paramref name="segment"/> from <paramref name="offset"/> in a new session (the old one is closed).</summary>
-    public async Task LoadAsync(int cameraId, ArchiveSegment segment, RemotePlaybackSession session, int slot, TimeSpan offset, bool autoPlay)
+    /// <summary>
+    /// Plays <paramref name="session"/>; the tile owns it from now on. <paramref name="preparedOpen"/> is the open already
+    /// started by <see cref="PrepareNext"/>: the previous picture stays until the first frame, which is then due at once.
+    /// </summary>
+    public async Task LoadAsync(
+        int cameraId,
+        ArchiveSegment segment,
+        RemotePlaybackSession session,
+        int slot,
+        TimeSpan offset,
+        bool autoPlay,
+        Task? preparedOpen = null,
+        double speed = 1.0)
     {
-        StopSession();
+        StopSession(keepPrepared: preparedOpen is not null);
         var generation = ++_loadGeneration;
         CameraId = cameraId;
         Segment = segment;
         SessionSlot = slot;
         _session = session;
         _endReported = false;
-        ShowMessage("LoadingSegment");
+        _fullyReadReported = false;
+        if (!session.IsOpen)
+        {
+            ShowMessage("LoadingSegment");
+        }
+
         ApplyTexts();
         try
         {
-            await session.OpenAsync(offset > TimeSpan.Zero ? offset : null);
+            if (preparedOpen is not null)
+            {
+                try
+                {
+                    await preparedOpen;
+                }
+                catch (Exception) when (generation == _loadGeneration)
+                {
+                    // Opened again below.
+                }
+            }
+
+            if (!session.IsOpen && generation == _loadGeneration)
+            {
+                await session.OpenAsync(offset > TimeSpan.Zero ? offset : null);
+            }
+
             if (generation != _loadGeneration)
             {
                 return;
+            }
+
+            if (preparedOpen is not null)
+            {
+                // Prepared from the start at the speed of that moment: move to the requested place and speed.
+                if (offset > TimeSpan.Zero)
+                {
+                    await session.SeekAsync(offset);
+                }
+
+                await session.SetSpeedAsync(speed);
+                if (generation != _loadGeneration)
+                {
+                    return;
+                }
             }
 
             if (autoPlay)
@@ -170,8 +231,81 @@ public partial class ArchiveTile : UserControl
     public Task SetSpeedAsync(double speed)
     {
         _speed = speed;
+        if (_prepared is not null && IsKeyFramesOnly(speed) != IsKeyFramesOnly(_preparedSpeed))
+        {
+            // Switching to or from key frames only restarts reading and drops what was prepared: prepare it again.
+            DiscardPrepared();
+            _fullyReadReported = false;
+        }
+
         return _session?.SetSpeedAsync(speed) ?? Task.CompletedTask;
     }
+
+    private static bool IsKeyFramesOnly(double speed) => speed >= new RemotePlaybackOptions().KeyFramesOnlyFromSpeed;
+
+    /// <summary>
+    /// Opens (paused) the session of the next recording on the tile's other connection, so it follows the current one
+    /// without a pause. Replaces a previously prepared one.
+    /// </summary>
+    public void PrepareNext(ArchiveSegment segment, RemotePlaybackSession session, int slot, double speed)
+    {
+        DiscardPrepared();
+        _preparedSpeed = speed;
+        var cts = new CancellationTokenSource();
+        _preparedCts = cts;
+        _prepared = session;
+        _preparedSegment = segment;
+        _preparedSlot = slot;
+        _preparedOpen = session.OpenAsync(null, cts.Token);
+        _preparedOpen.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+    }
+
+    /// <summary>Connection slot of the prepared session, if there is one.</summary>
+    public int? PreparedSlot => _prepared is null ? null : _preparedSlot;
+
+    public bool HasPrepared(ArchiveSegment segment) => _prepared is not null && SameSegment(_preparedSegment, segment);
+
+    /// <summary>Hands over the prepared session of <paramref name="segment"/>; the caller passes it to <see cref="LoadAsync"/>.</summary>
+    public bool TryTakePrepared(ArchiveSegment segment, out RemotePlaybackSession session, out int slot, out Task openTask)
+    {
+        if (_prepared is { Error: null } prepared && SameSegment(_preparedSegment, segment) && _preparedOpen is { } open)
+        {
+            session = prepared;
+            slot = _preparedSlot;
+            openTask = open;
+            _prepared = null;
+            _preparedSegment = null;
+            _preparedSlot = -1;
+            _preparedOpen = null;
+            _preparedCts?.Dispose();
+            _preparedCts = null;
+            return true;
+        }
+
+        session = null!;
+        slot = -1;
+        openTask = Task.CompletedTask;
+        return false;
+    }
+
+    private void DiscardPrepared()
+    {
+        var prepared = _prepared;
+        _preparedCts?.Cancel();
+        _preparedCts?.Dispose();
+        _preparedCts = null;
+        _prepared = null;
+        _preparedSegment = null;
+        _preparedSlot = -1;
+        _preparedOpen = null;
+        if (prepared is not null)
+        {
+            _ = prepared.DisposeAsync().AsTask();
+        }
+    }
+
+    private static bool SameSegment(ArchiveSegment? a, ArchiveSegment b) =>
+        a is not null && a.CameraId == b.CameraId && a.StartTime == b.StartTime;
 
     /// <summary>Closes the session and keeps the camera number.</summary>
     public void Stop() => Assign(CameraId);
@@ -219,6 +353,12 @@ public partial class ArchiveTile : UserControl
             {
                 ShowMessage(null);
             }
+        }
+
+        if (!_fullyReadReported && session.IsFullyRead && Segment is { } read)
+        {
+            _fullyReadReported = true;
+            SessionFullyRead?.Invoke(this, read);
         }
 
         switch (session.State)
@@ -331,8 +471,13 @@ public partial class ArchiveTile : UserControl
     private void UpdateTimeText() =>
         TimestampText.Text = _frameTime is { } time ? Osd.Timestamp(time, _narrow) : string.Empty;
 
-    private void StopSession()
+    private void StopSession(bool keepPrepared = false)
     {
+        if (!keepPrepared)
+        {
+            DiscardPrepared();
+        }
+
         _filterWorker.Reset();
         _loadGeneration++;
         _renderTimer.Stop();
