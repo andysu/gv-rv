@@ -22,10 +22,11 @@ public sealed class PlatformAbstractionsTests : IDisposable
     public void SettingsDirectory_PerPlatform()
     {
         Assert.Equal("/opt/gv-rv", AppPaths.GetSettingsDirectory(true, false, "/opt/gv-rv", "/x", "/home/u"));
-        Assert.Equal("/home/u/Library/Application Support/gv-rv", AppPaths.GetSettingsDirectory(false, true, "/app", null, "/home/u"));
-        Assert.Equal("/cfg/gv-rv", AppPaths.GetSettingsDirectory(false, false, "/app", "/cfg", "/home/u"));
-        Assert.Equal("/home/u/.config/gv-rv", AppPaths.GetSettingsDirectory(false, false, "/app", null, "/home/u"));
-        Assert.Equal("/home/u/.config/gv-rv", AppPaths.GetSettingsDirectory(false, false, "/app", "relative", "/home/u"));
+        // Path.Combine as in AppPaths: on Windows the simulated macOS/Linux paths are joined with '\'.
+        Assert.Equal(Path.Combine("/home/u", "Library", "Application Support", "gv-rv"), AppPaths.GetSettingsDirectory(false, true, "/app", null, "/home/u"));
+        Assert.Equal(Path.Combine("/cfg", "gv-rv"), AppPaths.GetSettingsDirectory(false, false, "/app", "/cfg", "/home/u"));
+        Assert.Equal(Path.Combine("/home/u", ".config", "gv-rv"), AppPaths.GetSettingsDirectory(false, false, "/app", null, "/home/u"));
+        Assert.Equal(Path.Combine("/home/u", ".config", "gv-rv"), AppPaths.GetSettingsDirectory(false, false, "/app", "relative", "/home/u"));
     }
 
     [Fact]
@@ -67,7 +68,12 @@ public sealed class PlatformAbstractionsTests : IDisposable
     public void UnixSecretStore_ReadsLegacyBase64AndRejectsDpapi()
     {
         var store = Unix(new FakeKeyring());
-        Assert.Equal("old", store.Unprotect("k", Convert.ToBase64String(Encoding.UTF8.GetBytes("old"))));
+        // Legacy Base64 came from older non-Windows builds; on Windows SecretProtector reads only DPAPI values.
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal("old", store.Unprotect("k", Convert.ToBase64String(Encoding.UTF8.GetBytes("old"))));
+        }
+
         Assert.Equal(string.Empty, store.Unprotect("k", "dpapi:AAAA"));
         Assert.Equal(string.Empty, store.Unprotect("k", "keyring:k"));
     }
