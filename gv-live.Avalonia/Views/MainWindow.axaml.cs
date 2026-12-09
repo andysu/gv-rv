@@ -3,6 +3,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using GvRv.Core.Models;
 using GvRv.Core.Services;
+using GvRv.Imaging;
 using GvRv.UI;
 using static GvRv.UI.Ui;
 

@@ -6,6 +6,7 @@ using Avalonia.Platform;
 using Avalonia.Threading;
 using GvRv.Core.Models;
 using GvRv.Core.Services;
+using GvRv.Imaging;
 using GvRv.UI;
 
 namespace GvRv.Avalonia.Views;

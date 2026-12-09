@@ -7,6 +7,7 @@ using Avalonia.Platform;
 using Avalonia.Threading;
 using GvRv.Core.Models;
 using GvRv.Core.Services;
+using GvRv.Imaging;
 using GvRv.Media.FFmpeg;
 using GvRv.UI;
 

@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
-namespace GvRv.UI;
+namespace GvRv.Imaging;
 
 /// <summary>
 /// Picture filters for a video tile, frame after frame (item 81). Order:

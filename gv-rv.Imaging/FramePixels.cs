@@ -1,4 +1,4 @@
-namespace GvRv.UI;
+namespace GvRv.Imaging;
 
 public readonly record struct VideoAdjustOptions(
     double Brightness = 0.0,

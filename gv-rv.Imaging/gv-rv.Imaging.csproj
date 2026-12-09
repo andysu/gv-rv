@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Picture processing without a UI framework: shared by the Avalonia applications (Linux, macOS) and the WPF
+       applications (Windows, x86). Picture filters, the background filter worker and the moving object search. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>GvRv.Imaging</RootNamespace>
+    <AssemblyName>gv-rv.Imaging</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

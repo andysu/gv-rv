@@ -1,4 +1,4 @@
-using GvRv.UI;
+using GvRv.Imaging;
 using Xunit;
 
 namespace GvRv.Tests;

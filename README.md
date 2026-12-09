@@ -142,7 +142,7 @@ Linux і macOS використовують один і той самий код
 ```text
 gv-rv/
 ├── gv-rv.sln                           # Рішення .NET 10 (Debug|x86, Release|x86)
-├── gv-rv.xplat.slnf                    # Фільтр рішення без WPF для Linux/macOS (Core, Media.FFmpeg, UI.Avalonia, обидва застосунки Avalonia, Tests)
+├── gv-rv.xplat.slnf                    # Фільтр рішення без WPF для Linux/macOS (Core, Media.FFmpeg, Imaging, UI.Avalonia, обидва застосунки Avalonia, Tests)
 ├── global.json                         # Версія SDK (.NET 10)
 ├── Directory.Build.props               # Поточна версія збірки (<Version>)
 ├── build.ps1                           # Тести, publish (win-x86, EN/UK) та Inno Setup інсталятор
@@ -200,6 +200,11 @@ gv-rv/
 │       ├── VfwFrameDecoder.cs          # Потоковий VFW-декодер кадрів (msvfw32.dll -> BGR24)
 │       └── VideoKeyFrameDetector.cs    # Визначення ключових кадрів за потоком MPEG-4 / H.264
 ├── gv-rv.Media.FFmpeg/                 # Декодер кадрів через FFmpeg (net10.0, Linux/macOS): FfmpegFrameDecoder -> BGR24
+├── gv-rv.Imaging/                      # Обробка картинки без UI (net10.0): спільна для застосунків Avalonia і WPF
+│   ├── FramePixels.cs                  # Параметри фільтра й перетворення кадру BGR24 -> BGRA з яскравістю, контрастом, тінями
+│   ├── RealtimeVideoFilter.cs          # Фільтри картинки: полоси через рядок, 3D DNR, CLAHE, різкість, тон
+│   ├── MotionObjectDetector.cs         # Пошук рухомих об'єктів: фонова модель, області руху, рамки між кадрами
+│   └── VideoFilterWorker.cs            # Фільтри й пошук об'єктів у фоновому потоці для однієї плитки
 ├── gv-rv/                              # WPF-клієнт (net10.0-windows, win-x86, EN/UK)
 │   ├── Effects/VideoAdjustmentEffect.cs# WPF ShaderEffect (яскравість, контраст, згладжування)
 │   ├── Shaders/VideoAdjust.hlsl(.ps)   # Скомпільований HLSL pixel shader (ps_2_0)
@@ -223,16 +228,14 @@ gv-rv/
 │       ├── LiveConnectDialog.xaml(.cs) # Діалог підключення (4550 / 5550, DPAPI)
 │       ├── LiveTileControl.xaml(.cs)   # Плитка живого потоку (WriteableBitmap, OSD, FPS)
 │       └── MainWindow.xaml(.cs)        # Головне вікно, вибір Stream 1/2, сітка Auto/1/4/6/8
-├── gv-rv.UI.Avalonia/                  # Спільне для застосунків Avalonia: шрифти, іконки, кольори тем, стилі, перетворення кадру
+├── gv-rv.UI.Avalonia/                  # Спільне для застосунків Avalonia: шрифти, іконки, кольори тем, стилі, панель фільтра, рамки
 │   ├── AccentPalette.cs                # Системний акцентний колір із підібраною яскравістю для читабельного тексту
 │   ├── AppIds.cs                       # Ідентифікатори застосунків: назва .desktop-файлу та клас вікна
 │   ├── Assets/Fonts/                   # Material Symbols Rounded (підмножина) і Noto Sans з ліцензіями
 │   ├── Icons.cs                        # Коди іконок (лише ті, що є у вбудованій підмножині)
 │   ├── Osd.cs                          # Тексти OSD плитки: номер камери, роздільність, дата й час кадру
-│   ├── RealtimeVideoFilter.cs          # Фільтри картинки: полоси через рядок, 3D DNR, CLAHE, різкість, тон
-│   ├── MotionObjectDetector.cs         # Пошук рухомих об'єктів: фонова модель, області руху, рамки між кадрами
 │   ├── MotionBoxOverlay.cs             # Рамки рухомих об'єктів поверх зображення плитки
-│   ├── VideoFilterWorker.cs            # Запуск фільтрів у фоновому потоці для однієї плитки
+│   ├── VideoAdjustFlyout.cs            # Панель фільтра картинки й прапорець рамок рухомих об'єктів
 │   └── Theme.axaml, Styles.axaml       # Кольори світлої й темної теми, пласкі кнопки панелі, примітки в меню
 ├── gv-live.Avalonia/                   # Пілот Live View для Linux/macOS (net10.0, Avalonia 12, EN/UK)
 │   ├── App.axaml(.cs)                  # Теми Системна/День/Ніч, налаштування

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Avalonia;
+using GvRv.Imaging;
 using GvRv.UI;
 using Xunit;
 

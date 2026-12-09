@@ -142,7 +142,7 @@ Moving the missing features is planned in items 85–90 of [`TODO.md`](TODO.md).
 ```text
 gv-rv/
 ├── gv-rv.sln                           # .NET 10 solution (Debug|x86, Release|x86)
-├── gv-rv.xplat.slnf                    # Solution filter without WPF for Linux/macOS (Core, Media.FFmpeg, UI.Avalonia, both Avalonia applications, Tests)
+├── gv-rv.xplat.slnf                    # Solution filter without WPF for Linux/macOS (Core, Media.FFmpeg, Imaging, UI.Avalonia, both Avalonia applications, Tests)
 ├── global.json                         # SDK version (.NET 10)
 ├── Directory.Build.props               # Current build version (<Version>)
 ├── build.ps1                           # Tests, publish (win-x86, EN/UK) and the Inno Setup installer
@@ -200,6 +200,11 @@ gv-rv/
 │       ├── VfwFrameDecoder.cs          # Streaming VFW frame decoder (msvfw32.dll -> BGR24)
 │       └── VideoKeyFrameDetector.cs    # Key frame detection in MPEG-4 / H.264 streams
 ├── gv-rv.Media.FFmpeg/                 # Frame decoder through FFmpeg (net10.0, Linux/macOS): FfmpegFrameDecoder -> BGR24
+├── gv-rv.Imaging/                      # Picture processing without UI (net10.0): shared by the Avalonia and WPF applications
+│   ├── FramePixels.cs                  # Filter options and BGR24 -> BGRA frame conversion with brightness, contrast, shadows
+│   ├── RealtimeVideoFilter.cs          # Picture filters: line-by-line stripes, 3D DNR, CLAHE, sharpness, tone
+│   ├── MotionObjectDetector.cs         # Moving object search: background model, motion areas, boxes between frames
+│   └── VideoFilterWorker.cs            # Filters and object search on a background thread for one tile
 ├── gv-rv/                              # WPF client (net10.0-windows, win-x86, EN/UK)
 │   ├── Effects/VideoAdjustmentEffect.cs# WPF ShaderEffect (brightness, contrast, smoothing)
 │   ├── Shaders/VideoAdjust.hlsl(.ps)   # Compiled HLSL pixel shader (ps_2_0)
@@ -223,16 +228,14 @@ gv-rv/
 │       ├── LiveConnectDialog.xaml(.cs) # Connection dialog (4550 / 5550, DPAPI)
 │       ├── LiveTileControl.xaml(.cs)   # Live stream tile (WriteableBitmap, OSD, FPS)
 │       └── MainWindow.xaml(.cs)        # Main window, Stream 1/2 choice, Auto/1/4/6/8 grid
-├── gv-rv.UI.Avalonia/                  # Shared by the Avalonia applications: fonts, icons, theme colours, styles, frame conversion
+├── gv-rv.UI.Avalonia/                  # Shared by the Avalonia applications: fonts, icons, theme colours, styles, filter panel, boxes
 │   ├── AccentPalette.cs                # System accent colour with adjusted brightness for readable text
 │   ├── AppIds.cs                       # Application IDs: .desktop file name and window class
 │   ├── Assets/Fonts/                   # Material Symbols Rounded (subset) and Noto Sans with licences
 │   ├── Icons.cs                        # Icon codes (only those in the embedded subset)
 │   ├── Osd.cs                          # Tile OSD texts: camera number, resolution, frame date and time
-│   ├── RealtimeVideoFilter.cs          # Picture filters: line-by-line stripes, 3D DNR, CLAHE, sharpness, tone
-│   ├── MotionObjectDetector.cs         # Moving object search: background model, motion areas, boxes between frames
 │   ├── MotionBoxOverlay.cs             # Boxes of moving objects over the tile picture
-│   ├── VideoFilterWorker.cs            # Runs the filters on a background thread for one tile
+│   ├── VideoAdjustFlyout.cs            # Picture filter panel and the moving object boxes checkbox
 │   └── Theme.axaml, Styles.axaml       # Light and dark theme colours, flat toolbar buttons, menu notes
 ├── gv-live.Avalonia/                   # Live View pilot for Linux/macOS (net10.0, Avalonia 12, EN/UK)
 │   ├── App.axaml(.cs)                  # System/Day/Night themes, settings

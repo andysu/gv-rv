@@ -1,4 +1,4 @@
-namespace GvRv.UI;
+namespace GvRv.Imaging;
 
 /// <summary>
 /// Runs <see cref="RealtimeVideoFilter"/> for one video tile outside the UI thread (item 81). A submitted frame is

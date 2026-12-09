@@ -1,4 +1,4 @@
-namespace GvRv.UI;
+namespace GvRv.Imaging;
 
 /// <summary>A moving object found by <see cref="MotionObjectDetector"/>, in source frame pixels.</summary>
 public readonly record struct MotionBox(int X, int Y, int Width, int Height);

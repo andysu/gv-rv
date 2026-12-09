@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\gv-rv.Core\gv-rv.Core.csproj" />
+    <ProjectReference Include="..\gv-rv.Imaging\gv-rv.Imaging.csproj" />
   </ItemGroup>
 
   <ItemGroup>

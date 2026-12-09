@@ -10,7 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="..\gv-rv.Core\gv-rv.Core.csproj" />
     <ProjectReference Include="..\gv-rv.Media.FFmpeg\gv-rv.Media.FFmpeg.csproj" />
-    <!-- Picture filters for filtercompare (item 81). -->
-    <ProjectReference Include="..\gv-rv.UI.Avalonia\gv-rv.UI.Avalonia.csproj" />
+    <!-- Picture filters and moving object search for filtercompare and motionboxes (items 81, 79). -->
+    <ProjectReference Include="..\gv-rv.Imaging\gv-rv.Imaging.csproj" />
   </ItemGroup>
 </Project>
