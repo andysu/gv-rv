@@ -27,12 +27,23 @@ public partial class ArchiveTile : UserControl
     private bool _narrow;
     private VideoAdjustOptions _adjust = VideoAdjustOptions.Default;
     private PlaybackFrame? _lastFrame;
-    private readonly RealtimeVideoFilter _filter = new();
+    private readonly VideoFilterWorker _filterWorker;
+    private bool _filterWorkerUsed;
+    private int _filteredQueued;
 
     public ArchiveTile()
     {
         InitializeComponent();
         _renderTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(15), DispatcherPriority.Render, (_, _) => Render());
+        _filterWorker = new VideoFilterWorker(
+            () =>
+            {
+                if (Interlocked.Exchange(ref _filteredQueued, 1) == 0)
+                {
+                    Dispatcher.UIThread.Post(ShowFilteredFrame, DispatcherPriority.Render);
+                }
+            },
+            ex => AppLog.Warn("tile", "Picture filter failed", ex));
         SizeChanged += (_, e) =>
         {
             _narrow = e.NewSize.Width < 260;
@@ -234,24 +245,71 @@ public partial class ArchiveTile : UserControl
     private void Blit(PlaybackFrame frame, bool isNewFrame = true)
     {
         _lastFrame = frame;
-        if (_bitmap is null || _bitmap.PixelSize.Width != frame.Width || _bitmap.PixelSize.Height != frame.Height)
+        EnsureBitmap(frame.Width, frame.Height);
+
+        // Deinterlacing, noise reduction, local contrast and sharpening run outside the UI thread.
+        if (VideoFilterWorker.IsNeeded(_adjust))
         {
-            _bitmap?.Dispose();
-            _bitmap = new WriteableBitmap(new PixelSize(frame.Width, frame.Height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
-            VideoImage.Source = _bitmap;
-            ResolutionText.Text = Osd.Resolution(frame.Width, frame.Height);
+            _filterWorkerUsed = true;
+            _filterWorker.Submit(frame.Pixels, frame.Stride, frame.Width, frame.Height, _adjust, isNewFrame);
+            return;
         }
 
-        using (var buffer = _bitmap.Lock())
+        ResetFilter();
+        using (var buffer = _bitmap!.Lock())
         {
             unsafe
             {
                 var target = new Span<byte>((void*)buffer.Address, buffer.RowBytes * frame.Height);
-                _filter.Process(frame.Pixels, frame.Stride, target, buffer.RowBytes, frame.Width, frame.Height, _adjust, isNewFrame);
+                FramePixels.Bgr24ToBgra(frame.Pixels, frame.Stride, target, buffer.RowBytes, frame.Width, frame.Height, _adjust);
             }
         }
 
         VideoImage.InvalidateVisual();
+    }
+
+    private void ShowFilteredFrame()
+    {
+        Interlocked.Exchange(ref _filteredQueued, 0);
+        if (!_filterWorkerUsed || !_filterWorker.TryTakeResult(out var pixels, out var width, out var height))
+        {
+            return;
+        }
+
+        EnsureBitmap(width, height);
+        using (var buffer = _bitmap!.Lock())
+        {
+            unsafe
+            {
+                var target = new Span<byte>((void*)buffer.Address, buffer.RowBytes * height);
+                for (var y = 0; y < height; y++)
+                {
+                    pixels.Span.Slice(y * width * 4, width * 4).CopyTo(target.Slice(y * buffer.RowBytes, width * 4));
+                }
+            }
+        }
+
+        VideoImage.InvalidateVisual();
+    }
+
+    private void EnsureBitmap(int width, int height)
+    {
+        if (_bitmap is null || _bitmap.PixelSize.Width != width || _bitmap.PixelSize.Height != height)
+        {
+            _bitmap?.Dispose();
+            _bitmap = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
+            VideoImage.Source = _bitmap;
+            ResolutionText.Text = Osd.Resolution(width, height);
+        }
+    }
+
+    private void ResetFilter()
+    {
+        if (_filterWorkerUsed)
+        {
+            _filterWorkerUsed = false;
+            _filterWorker.Reset();
+        }
     }
 
     private void UpdateTimeText() =>
@@ -259,7 +317,7 @@ public partial class ArchiveTile : UserControl
 
     private void StopSession()
     {
-        _filter.ResetTemporalState();
+        _filterWorker.Reset();
         _loadGeneration++;
         _renderTimer.Stop();
         var session = _session;
@@ -273,7 +331,7 @@ public partial class ArchiveTile : UserControl
 
     private void ClearPicture()
     {
-        _filter.ResetTemporalState();
+        _filterWorker.Reset();
         _lastFrame = null;
         VideoImage.Source = null;
         _bitmap?.Dispose();

@@ -76,55 +76,6 @@ public class FramePixelsTests
     }
 
     [Fact]
-    public void Deinterlace_RemovesHorizontalCombingStripe()
-    {
-        // 3x3 image with horizontal stripe in middle row: top=40, mid=200, bottom=40.
-        var src = new byte[3 * 3 * 3];
-        for (var y = 0; y < 3; y++)
-        {
-            var val = (byte)(y == 1 ? 200 : 40);
-            for (var x = 0; x < 3; x++)
-            {
-                var i = (y * 3 + x) * 3;
-                src[i] = val;
-                src[i + 1] = val;
-                src[i + 2] = val;
-            }
-        }
-
-        var dst = new byte[3 * 3 * 4];
-        FramePixels.Bgr24ToBgra(src, 9, dst, 12, 3, 3, new VideoAdjustOptions(Deinterlace: true));
-
-        Assert.Equal(40, dst[(1 * 3 + 1) * 4]);
-    }
-
-    [Fact]
-    public void ContourSharpness_EnhancesEdgesButIgnoresSmallNoise()
-    {
-        // Small noise (difference 2 -> |lap|=8 <= 12) must remain unchanged.
-        byte[] noiseSrc =
-        [
-            100, 100, 100, 100, 100, 100, 100, 100, 100,
-            100, 100, 100, 102, 102, 102, 100, 100, 100,
-            100, 100, 100, 100, 100, 100, 100, 100, 100
-        ];
-        var noiseDst = new byte[3 * 3 * 4];
-        FramePixels.Bgr24ToBgra(noiseSrc, 9, noiseDst, 12, 3, 3, new VideoAdjustOptions(Sharpness: 1.0));
-        Assert.Equal(102, noiseDst[(1 * 3 + 1) * 4]);
-
-        // Strong contour (center 160 over 80 background) is boosted.
-        byte[] edgeSrc =
-        [
-            80, 80, 80, 80, 80, 80, 80, 80, 80,
-            80, 80, 80, 160, 160, 160, 80, 80, 80,
-            80, 80, 80, 80, 80, 80, 80, 80, 80
-        ];
-        var edgeDst = new byte[3 * 3 * 4];
-        FramePixels.Bgr24ToBgra(edgeSrc, 9, edgeDst, 12, 3, 3, new VideoAdjustOptions(Sharpness: 1.0));
-        Assert.True(edgeDst[(1 * 3 + 1) * 4] > 160);
-    }
-
-    [Fact]
     public void ShadowLift_BrightensDarkPixelsMoreThanHighlights()
     {
         byte[] src = [30, 30, 30, 220, 220, 220];

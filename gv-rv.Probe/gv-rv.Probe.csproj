@@ -9,5 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="..\gv-rv.Core\gv-rv.Core.csproj" />
     <ProjectReference Include="..\gv-rv.Media.FFmpeg\gv-rv.Media.FFmpeg.csproj" />
+    <!-- Picture filters for filtercompare (item 81). -->
+    <ProjectReference Include="..\gv-rv.UI.Avalonia\gv-rv.UI.Avalonia.csproj" />
   </ItemGroup>
 </Project>

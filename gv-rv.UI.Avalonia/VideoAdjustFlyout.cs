@@ -115,7 +115,7 @@ public sealed class VideoAdjustFlyout
         var uk = string.Equals(lang, "uk", StringComparison.OrdinalIgnoreCase);
         _title.Text = title;
         _enabledCheck.Content = uk ? "Увімкнути фільтр" : "Enable filter";
-        _deinterlaceCheck.Content = uk ? "Прибрати полоси (Banding + Deinterlace)" : "Remove stripes (Banding + Deinterlace)";
+        _deinterlaceCheck.Content = uk ? "Прибрати полоси через рядок (Deinterlace)" : "Remove line-by-line stripes (Deinterlace)";
         _localContrastLabel.Text = uk ? "Локальний контраст (CLAHE)" : "Local contrast (CLAHE)";
         _dnrLabel.Text = uk ? "Шумодав / Анти-флікер (3D DNR)" : "Denoise / Deflicker (3D DNR)";
         _sharpnessLabel.Text = uk ? "Різкість по контурах" : "Contour sharpness";

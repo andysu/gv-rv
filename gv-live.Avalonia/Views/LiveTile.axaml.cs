@@ -32,11 +32,22 @@ public partial class LiveTile : UserControl
     private readonly MotionHold _motion = new();
     private readonly DispatcherTimer _motionTimer = new();
     private VideoAdjustOptions _adjust = VideoAdjustOptions.Default;
-    private readonly RealtimeVideoFilter _filter = new();
+    private readonly VideoFilterWorker _filterWorker;
+    private bool _filterWorkerUsed;
+    private int _filteredQueued;
 
     public LiveTile()
     {
         InitializeComponent();
+        _filterWorker = new VideoFilterWorker(
+            () =>
+            {
+                if (Interlocked.Exchange(ref _filteredQueued, 1) == 0)
+                {
+                    Dispatcher.UIThread.Post(ShowFilteredFrame, DispatcherPriority.Render);
+                }
+            },
+            ex => AppLog.Warn("tile", "Picture filter failed", ex));
         DoubleTapped += (_, _) => TileDoubleClicked?.Invoke(this, EventArgs.Empty);
         PointerPressed += (_, _) => TileSelected?.Invoke(this, EventArgs.Empty);
         // The close button shows only under the pointer, so the grid stays free of controls.
@@ -114,7 +125,7 @@ public partial class LiveTile : UserControl
             cts.Dispose();
         }
 
-        _filter.ResetTemporalState();
+        _filterWorker.Reset();
         _motion.Reset();
         ShowMotion(false);
 
@@ -248,24 +259,76 @@ public partial class LiveTile : UserControl
             width = _latestWidth;
             height = _latestHeight;
             timestamp = _latestTimestamp;
-            if (_bitmap is null || _bitmap.PixelSize.Width != width || _bitmap.PixelSize.Height != height)
-            {
-                _bitmap?.Dispose();
-                _bitmap = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
-                VideoImage.Source = _bitmap;
-            }
+            EnsureBitmap(width, height);
 
-            using var buffer = _bitmap.Lock();
+            // Deinterlacing, noise reduction, local contrast and sharpening run outside the UI thread.
+            if (VideoFilterWorker.IsNeeded(_adjust))
+            {
+                _filterWorkerUsed = true;
+                _filterWorker.Submit(_latestBgr24, _latestStride, width, height, _adjust, isNewFrame);
+            }
+            else
+            {
+                ResetFilter();
+                using var buffer = _bitmap!.Lock();
+                unsafe
+                {
+                    var target = new Span<byte>((void*)buffer.Address, buffer.RowBytes * height);
+                    FramePixels.Bgr24ToBgra(_latestBgr24, _latestStride, target, buffer.RowBytes, width, height, _adjust);
+                }
+            }
+        }
+
+        if (!_filterWorkerUsed)
+        {
+            VideoImage.InvalidateVisual();
+        }
+
+        TimestampText.Text = Osd.Timestamp(timestamp, _narrow);
+        ResolutionText.Text = Osd.Resolution(width, height);
+    }
+
+    private void ShowFilteredFrame()
+    {
+        Interlocked.Exchange(ref _filteredQueued, 0);
+        if (!IsStreaming || !_filterWorkerUsed || !_filterWorker.TryTakeResult(out var pixels, out var width, out var height))
+        {
+            return;
+        }
+
+        EnsureBitmap(width, height);
+        using (var buffer = _bitmap!.Lock())
+        {
             unsafe
             {
                 var target = new Span<byte>((void*)buffer.Address, buffer.RowBytes * height);
-                _filter.Process(_latestBgr24, _latestStride, target, buffer.RowBytes, width, height, _adjust, isNewFrame);
+                for (var y = 0; y < height; y++)
+                {
+                    pixels.Span.Slice(y * width * 4, width * 4).CopyTo(target.Slice(y * buffer.RowBytes, width * 4));
+                }
             }
         }
 
         VideoImage.InvalidateVisual();
-        TimestampText.Text = Osd.Timestamp(timestamp, _narrow);
-        ResolutionText.Text = Osd.Resolution(width, height);
+    }
+
+    private void EnsureBitmap(int width, int height)
+    {
+        if (_bitmap is null || _bitmap.PixelSize.Width != width || _bitmap.PixelSize.Height != height)
+        {
+            _bitmap?.Dispose();
+            _bitmap = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
+            VideoImage.Source = _bitmap;
+        }
+    }
+
+    private void ResetFilter()
+    {
+        if (_filterWorkerUsed)
+        {
+            _filterWorkerUsed = false;
+            _filterWorker.Reset();
+        }
     }
 
     // A stream that was stopped or replaced must not overwrite the status of the next one.
