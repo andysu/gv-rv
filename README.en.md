@@ -137,7 +137,6 @@ The missing features were moved in items 85–90 of [`TODO.md`](TODO.md), except
 - **macOS (both Avalonia applications):** top system menu (`File`, `View`, `Playback`, `Window`, `Help` with `Cmd+...` shortcuts) and a split-view layout with a translucent sidebar (`AcrylicBlur`).
 - **Damaged recordings:** a recording cut off during recording plays from the frames it contains; the duration in the tree and on the timeline follows those frames.
 - **Help:** menu **⋯** → **Help** or `F1`.
-- **Not ported yet:** saving a segment.
 
 ---
 
