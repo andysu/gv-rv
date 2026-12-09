@@ -43,6 +43,9 @@ public partial class MainWindow : Window
     private DateTime? _lastMotionJump;
 
     private IArchiveSource? _source;
+    private bool _savingClip;
+    private string? _saveNotice;
+    private DispatcherTimer? _saveNoticeTimer;
     private ArchiveIndexResult? _lastIndex;
     private CancellationTokenSource? _indexCts;
     private CancellationTokenSource? _inspectCts;
@@ -944,6 +947,14 @@ public partial class MainWindow : Window
 
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
+        // Ctrl+S on Linux; on macOS Cmd+S comes from the top menu.
+        if (e.Key == Key.S && e.KeyModifiers == KeyModifiers.Control && !OperatingSystem.IsMacOS())
+        {
+            SaveClip();
+            e.Handled = true;
+            return;
+        }
+
         if ((e.KeyModifiers & (KeyModifiers.Meta | KeyModifiers.Control | KeyModifiers.Alt)) != 0)
         {
             return;
@@ -1056,13 +1067,14 @@ public partial class MainWindow : Window
 
         SourceIcon.Text = _source?.Kind == ArchiveSourceKind.RemoteViewLogServer ? Icons.Dns : Icons.FolderOpen;
         SourceExpandIcon.Text = Icons.ExpandMore;
-        SourceStatusText.Text = SourceStatus(out var details);
-        SourceStatusText.Classes.Set("error", _indexError is not null);
-        SetAccessibleName(SourceButton, $"{loc["OpenSourceToolTip"]}: {details}");
+        UpdateSourceStatus();
         OpenFolderItem.Header = loc["OpenFolderMenu"];
         OpenFolderItem.Icon = MenuIcon(Icons.FolderOpen);
         OpenServerItem.Header = loc["OpenServerMenu"];
         OpenServerItem.Icon = MenuIcon(Icons.Dns);
+        SaveClipItem.Header = loc["SaveClip"];
+        SaveClipItem.InputGesture = new KeyGesture(Key.S, OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control);
+        SaveClipItem.Icon = MenuIcon(Icons.Save);
 
         ThemeMenu.Header = loc["ThemeLabel"];
         ThemeMenu.Icon = MenuIcon(Icons.Contrast);
@@ -1093,8 +1105,173 @@ public partial class MainWindow : Window
         }
     }
 
+    private void UpdateSourceStatus()
+    {
+        SourceStatusText.Text = SourceStatus(out var details);
+        SourceStatusText.Classes.Set("error", _indexError is not null);
+        SetAccessibleName(SourceButton, $"{Loc.Instance["OpenSourceToolTip"]}: {details}");
+    }
+
+    /// <summary>
+    /// The tile whose recording "Save..." writes: the main camera's tile, else the first visible tile with a recording,
+    /// as in the Windows application. A recording that failed to open can be saved too.
+    /// </summary>
+    private ArchiveTile? ClipTile()
+    {
+        var visible = _tiles.Take((int)_controller.LayoutMode).ToList();
+        return visible.FirstOrDefault(t => t.Segment is not null && t.CameraId == _controller.PrimaryCameraId)
+               ?? visible.FirstOrDefault(t => t.Segment is not null);
+    }
+
+    private bool CanSaveClip => !_savingClip && ClipTile() is not null;
+
+    private void OnSourceMenuOpening(object? sender, EventArgs e)
+    {
+        SaveClipItem.IsEnabled = CanSaveClip;
+        // The source is not replaced while its recording is being saved.
+        OpenFolderItem.IsEnabled = !_savingClip;
+        OpenServerItem.IsEnabled = !_savingClip;
+    }
+
+    private void OnSaveClipClick(object? sender, RoutedEventArgs e) => SaveClip();
+
+    /// <summary>
+    /// Saves the recording shown in the main tile as .avi, as "Save..." in the Windows application: a server recording
+    /// is downloaded (or taken from the cache), a damaged local file is repaired first
+    /// (<see cref="IArchiveSource.MaterializeSegmentAsync"/>), then the file is copied where the user chose.
+    /// </summary>
+    private async void SaveClip()
+    {
+        var loc = Loc.Instance;
+        var segment = ClipTile()?.Segment;
+        var source = _source;
+        if (_savingClip)
+        {
+            return;
+        }
+
+        if (segment is null || source is null)
+        {
+            await MessageDialog.ShowAsync(this, loc["SaveClip"], loc["SaveClipNoActive"], loc["HelpClose"]);
+            return;
+        }
+
+        // Set before the dialog: a second Ctrl+S while it is open does nothing.
+        _savingClip = true;
+        UpdateMacMenu();
+
+        var name = $"Cam{segment.CameraId:D2}_{segment.StartTime:yyyy-MM-dd_HH-mm-ss}.avi";
+        IStorageFile? file;
+        try
+        {
+            file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = loc["SaveClipTitle"],
+                SuggestedFileName = name,
+                DefaultExtension = "avi",
+                ShowOverwritePrompt = true,
+                FileTypeChoices =
+                [
+                    new FilePickerFileType("AVI") { Patterns = ["*.avi"], MimeTypes = ["video/x-msvideo"] },
+                    FilePickerFileTypes.All
+                ]
+            });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("save", "Save dialog failed", ex);
+            file = null;
+        }
+
+        if (file is null)
+        {
+            _savingClip = false;
+            UpdateMacMenu();
+            return;
+        }
+
+        var targetOpened = false;
+        ShowSaveNotice(loc.Format("SaveClipSavingFormat", file.Name), clearAfter: null);
+        try
+        {
+            var path = await source.MaterializeSegmentAsync(segment);
+            if (file.TryGetLocalPath() is { } target &&
+                string.Equals(Path.GetFullPath(target), Path.GetFullPath(path), StringComparison.Ordinal))
+            {
+                // The archive file itself was chosen: it already holds the recording, and opening it for writing would empty it.
+                ShowSaveNotice(loc.Format("SaveClipSavedFormat", file.Name), clearAfter: TimeSpan.FromSeconds(8));
+                return;
+            }
+
+            await using (var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan))
+            await using (var output = await file.OpenWriteAsync())
+            {
+                targetOpened = true;
+                output.SetLength(0);
+                await input.CopyToAsync(output);
+            }
+
+            ShowSaveNotice(loc.Format("SaveClipSavedFormat", file.Name), clearAfter: TimeSpan.FromSeconds(8));
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("save", $"Saving {name} failed", ex);
+            ShowSaveNotice(null, clearAfter: null);
+            if (targetOpened)
+            {
+                try
+                {
+                    await file.DeleteAsync(); // no half-written file is left behind
+                }
+                catch (Exception)
+                {
+                    // The error below is what matters.
+                }
+            }
+
+            await MessageDialog.ShowAsync(this, loc["SaveClip"], loc.Format("SaveClipErrorFormat", ex.Message), loc["HelpClose"]);
+        }
+        finally
+        {
+            _savingClip = false;
+            file.Dispose();
+            UpdateMacMenu();
+        }
+    }
+
+    /// <summary>Shows the saving state after the archive summary in the source button; null hides it.</summary>
+    private void ShowSaveNotice(string? notice, TimeSpan? clearAfter)
+    {
+        _saveNotice = notice;
+        _saveNoticeTimer?.Stop();
+        if (clearAfter is { } delay)
+        {
+            _saveNoticeTimer ??= new DispatcherTimer();
+            _saveNoticeTimer.Interval = delay;
+            _saveNoticeTimer.Tick -= OnSaveNoticeTimer;
+            _saveNoticeTimer.Tick += OnSaveNoticeTimer;
+            _saveNoticeTimer.Start();
+        }
+
+        UpdateSourceStatus();
+    }
+
+    private void OnSaveNoticeTimer(object? sender, EventArgs e) => ShowSaveNotice(null, clearAfter: null);
+
     /// <summary>Toolbar text: what is open and its size; <paramref name="details"/> is the full line for the tooltip.</summary>
     private string SourceStatus(out string details)
+    {
+        var summary = BaseSourceStatus(out details);
+        if (_saveNotice is null)
+        {
+            return summary;
+        }
+
+        details = $"{details} · {_saveNotice}";
+        return $"{summary} · {_saveNotice}";
+    }
+
+    private string BaseSourceStatus(out string details)
     {
         var loc = Loc.Instance;
         if (_indexError is not null)

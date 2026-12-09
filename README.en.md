@@ -50,7 +50,7 @@ Linux and macOS use the same code (Avalonia), so the table compares Windows with
 | Archive: server (port `5552`) and local folder | yes | yes |
 | Archive: timeline, `1 / 4 / 8` grid, `1/2x`–`8x` speed, keys | yes | yes |
 | Archive: motion search in the day's recordings in a local folder | yes | yes |
-| Archive: saving a fragment (**Save Clip...**) | yes | no |
+| Archive: saving a fragment (**Save Clip...**) | yes | yes |
 | Archive: opening the next fragment from the server in advance | yes | no |
 | Live view: `Auto / 1 / 4 / 6 / 8` grid, tile on the full window | yes | yes |
 | Live view: stream quality | `Stream 1 / 2` for all cameras | `HI / LOW` for each tile |
@@ -62,7 +62,7 @@ Linux and macOS use the same code (Avalonia), so the table compares Windows with
 | Update check | yes (archive) | no |
 | Password storage | DPAPI | Secret Service / Keychain, fallback: a file readable only by the user |
 
-Moving the missing features is planned in items 89–90 of [`TODO.md`](TODO.md). On Windows the full filter and the boxes for local and already downloaded recordings are not planned: `MediaElement` plays them, and only brightness, contrast and smoothing apply to them.
+Moving the missing features is planned in item 90 of [`TODO.md`](TODO.md). On Windows the full filter and the boxes for local and already downloaded recordings are not planned: `MediaElement` plays them, and only brightness, contrast and smoothing apply to them.
 
 ### Archive, recording tree and recovery of damaged AVI files
 - **Fast parallel indexing (`ArchiveIndexer`):** scans folders and file-name metadata on several threads without opening each video at startup.
@@ -121,6 +121,7 @@ Moving the missing features is planned in items 89–90 of [`TODO.md`](TODO.md).
 - **Done:** main screen in the same style as `gv-live.Avalonia` (icons and menus); opening a local archive folder or a GeoVision server (port `5552`, dialog with a connection check); camera list and the recording tree of the selected camera by date with segment durations and marks for damaged files; `1 / 4 / 8` grid; System / Day / Night themes, EN / UK.
 - **Playback:** double click on a recording starts all visible cameras from that moment; after the end of a recording the camera's next recording of the day opens. Bar under the grid: −10 s, play / pause, stop, +10 s, speed `1/2x`–`8x`, position in the segment and the time of the shown frame. Keys as in WPF: `Space`, `← / →` (with `Shift` — 60 s), `↑ / ↓` — speed, `1 / 4 / 8` — grid.
 - **One pipeline for folder and server:** recordings from a local folder and from the server play through `RemotePlaybackSession` and the FFmpeg decoder. For original files the time of each frame is taken from the recording itself, so the date and time on the tile match the recording time even with an uneven frame rate. Local recordings show all frames at `4x` and only key frames at `8x`; recordings from the server show only key frames from `4x`.
+- **Saving a recording:** archive source menu → **Save...** (`Ctrl+S`; on macOS `Cmd+S` and the File menu) writes the recording shown for the main camera to `.avi`, like the **Save...** button on Windows: a server recording is downloaded first (or taken from the cache), a damaged local file is repaired first. The saving state is shown next to the archive name; an error opens a separate window.
 - **Timeline:** above the playback bar — the recordings of the main camera for the selected day and the marker of the shown frame. A click opens that moment on all visible cameras; the mouse wheel zooms around the cursor; right button with drag or horizontal scrolling (touchpad, `Shift`+wheel) pans the zoomed timeline; double click or the **24h** button returns the whole day. Under the cursor — the time and the bounds of the recording.
 - **Settings:** the same `gv-rv.settings.json` as the WPF `gv-rv`, in the platform settings folder; the last archive folder opens at startup. The server password is kept in the system keyring.
 - **Motion search:** the **Motion Search** button checks all recordings of the selected camera for the day (local folder only; for a server the button is disabled). The button shows progress, a second press stops it. Recordings with motion are marked ● in the tree, motion is shown as a top strip on the timeline; **Next motion** opens the next moment with motion. Results are cached and not computed again.

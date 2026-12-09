@@ -421,7 +421,7 @@ HOTKEYS
   </data>
   <data name="AvaloniaHelpBody" xml:space="preserve">
     <value>TOOLBAR
-• Open archive (left) — a local GeoVision archive folder or a server (port 5552). Next to it: what is open and how many cameras and recordings it has.
+• Open archive (left) — a local GeoVision archive folder or a server (port 5552). Next to it: what is open and how many cameras and recordings it has. In the same menu, Save... writes the recording shown for the main camera to an .avi file: a server recording is downloaded first, a damaged local file is repaired first.
 • Cameras and recordings (camera icon) — show or hide the sidebar.
 • Motion — check all recordings of the selected camera for the selected day (local archive only). The button shows the progress; click it again to stop. Recordings with motion get a ● mark in the tree, and motion appears on the timeline in the upper part of the bar.
 • Next motion — open the next motion found after the shown frame.
@@ -448,6 +448,7 @@ KEYS
 • ← / → — 10 s back / forward, with Shift 60 s
 • ↑ / ↓ — speed
 • 1 / 4 / 8 — grid
+• Ctrl+S (Cmd+S on macOS) — save the shown recording
 • F1 — help</value>
   </data>
   <data name="FilterEnable" xml:space="preserve">
@@ -476,5 +477,8 @@ KEYS
   </data>
   <data name="FilterServerOnlyNote" xml:space="preserve">
     <value>Filters other than brightness, contrast and smoothing, and the boxes, work for recordings played from the server while they download.</value>
+  </data>
+  <data name="SaveClipSavingFormat" xml:space="preserve">
+    <value>Saving {0}…</value>
   </data>
 </root>

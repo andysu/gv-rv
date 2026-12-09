@@ -104,9 +104,11 @@
                             <TextBlock x:Name="SourceExpandIcon" Classes="icon" FontSize="16" />
                         </StackPanel>
                         <Button.Flyout>
-                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                            <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="OnSourceMenuOpening">
                                 <MenuItem x:Name="OpenFolderItem" Click="OnOpenFolderClick" />
                                 <MenuItem x:Name="OpenServerItem" Click="OnOpenServerClick" />
+                                <Separator />
+                                <MenuItem x:Name="SaveClipItem" Click="OnSaveClipClick" />
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
