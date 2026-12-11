@@ -17,6 +17,38 @@ VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$ROOT_DIR/Directory.Bu
 VERSION="${VERSION:-1.0.0}"
 OUT_DIR="$ROOT_DIR/dist/linux"
 
+# FFmpeg built by packaging/linux/build-ffmpeg.sh goes into usr/bin/ffmpeg/ of the AppDir; the applications look
+# there before the system folders, so the AppImage does not need FFmpeg on the system.
+FFMPEG_DIR="${FFMPEG_DIR:-$ROOT_DIR/dist/ffmpeg/$RID}"
+FFMPEG_FILES=(libavcodec.so.63 libavutil.so.61 libswscale.so.10 COPYING.LGPLv2.1 FFMPEG-LICENSE.md FFMPEG-SOURCE.txt)
+FFMPEG_READY=1
+for file in "${FFMPEG_FILES[@]}"; do
+  [[ -s "$FFMPEG_DIR/$file" ]] || FFMPEG_READY=0
+done
+
+# The FFmpeg source tarball named in FFMPEG-SOURCE.txt; --publish adds it to the release next to the AppImage files.
+FFMPEG_SOURCE_TARBALL=""
+if [[ "$FFMPEG_READY" == "1" ]]; then
+  ffmpeg_source_url="$(sed -n 's/^Source: //p' "$FFMPEG_DIR/FFMPEG-SOURCE.txt")"
+  ffmpeg_source_sha="$(sed -n 's/^SHA-256: //p' "$FFMPEG_DIR/FFMPEG-SOURCE.txt")"
+  FFMPEG_SOURCE_TARBALL="$ROOT_DIR/dist/ffmpeg/cache/${ffmpeg_source_url##*/}"
+fi
+
+if [[ "$FFMPEG_READY" != "1" ]]; then
+  if [[ "$PUBLISH" == "1" ]]; then
+    echo "--publish needs the bundled FFmpeg in $FFMPEG_DIR; run packaging/linux/build-ffmpeg.sh first." >&2
+    exit 1
+  fi
+  echo "Warning: no FFmpeg in $FFMPEG_DIR (run packaging/linux/build-ffmpeg.sh);" \
+    "the AppImage will use the FFmpeg 9 libraries of the system." >&2
+elif [[ "$PUBLISH" == "1" ]]; then
+  if [[ -z "$ffmpeg_source_sha" || ! -f "$FFMPEG_SOURCE_TARBALL" ]] \
+    || ! echo "$ffmpeg_source_sha  $FFMPEG_SOURCE_TARBALL" | sha256sum -c --status; then
+    echo "--publish needs the FFmpeg source $FFMPEG_SOURCE_TARBALL (LGPL); run packaging/linux/build-ffmpeg.sh again." >&2
+    exit 1
+  fi
+fi
+
 if [[ "$PUBLISH" == "1" ]] && ! command -v "$APPIMAGETOOL" >/dev/null 2>&1; then
   echo "--publish needs appimagetool to build the AppImage files." >&2
   exit 1
@@ -78,6 +110,13 @@ package_target() {
   cp -R "$publish_dir/"* "$app_dir/usr/bin/"
   chmod +x "$app_dir/usr/bin/$app_name"
 
+  if [[ "$FFMPEG_READY" == "1" ]]; then
+    mkdir -p "$app_dir/usr/bin/ffmpeg"
+    for file in "${FFMPEG_FILES[@]}"; do
+      cp "$FFMPEG_DIR/$file" "$app_dir/usr/bin/ffmpeg/"
+    done
+  fi
+
   cp "$desktop_src" "$app_dir/${app_name}.desktop"
   cp "$ROOT_DIR/packaging/linux/icons/hicolor/256x256/apps/${icon_name}.png" "$app_dir/${icon_name}.png"
   cp "$ROOT_DIR/packaging/linux/icons/hicolor/256x256/apps/${icon_name}.png" "$app_dir/usr/share/icons/hicolor/256x256/apps/${icon_name}.png"
@@ -90,6 +129,8 @@ HERE="\$(cd "\$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
 exec "\$HERE/usr/bin/$app_name" "\$@"
 EOF
   chmod +x "$app_dir/AppRun"
+  # Everything readable by all users (dotnet publish leaves some files without read access for others).
+  chmod -R a+rX "$app_dir"
 
   if command -v "$APPIMAGETOOL" >/dev/null 2>&1; then
     ARCH="$APPIMAGE_ARCH" "$APPIMAGETOOL" "$app_dir" "$out_file"
@@ -103,5 +144,10 @@ EOF
 for target in $TARGETS; do
   package_target "$target"
 done
+
+# The source goes with the AppImage files only; with no AppImage built publish_upload still refuses.
+if [[ "$PUBLISH" == "1" && ${#PUBLISH_FILES[@]} -gt 0 ]]; then
+  publish_add "$FFMPEG_SOURCE_TARBALL"
+fi
 
 publish_upload "$VERSION"
