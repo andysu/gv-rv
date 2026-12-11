@@ -46,14 +46,21 @@ public sealed class GitHubUpdateService : IDisposable
     private readonly string _releasesListWebUrl;
     private readonly ReleasePlatformTarget _target;
     private readonly UpdateAppKind _app;
+    private readonly Func<WindowsUpdatePrerequisites> _windowsPrerequisites;
 
+    /// <param name="windowsPrerequisites">
+    /// Missing Windows prerequisites; when any is missing the full installer is chosen instead of the lite update.
+    /// Default: <see cref="WindowsPrerequisiteProbe.Detect"/>.
+    /// </param>
     public GitHubUpdateService(
         HttpClient? httpClient = null,
         string owner = DefaultOwner,
         string repo = DefaultRepo,
         ReleasePlatformTarget? target = null,
-        UpdateAppKind app = UpdateAppKind.Archive)
+        UpdateAppKind app = UpdateAppKind.Archive,
+        Func<WindowsUpdatePrerequisites>? windowsPrerequisites = null)
     {
+        _windowsPrerequisites = windowsPrerequisites ?? WindowsPrerequisiteProbe.Detect;
         if (httpClient is null)
         {
             _httpClient = new HttpClient
@@ -364,6 +371,9 @@ public sealed class GitHubUpdateService : IDisposable
                     ErrorMessage: "Invalid GitHub release tag.");
             }
 
+            var missingPrerequisites = _target == ReleasePlatformTarget.WindowsX86
+                ? _windowsPrerequisites()
+                : WindowsUpdatePrerequisites.None;
             var assetsUrl = $"https://github.com/{_owner}/{_repo}/releases/expanded_assets/{Uri.EscapeDataString(tagName)}";
             GitHubReleaseAsset? installerAsset = null;
             using (var assetsResp = await SendGitHubWebGetAsync(assetsUrl, normalizedCurrent, cancellationToken))
@@ -380,7 +390,9 @@ public sealed class GitHubUpdateService : IDisposable
                 if (assetsResp.Content is not null)
                 {
                     var assetsHtml = await assetsResp.Content.ReadAsStringAsync(cancellationToken);
-                    installerAsset = ParseInstallerAssetFromExpandedAssetsHtml(assetsHtml, _owner, _repo, tagName, _target, _app);
+                    installerAsset = ParseInstallerAssetFromExpandedAssetsHtml(
+                        assetsHtml, _owner, _repo, tagName, _target, _app,
+                        preferFullWindowsInstaller: missingPrerequisites != WindowsUpdatePrerequisites.None);
                 }
             }
 
@@ -389,7 +401,10 @@ public sealed class GitHubUpdateService : IDisposable
                 Version: parsedVersion,
                 HtmlUrl: $"https://github.com/{_owner}/{_repo}/releases/tag/{Uri.EscapeDataString(tagName)}",
                 ReleaseNotes: $"GitHub Release {tagName}",
-                InstallerAsset: installerAsset);
+                InstallerAsset: installerAsset,
+                MissingPrerequisites: installerAsset is not null && IsFullWindowsX86InstallerAsset(installerAsset.Name)
+                    ? missingPrerequisites
+                    : WindowsUpdatePrerequisites.None);
 
             // A release without a package for this platform and application is not offered:
             // its users keep the current version until the package is added to the release.
@@ -453,7 +468,8 @@ public sealed class GitHubUpdateService : IDisposable
         string repo = DefaultRepo,
         string? tagName = null,
         ReleasePlatformTarget target = ReleasePlatformTarget.WindowsX86,
-        UpdateAppKind app = UpdateAppKind.Archive)
+        UpdateAppKind app = UpdateAppKind.Archive,
+        bool preferFullWindowsInstaller = false)
     {
         if (string.IsNullOrWhiteSpace(html))
         {
@@ -469,7 +485,7 @@ public sealed class GitHubUpdateService : IDisposable
         {
             var relUrl = match.Groups[1].Value;
             var fileName = Uri.UnescapeDataString(Path.GetFileName(relUrl));
-            if (!IsPlatformAsset(fileName, target, out var isPreferred, app))
+            if (!IsPlatformAsset(fileName, target, out var isPreferred, app, preferFullWindowsInstaller))
             {
                 continue;
             }
@@ -578,12 +594,15 @@ public sealed class GitHubUpdateService : IDisposable
     /// True when <paramref name="assetName"/> is the package of <paramref name="app"/> for <paramref name="target"/>.
     /// Windows has one installer for both applications; macOS and Linux have a package per application,
     /// named <c>&lt;gv-rv|gv-live&gt;-v&lt;version&gt;-&lt;rid&gt;.dmg|.AppImage</c>.
+    /// On Windows the lite update is preferred, or the full installer when
+    /// <paramref name="preferFullWindowsInstaller"/> is set (a prerequisite is missing).
     /// </summary>
     public static bool IsPlatformAsset(
         string? assetName,
         ReleasePlatformTarget target,
         out bool isPreferred,
-        UpdateAppKind app = UpdateAppKind.Archive)
+        UpdateAppKind app = UpdateAppKind.Archive,
+        bool preferFullWindowsInstaller = false)
     {
         isPreferred = false;
         if (string.IsNullOrWhiteSpace(assetName))
@@ -593,7 +612,9 @@ public sealed class GitHubUpdateService : IDisposable
 
         if (target == ReleasePlatformTarget.WindowsX86)
         {
-            isPreferred = IsLiteWindowsX86InstallerAsset(assetName);
+            isPreferred = preferFullWindowsInstaller
+                ? IsFullWindowsX86InstallerAsset(assetName)
+                : IsLiteWindowsX86InstallerAsset(assetName);
             return IsWindowsX86InstallerAsset(assetName);
         }
 
@@ -643,11 +664,13 @@ public sealed class GitHubUpdateService : IDisposable
         assetName.StartsWith(DefaultLiteInstallerPrefix, StringComparison.OrdinalIgnoreCase) &&
         assetName.EndsWith(DefaultInstallerSuffix, StringComparison.OrdinalIgnoreCase);
 
+    public static bool IsFullWindowsX86InstallerAsset(string? assetName) =>
+        !string.IsNullOrWhiteSpace(assetName) &&
+        assetName.StartsWith(DefaultInstallerPrefix, StringComparison.OrdinalIgnoreCase) &&
+        assetName.EndsWith(DefaultInstallerSuffix, StringComparison.OrdinalIgnoreCase);
+
     public static bool IsWindowsX86InstallerAsset(string? assetName) =>
-        IsLiteWindowsX86InstallerAsset(assetName) ||
-        (!string.IsNullOrWhiteSpace(assetName) &&
-         assetName.StartsWith(DefaultInstallerPrefix, StringComparison.OrdinalIgnoreCase) &&
-         assetName.EndsWith(DefaultInstallerSuffix, StringComparison.OrdinalIgnoreCase));
+        IsLiteWindowsX86InstallerAsset(assetName) || IsFullWindowsX86InstallerAsset(assetName);
 
     private static void TryDeleteFile(string path)
     {

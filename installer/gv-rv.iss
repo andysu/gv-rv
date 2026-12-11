@@ -18,6 +18,11 @@
 #ifndef OutputDir
   #define OutputDir "..\dist"
 #endif
+#ifndef FullInstallerSha256
+  #define FullInstallerSha256 ""
+#endif
+#define FullInstallerName "gv-rv-setup-v" + AppVersion + "-win-x86.exe"
+#define FullInstallerUrl "https://github.com/andysu/gv-rv/releases/download/v" + AppVersion + "/" + FullInstallerName
 #ifndef OutputBaseFilename
   #define OutputBaseFilename "gv-rv-setup-v" + AppVersion + "-win-x86"
 #endif
@@ -56,6 +61,16 @@ english.InstallingDotNet=Installing Microsoft .NET 10 Desktop Runtime (x86)...
 ukrainian.InstallingDotNet=Встановлення Microsoft .NET 10 Desktop Runtime (x86)...
 english.LiteNeedsRuntime=This update needs Microsoft .NET 10 Desktop Runtime (x86), which is not installed.%n%nDownload and run the full installer gv-rv-setup-v{#AppVersion}-win-x86.exe from the GitHub Releases page: it installs the runtime and the program.
 ukrainian.LiteNeedsRuntime=Для цього оновлення потрібен Microsoft .NET 10 Desktop Runtime (x86), а його не встановлено.%n%nЗавантажте й запустіть повний інсталятор gv-rv-setup-v{#AppVersion}-win-x86.exe зі сторінки GitHub Releases: він встановить і середовище, і програму.
+english.LiteNeedsFullTitle=Full installer required
+ukrainian.LiteNeedsFullTitle=Потрібен повний інсталятор
+english.LiteNeedsFullSubtitle=Microsoft .NET 10 Desktop Runtime (x86) is not installed.
+ukrainian.LiteNeedsFullSubtitle=Microsoft .NET 10 Desktop Runtime (x86) не встановлено.
+english.LiteNeedsFullText=This update contains the programs only. Click Next to download the full installer {#FullInstallerName} (about 70 MB) from GitHub Releases and run it: it installs the runtime and the program.
+ukrainian.LiteNeedsFullText=Це оновлення містить лише програми. Натисніть «Далі», щоб завантажити з GitHub Releases повний інсталятор {#FullInstallerName} (близько 70 МБ) і запустити його: він встановить і середовище, і програму.
+english.LiteDownloadingFull=Downloading the full installer from GitHub...
+ukrainian.LiteDownloadingFull=Завантаження повного інсталятора з GitHub...
+english.LiteDownloadFailed=Could not download or start the full installer: %1
+ukrainian.LiteDownloadFailed=Не вдалося завантажити або запустити повний інсталятор: %1
 english.InstallingVCRedist=Installing Microsoft Visual C++ 2008 Redistributable (x86)...
 ukrainian.InstallingVCRedist=Встановлення Microsoft Visual C++ 2008 Redistributable (x86)...
 english.InstallingCodecs=Registering GeoVision video/audio codecs...
@@ -162,7 +177,10 @@ var
   InstalledDir: String;
   UninstallExePath: String;
   MaintenancePage: TInputOptionWizardPage;
-  UninstallDone: Boolean;
+  CloseWithoutPrompt: Boolean;
+  NeedFullInstaller: Boolean;
+  FullInstallerPage: TOutputMsgWizardPage;
+  DownloadPage: TDownloadWizardPage;
 
 function StripQuotes(const S: String): String;
 begin
@@ -223,7 +241,8 @@ var
   ResultCode: Integer;
 begin
   Result := True;
-  UninstallDone := False;
+  CloseWithoutPrompt := False;
+  NeedFullInstaller := False;
   DetectExistingInstall();
 
   if IsAlreadyInstalled and (ExpandConstant('{param:uninstall|0}') = '1') then
@@ -235,16 +254,31 @@ begin
 
 #ifdef LiteInstaller
   // The lite package has no runtime: installing it without .NET 10 would leave a program that does not start.
+  // Interactive runs download the full installer of the same version from GitHub instead (FullInstallerPage).
   if NeedsDotNet10X86() then
   begin
-    SuppressibleMsgBox(CustomMessage('LiteNeedsRuntime'), mbError, MB_OK, IDOK);
-    Result := False;
+    if WizardSilent() then
+    begin
+      SuppressibleMsgBox(CustomMessage('LiteNeedsRuntime'), mbError, MB_OK, IDOK);
+      Result := False;
+    end
+    else
+      NeedFullInstaller := True;
   end;
 #endif
 end;
 
 procedure InitializeWizard();
 begin
+  if NeedFullInstaller then
+  begin
+    // The only page of this run: Next downloads and starts the full installer, then this setup closes.
+    FullInstallerPage := CreateOutputMsgPage(wpWelcome, CustomMessage('LiteNeedsFullTitle'),
+      CustomMessage('LiteNeedsFullSubtitle'), CustomMessage('LiteNeedsFullText'));
+    DownloadPage := CreateDownloadPage(CustomMessage('LiteNeedsFullTitle'), CustomMessage('LiteDownloadingFull'), nil);
+    Exit;
+  end;
+
   if IsAlreadyInstalled then
   begin
     MaintenancePage := CreateInputOptionPage(
@@ -271,11 +305,61 @@ begin
   end;
 end;
 
+// Downloads the full installer (checked against its SHA-256 when the build supplied it) into {tmp} and runs it
+// from there while this setup waits with its window hidden: the verified file is not copied to a shared folder.
+function DownloadAndRunFullInstaller(): Boolean;
+var
+  InstallerPath: String;
+  ResultCode: Integer;
+begin
+  Result := False;
+  DownloadPage.Clear;
+  DownloadPage.Add('{#FullInstallerUrl}', '{#FullInstallerName}', '{#FullInstallerSha256}');
+  DownloadPage.Show;
+  try
+    try
+      DownloadPage.Download;
+    except
+      MsgBox(FmtMessage(CustomMessage('LiteDownloadFailed'), [GetExceptionMessage]) + #13#10#13#10 +
+        CustomMessage('LiteNeedsRuntime'), mbError, MB_OK);
+      Exit;
+    end;
+  finally
+    DownloadPage.Hide;
+  end;
+
+  InstallerPath := ExpandConstant('{tmp}\{#FullInstallerName}');
+  WizardForm.Hide;
+  try
+    if not Exec(InstallerPath, '', '', SW_SHOW, ewWaitUntilTerminated, ResultCode) then
+    begin
+      WizardForm.Show;
+      MsgBox(FmtMessage(CustomMessage('LiteDownloadFailed'), [SysErrorMessage(ResultCode)]) + #13#10#13#10 +
+        CustomMessage('LiteNeedsRuntime'), mbError, MB_OK);
+      Exit;
+    end;
+  except
+    WizardForm.Show;
+    raise;
+  end;
+  Result := True;
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
   ResultCode: Integer;
 begin
   Result := True;
+  if NeedFullInstaller and (FullInstallerPage <> nil) and (CurPageID = FullInstallerPage.ID) then
+  begin
+    if DownloadAndRunFullInstaller() then
+    begin
+      CloseWithoutPrompt := True;
+      WizardForm.Close;
+    end;
+    Result := False;
+    Exit;
+  end;
   if IsAlreadyInstalled and (MaintenancePage <> nil) and (CurPageID = MaintenancePage.ID) then
   begin
     if MaintenancePage.SelectedValueIndex = 1 then
@@ -285,7 +369,7 @@ begin
         if Exec(UninstallExePath, '/SILENT /NORESTART', '', SW_SHOW, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
         begin
           MsgBox(CustomMessage('UninstallSuccess'), mbInformation, MB_OK);
-          UninstallDone := True;
+          CloseWithoutPrompt := True;
           WizardForm.Close;
         end
         else
@@ -300,7 +384,7 @@ end;
 
 procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
 begin
-  if UninstallDone then
+  if CloseWithoutPrompt then
   begin
     Cancel := True;
     Confirm := False;

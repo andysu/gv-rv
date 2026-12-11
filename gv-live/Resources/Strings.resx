@@ -156,6 +156,15 @@
   <data name="UpdateNoInstallerAsset" xml:space="preserve">
     <value>Windows x86 installer was not found in this release. You can download it manually from the Releases page.</value>
   </data>
+  <data name="UpdateFullInstallerReasonFormat" xml:space="preserve">
+    <value>The full installer will be downloaded because this computer lacks: {0}. It installs them together with the program.</value>
+  </data>
+  <data name="UpdateMissingDotNet" xml:space="preserve">
+    <value>.NET 10 Desktop Runtime (x86)</value>
+  </data>
+  <data name="UpdateMissingCodecs" xml:space="preserve">
+    <value>GeoVision codecs (GeoCodec)</value>
+  </data>
   <data name="UpdateAutoCheckLabel" xml:space="preserve">
     <value>Check for updates on startup</value>
   </data>

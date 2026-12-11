@@ -89,7 +89,7 @@ public sealed class GitHubUpdateServiceTests : IDisposable
 
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         }));
-        using var service = new GitHubUpdateService(client, target: ReleasePlatformTarget.WindowsX86);
+        using var service = new GitHubUpdateService(client, target: ReleasePlatformTarget.WindowsX86, windowsPrerequisites: NoMissing);
 
         var newer = await service.CheckForUpdatesAsync(new Version(1, 0, 32, 0));
         Assert.True(newer.IsUpdateAvailable);
@@ -110,7 +110,7 @@ public sealed class GitHubUpdateServiceTests : IDisposable
         {
             ReasonPhrase = "rate limit exceeded"
         }));
-        using var service = new GitHubUpdateService(client, target: ReleasePlatformTarget.WindowsX86);
+        using var service = new GitHubUpdateService(client, target: ReleasePlatformTarget.WindowsX86, windowsPrerequisites: NoMissing);
 
         var result = await service.CheckForUpdatesAsync(new Version(1, 0, 10, 0));
 
@@ -152,7 +152,7 @@ public sealed class GitHubUpdateServiceTests : IDisposable
                     "text/html")
             };
         }));
-        using var service = new GitHubUpdateService(preReleaseClient, target: ReleasePlatformTarget.WindowsX86);
+        using var service = new GitHubUpdateService(preReleaseClient, target: ReleasePlatformTarget.WindowsX86, windowsPrerequisites: NoMissing);
 
         var newer = await service.CheckForUpdatesAsync(new Version(1, 0, 11, 0));
         Assert.True(newer.IsUpdateAvailable);
@@ -167,7 +167,7 @@ public sealed class GitHubUpdateServiceTests : IDisposable
         {
             Content = new StringContent("<html><body>No releases</body></html>", Encoding.UTF8, "text/html")
         }));
-        using var emptyService = new GitHubUpdateService(emptyClient);
+        using var emptyService = new GitHubUpdateService(emptyClient, windowsPrerequisites: NoMissing);
 
         var emptyResult = await emptyService.CheckForUpdatesAsync(new Version(1, 0, 11, 0));
         Assert.False(emptyResult.IsUpdateAvailable);
@@ -188,7 +188,7 @@ public sealed class GitHubUpdateServiceTests : IDisposable
             msg.Content.Headers.ContentLength = payload.Length;
             return msg;
         }));
-        using var service = new GitHubUpdateService(client, target: ReleasePlatformTarget.WindowsX86);
+        using var service = new GitHubUpdateService(client, target: ReleasePlatformTarget.WindowsX86, windowsPrerequisites: NoMissing);
 
         var asset = new GitHubReleaseAsset(
             "gv-rv-setup-v1.0.11-win-x86.exe",
@@ -230,7 +230,7 @@ public sealed class GitHubUpdateServiceTests : IDisposable
                 Content = new StringContent(assetsHtml, Encoding.UTF8, "text/html")
             };
         }));
-        using var service = new GitHubUpdateService(client, target: ReleasePlatformTarget.WindowsX86);
+        using var service = new GitHubUpdateService(client, target: ReleasePlatformTarget.WindowsX86, windowsPrerequisites: NoMissing);
 
         var result = await service.CheckForUpdatesAsync(new Version(1, 0, 21, 0));
 
@@ -262,7 +262,7 @@ public sealed class GitHubUpdateServiceTests : IDisposable
                 Content = new StringContent(assetsHtml, Encoding.UTF8, "text/html")
             };
         }));
-        using var service = new GitHubUpdateService(client, target: ReleasePlatformTarget.WindowsX86);
+        using var service = new GitHubUpdateService(client, target: ReleasePlatformTarget.WindowsX86, windowsPrerequisites: NoMissing);
 
         var result = await service.CheckForUpdatesAsync(new Version(1, 0, 20, 0));
 
@@ -342,7 +342,7 @@ public sealed class GitHubUpdateServiceTests : IDisposable
         string expectedName)
     {
         using var client = ReleaseClient("v1.0.40", AllPackagesHtml);
-        using var service = new GitHubUpdateService(client, target: target, app: app);
+        using var service = new GitHubUpdateService(client, target: target, app: app, windowsPrerequisites: NoMissing);
 
         var result = await service.CheckForUpdatesAsync(new Version(1, 0, 39, 0));
 
@@ -367,7 +367,7 @@ public sealed class GitHubUpdateServiceTests : IDisposable
             <a href="/andysu/gv-rv/releases/download/v1.0.40/gv-rv-update-v1.0.40-win-x86.exe">update</a>
             """;
         using var client = ReleaseClient("v1.0.40", windowsOnlyHtml);
-        using var service = new GitHubUpdateService(client, target: target, app: app);
+        using var service = new GitHubUpdateService(client, target: target, app: app, windowsPrerequisites: NoMissing);
 
         var result = await service.CheckForUpdatesAsync(new Version(1, 0, 39, 0));
 
@@ -395,7 +395,7 @@ public sealed class GitHubUpdateServiceTests : IDisposable
 
             return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { ReasonPhrase = "Unavailable" };
         }));
-        using var service = new GitHubUpdateService(client, target: ReleasePlatformTarget.LinuxX64);
+        using var service = new GitHubUpdateService(client, target: ReleasePlatformTarget.LinuxX64, windowsPrerequisites: NoMissing);
 
         var result = await service.CheckForUpdatesAsync(new Version(1, 0, 39, 0));
 
@@ -414,6 +414,85 @@ public sealed class GitHubUpdateServiceTests : IDisposable
     public void IsPlatformAsset_LinuxX64MatchesOnlyOwnPackage(string name, UpdateAppKind app, bool expected)
     {
         Assert.Equal(expected, GitHubUpdateService.IsPlatformAsset(name, ReleasePlatformTarget.LinuxX64, out _, app));
+    }
+
+    // Tests must not depend on the .NET runtime and codecs of the machine they run on.
+    private static readonly Func<WindowsUpdatePrerequisites> NoMissing = () => WindowsUpdatePrerequisites.None;
+
+    [Theory]
+    [InlineData(WindowsUpdatePrerequisites.None, "gv-rv-update-v1.0.40-win-x86.exe")]
+    [InlineData(WindowsUpdatePrerequisites.DotNetRuntime, "gv-rv-setup-v1.0.40-win-x86.exe")]
+    [InlineData(WindowsUpdatePrerequisites.GeoCodec, "gv-rv-setup-v1.0.40-win-x86.exe")]
+    [InlineData(WindowsUpdatePrerequisites.DotNetRuntime | WindowsUpdatePrerequisites.GeoCodec, "gv-rv-setup-v1.0.40-win-x86.exe")]
+    public async Task CheckForUpdatesAsync_WindowsTakesFullInstallerWhenPrerequisiteMissing(
+        WindowsUpdatePrerequisites missing,
+        string expectedName)
+    {
+        using var client = ReleaseClient("v1.0.40", AllPackagesHtml);
+        using var service = new GitHubUpdateService(
+            client, target: ReleasePlatformTarget.WindowsX86, app: UpdateAppKind.Live, windowsPrerequisites: () => missing);
+
+        var result = await service.CheckForUpdatesAsync(new Version(1, 0, 39, 0));
+
+        Assert.True(result.IsUpdateAvailable);
+        Assert.Equal(expectedName, result.LatestRelease?.InstallerAsset?.Name);
+        Assert.Equal(missing, result.LatestRelease?.MissingPrerequisites);
+    }
+
+    [Fact]
+    public async Task CheckForUpdatesAsync_FallsBackToLiteUpdateWhenFullInstallerAbsent()
+    {
+        const string liteOnlyHtml = """
+            <a href="/andysu/gv-rv/releases/download/v1.0.40/gv-rv-update-v1.0.40-win-x86.exe">update</a>
+            """;
+        using var client = ReleaseClient("v1.0.40", liteOnlyHtml);
+        using var service = new GitHubUpdateService(
+            client, target: ReleasePlatformTarget.WindowsX86, windowsPrerequisites: () => WindowsUpdatePrerequisites.GeoCodec);
+
+        var result = await service.CheckForUpdatesAsync(new Version(1, 0, 39, 0));
+
+        Assert.Equal("gv-rv-update-v1.0.40-win-x86.exe", result.LatestRelease?.InstallerAsset?.Name);
+        Assert.Equal(WindowsUpdatePrerequisites.None, result.LatestRelease?.MissingPrerequisites);
+    }
+
+    [Fact]
+    public async Task CheckForUpdatesAsync_OtherPlatformsIgnoreWindowsPrerequisites()
+    {
+        using var client = ReleaseClient("v1.0.40", AllPackagesHtml);
+        var asked = false;
+        using var service = new GitHubUpdateService(
+            client, target: ReleasePlatformTarget.LinuxX64, windowsPrerequisites: () => { asked = true; return WindowsUpdatePrerequisites.DotNetRuntime; });
+
+        var result = await service.CheckForUpdatesAsync(new Version(1, 0, 39, 0));
+
+        Assert.False(asked);
+        Assert.Equal("gv-rv-v1.0.40-linux-x64.AppImage", result.LatestRelease?.InstallerAsset?.Name);
+        Assert.Equal(WindowsUpdatePrerequisites.None, result.LatestRelease?.MissingPrerequisites);
+    }
+
+    [Theory]
+    [InlineData("gv-rv-update-v1.0.40-win-x86.exe", false, true)]
+    [InlineData("gv-rv-setup-v1.0.40-win-x86.exe", false, false)]
+    [InlineData("gv-rv-update-v1.0.40-win-x86.exe", true, false)]
+    [InlineData("gv-rv-setup-v1.0.40-win-x86.exe", true, true)]
+    public void IsPlatformAsset_WindowsPreferenceFollowsPrerequisites(string name, bool preferFull, bool expectedPreferred)
+    {
+        Assert.True(GitHubUpdateService.IsPlatformAsset(
+            name, ReleasePlatformTarget.WindowsX86, out var preferred, preferFullWindowsInstaller: preferFull));
+        Assert.Equal(expectedPreferred, preferred);
+    }
+
+    [Fact]
+    public void HasDesktopRuntime10_NeedsTenPointFolder()
+    {
+        var shared = Path.Combine(_tempDir, "shared", "Microsoft.WindowsDesktop.App");
+        Assert.False(WindowsPrerequisiteProbe.HasDesktopRuntime10(shared));
+
+        Directory.CreateDirectory(Path.Combine(shared, "9.0.11"));
+        Assert.False(WindowsPrerequisiteProbe.HasDesktopRuntime10(shared));
+
+        Directory.CreateDirectory(Path.Combine(shared, "10.0.1"));
+        Assert.True(WindowsPrerequisiteProbe.HasDesktopRuntime10(shared));
     }
 
     private static HttpClient ReleaseClient(string tag, string assetsHtml) =>

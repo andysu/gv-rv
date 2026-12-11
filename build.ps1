@@ -291,9 +291,13 @@ if ($LASTEXITCODE -ne 0) {
     throw "ISCC (full) failed with exit code $LASTEXITCODE."
 }
 
+# The lite update downloads the full installer from the release when .NET 10 is missing; it checks this hash.
+$fullInstallerSha256 = (Get-FileHash -Algorithm SHA256 -Path (Join-Path $OutputDir "$installerBaseName.exe")).Hash.ToLowerInvariant()
+
 $liteInstallerBaseName = "gv-rv-update-v$resolvedVersion-win-x86"
 $liteIsccArgs = @(
     "/DLiteInstaller=1",
+    "/DFullInstallerSha256=$fullInstallerSha256",
     "/DAppVersion=$resolvedVersion",
     "/DPublishDir=$stagingAppDir",
     "/DLivePublishDir=$stagingLiveDir",

@@ -139,7 +139,33 @@ public sealed class UpdateDialog : Window
             grid.RowDefinitions.Add(new RowDefinition { Height = height });
         }
 
-        AddRow(grid, header, 0);
+        var headerPanel = new StackPanel();
+        headerPanel.Children.Add(header);
+        if (release.MissingPrerequisites != WindowsUpdatePrerequisites.None)
+        {
+            // The lite update would leave a program that does not start or play: the full installer was chosen.
+            var missing = new List<string>();
+            if (release.MissingPrerequisites.HasFlag(WindowsUpdatePrerequisites.DotNetRuntime))
+            {
+                missing.Add(texts["UpdateMissingDotNet"]);
+            }
+
+            if (release.MissingPrerequisites.HasFlag(WindowsUpdatePrerequisites.GeoCodec))
+            {
+                missing.Add(texts["UpdateMissingCodecs"]);
+            }
+
+            var reason = new TextBlock
+            {
+                Text = texts.Format("UpdateFullInstallerReasonFormat", string.Join(", ", missing)),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            reason.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            headerPanel.Children.Add(reason);
+        }
+
+        AddRow(grid, headerPanel, 0);
         AddRow(grid, notesBorder, 1);
         AddRow(grid, _progressPanel, 2);
         AddRow(grid, _autoCheckBox, 3);

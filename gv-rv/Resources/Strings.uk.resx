@@ -220,6 +220,15 @@
   <data name="UpdateNoInstallerAsset" xml:space="preserve">
     <value>У цьому релізі не знайдено інсталятор Windows x86. Ви можете завантажити його вручну зі сторінки релізів.</value>
   </data>
+  <data name="UpdateFullInstallerReasonFormat" xml:space="preserve">
+    <value>Буде завантажено повний інсталятор, бо на цьому комп'ютері немає: {0}. Він встановить їх разом із програмою.</value>
+  </data>
+  <data name="UpdateMissingDotNet" xml:space="preserve">
+    <value>.NET 10 Desktop Runtime (x86)</value>
+  </data>
+  <data name="UpdateMissingCodecs" xml:space="preserve">
+    <value>кодеків GeoVision (GeoCodec)</value>
+  </data>
   <data name="UpdateAutoCheckLabel" xml:space="preserve">
     <value>Перевіряти оновлення при запуску</value>
   </data>
