@@ -145,4 +145,31 @@ public class ResourceAndThemeParityTests
         Assert.Contains("Binding=\"{Binding CanSelect}\" Value=\"False\"", xaml);
         Assert.Contains("VideoViewportFrame_MouseLeftButtonDown", xaml);
     }
+
+    [Theory]
+    [InlineData("gv-rv")]
+    [InlineData("gv-live")]
+    public void SharedUpdateDialog_FindsItsStringsInBothLanguages(string project)
+    {
+        // gv-live/Views/UpdateDialog.cs is compiled into both WPF applications and reads their own resources.
+        var root = FindRepoRoot();
+        var source = File.ReadAllText(Path.Combine(root, "gv-live", "Views", "UpdateDialog.cs"));
+        var keys = System.Text.RegularExpressions.Regex
+            .Matches(source, @"texts?\[""(\w+)""\]|Format\(""(\w+)""")
+            .Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("UpdateAvailableHeaderFormat", keys);
+        Assert.Contains("UpdatePackagePendingFormat", keys);
+
+        foreach (var file in new[] { "Strings.resx", "Strings.uk.resx" })
+        {
+            var entries = ReadResxEntries(Path.Combine(root, project, "Resources", file));
+            foreach (var key in keys)
+            {
+                Assert.True(
+                    entries.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value),
+                    $"{project}/{file}: missing {key}");
+            }
+        }
+    }
 }

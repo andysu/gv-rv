@@ -15,6 +15,17 @@ public partial class MainWindow : Window
     private const int MaxTiles = 8;
 
     private readonly List<LiveTileControl> _tiles = new(MaxTiles);
+
+    /// <summary>The Windows installer is shared: it updates both gv-rv and gv-live.</summary>
+    private readonly GitHubUpdateService _updateService = new(app: UpdateAppKind.Live);
+
+    private static readonly GvRv.Wpf.UpdateUiTexts UpdateTexts = new(
+        key => Loc.Instance[key],
+        () => Loc.Instance.CurrentLanguageCode,
+        null,
+        "AccentButtonStyle");
+
+    private UpdateCheckResult? _latestUpdateCheck;
     private RemoteLiveConnectionOptions? _activeOptions;
     private IReadOnlyList<RemoteLiveCamera> _cameras = [];
     private int _gridMode; // 0 = Auto, 1, 4, 6, 8
@@ -39,6 +50,7 @@ public partial class MainWindow : Window
         UpdateToolbarSelectionStyles();
         UpdateConnectionButtonState();
         UpdateWindowTitle();
+        UpdateUpdatesButtonText();
         ApplyGridLayout();
         Loaded += OnWindowLoaded;
     }
@@ -130,6 +142,11 @@ public partial class MainWindow : Window
 
     private async void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
+        if (App.CurrentSettings.AutoCheckUpdates)
+        {
+            _ = CheckForUpdatesSilentlyAsync();
+        }
+
         var s = App.CurrentSettings;
         if (string.IsNullOrWhiteSpace(s.RemoteHost) ||
             string.IsNullOrWhiteSpace(s.RemoteUsername) ||
@@ -521,12 +538,80 @@ public partial class MainWindow : Window
         });
     }
 
+    /// <summary>"Updates", or "Update to vX.Y.Z" in the accent colour when a newer version was found.</summary>
+    private void UpdateUpdatesButtonText()
+    {
+        if (_latestUpdateCheck is { IsUpdateAvailable: true, LatestRelease: not null })
+        {
+            CheckUpdatesButton.Content = string.Format(
+                Loc.Instance["CheckUpdatesAvailableFormat"],
+                _latestUpdateCheck.LatestRelease.Version.ToString(3));
+            CheckUpdatesButton.SetResourceReference(BackgroundProperty, "AccentBrush");
+            CheckUpdatesButton.SetResourceReference(ForegroundProperty, "AccentTextBrush");
+        }
+        else
+        {
+            CheckUpdatesButton.Content = Loc.Instance["CheckUpdates"];
+            CheckUpdatesButton.ClearValue(BackgroundProperty);
+            CheckUpdatesButton.ClearValue(ForegroundProperty);
+        }
+    }
+
+    private async Task CheckForUpdatesSilentlyAsync()
+    {
+        try
+        {
+            var result = await _updateService.CheckForUpdatesAsync();
+            if (result.IsUpdateAvailable)
+            {
+                _latestUpdateCheck = result;
+                UpdateUpdatesButtonText();
+            }
+        }
+        catch
+        {
+            // Startup check errors are not shown, as in gv-rv.
+        }
+    }
+
+    private async void OnCheckUpdatesClick(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesButton.IsEnabled = false;
+        try
+        {
+            var result = await _updateService.CheckForUpdatesAsync();
+            _latestUpdateCheck = result;
+            UpdateUpdatesButtonText();
+
+            var (autoCheckUpdates, installerLaunched) = GvRv.Wpf.UpdateDialog.ShowCheckResult(
+                this,
+                _updateService,
+                result,
+                App.CurrentSettings.AutoCheckUpdates,
+                UpdateTexts);
+            if (autoCheckUpdates != App.CurrentSettings.AutoCheckUpdates)
+            {
+                App.SaveSettings(App.CurrentSettings with { AutoCheckUpdates = autoCheckUpdates });
+            }
+
+            if (installerLaunched)
+            {
+                Application.Current.Shutdown();
+            }
+        }
+        finally
+        {
+            CheckUpdatesButton.IsEnabled = true;
+        }
+    }
+
     private void OnToggleLanguageClick(object sender, RoutedEventArgs e)
     {
         var next = Loc.Instance.CurrentLanguageCode == "uk" ? "en" : "uk";
         Loc.Instance.SetLanguage(next);
         App.SaveSettings(App.CurrentSettings with { Language = next });
         UpdateConnectionButtonState();
+        UpdateUpdatesButtonText();
         UpdateWindowTitle();
         if (_activeOptions is not null && _cameras.Count > 0)
         {

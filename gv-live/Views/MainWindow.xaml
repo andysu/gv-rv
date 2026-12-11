@@ -83,6 +83,10 @@
                            AllowsTransparency="True">
                         <views:VideoAdjustPanel x:Name="VideoAdjustPanel" />
                     </Popup>
+                    <Button x:Name="CheckUpdatesButton"
+                            Margin="0,0,6,0"
+                            ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[CheckUpdatesToolTip]}"
+                            Click="OnCheckUpdatesClick" />
                     <Button Margin="0,0,6,0"
                             Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[BtnTheme]}"
                             Click="OnToggleThemeClick" />

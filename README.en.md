@@ -59,7 +59,7 @@ Linux and macOS use the same code (Avalonia), so the table compares Windows with
 | Filters: deinterlace, 3D DNR, CLAHE, sharpness, shadows, **Night** | live view; in the archive, recordings played from the server while they download | yes |
 | Boxes around moving objects | live view; in the archive, recordings played from the server while they download | yes |
 | Themes | System, Day, Night, ViewLog (archive) | System, Day, Night |
-| Update check | yes (in `gv-rv`; updates both applications) | yes (each application updates itself; needs `.dmg` / AppImage packages in the release) |
+| Update check | yes (in `gv-rv` and `gv-live`; the installer updates both applications) | yes (each application updates itself; needs `.dmg` / AppImage packages in the release) |
 | Password storage | DPAPI | Secret Service / Keychain, fallback: a file readable only by the user |
 
 The missing features were moved in items 85–90 of [`TODO.md`](TODO.md), except the ViewLog theme, which is not planned for Linux/macOS. On Windows the full filter and the boxes for local and already downloaded recordings are not planned: `MediaElement` plays them, and only brightness, contrast and smoothing apply to them.
@@ -92,8 +92,8 @@ The missing features were moved in items 85–90 of [`TODO.md`](TODO.md), except
 - **Themes, languages and updates:** choice of the **System** (follows the light or dark mode of Windows and changes with it without a restart), **Day** (`Light`), **Night** (`Dark`) or **ViewLog** (`ClassicViewLog` — silver body, blue LCD display) theme in the **Theme** list of the top bar; in **ViewLog** mode you return to another theme with the round theme button (moon icon) on the right vertical bar, which opens the theme menu. Live switching between **EN / UK**, saving of user settings, checking for and downloading updates from **GitHub Releases**.
 
 ### Updates (Windows)
-Updates are checked by the archive `gv-rv`; the installer updates both applications, `gv-rv` and `gv-live`. `gv-live` does not check for updates. Linux and macOS are described in the next section.
-- **Check on startup:** if **Check for updates on startup** is enabled in the update dialog (it is by default), `gv-rv` looks up the latest GitHub release in the background. When a newer version exists, the **Updates** button in the top bar is highlighted and shows **Update vX.Y.Z**; no window opens, and background check errors are not shown.
+Both applications, `gv-rv` and `gv-live`, check for updates the same way; the installer updates both. Linux and macOS are described in the next section.
+- **Check on startup:** if **Check for updates on startup** is enabled in the update dialog (it is by default; each application has its own setting), the application looks up the latest GitHub release in the background. When a newer version exists, the **Updates** button in the top bar is highlighted and shows **Update vX.Y.Z**; no window opens, and background check errors are not shown.
 - **Manual check:** the **Updates** button shows a message that the latest version is installed, a message that the release of a newer version has no installer yet, an error text, or a dialog with the new and current versions and the **Open Releases Page**, **Download & Install** and **Later** buttons.
 - **What is downloaded:** the lite package `gv-rv-update-v<Version>-win-x86.exe`, or the full `gv-rv-setup-v<Version>-win-x86.exe` if the release has no lite package. The file is saved to `%TEMP%\gv-rv-updates\` (progress is shown, the download can be cancelled). The release version comes from its tag (`vX.Y.Z`); drafts and pre-releases are not considered.
 - **Installation:** `gv-rv` starts the downloaded installer and closes. The installer asks for administrator rights, closes running `gv-rv` and `gv-live`, and does not start them after installation. The lite package does not install without `.NET 10 Desktop Runtime (x86)` and asks you to run the full one.
@@ -239,8 +239,7 @@ gv-rv/
 │       ├── CameraTileControl.xaml(.cs) # Camera tile, OSD, preload, GPU shader, filter and boxes for server frames
 │       ├── HelpDialog.xaml(.cs)        # Help window for buttons, timeline and hotkeys
 │       ├── MainWindow.xaml(.cs)        # Main window, timeline, video control bar
-│       ├── RemoteConnectDialog.xaml(.cs) # GeoVision server connection dialog (Remote ViewLog, port 5552)
-│       └── UpdateDialog.xaml(.cs)      # Dialog for checking and downloading updates from GitHub
+│       └── RemoteConnectDialog.xaml(.cs) # GeoVision server connection dialog (Remote ViewLog, port 5552)
 ├── gv-live/                            # Separate WPF Live View client (win-x86, EN/UK)
 │   ├── Localization/Loc.cs             # Localisation switch (EN / UK)
 │   ├── Resources/Strings(.uk).resx     # EN / UK string resources
@@ -249,6 +248,7 @@ gv-rv/
 │       ├── LiveConnectDialog.xaml(.cs) # Connection dialog (4550 / 5550, DPAPI)
 │       ├── LiveTileControl.xaml(.cs)   # Live stream tile (WriteableBitmap, OSD, FPS, filter, motion frame)
 │       ├── MotionBoxOverlay.cs         # Boxes of moving objects over the tile picture
+│       ├── UpdateDialog.cs             # GitHub update dialog and check messages (shared with gv-rv)
 │       ├── VideoAdjustPanel.xaml(.cs)  # Picture filter panel and the moving object boxes checkbox
 │       └── MainWindow.xaml(.cs)        # Main window, Stream 1/2 choice, Auto/1/4/6/8 grid
 ├── gv-rv.UI.Avalonia/                  # Shared by the Avalonia applications: fonts, icons, theme colours, styles, filter panel, boxes

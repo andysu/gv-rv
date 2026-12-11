@@ -2426,6 +2426,12 @@ public partial class MainWindow : Window
         dialog.ShowDialog();
     }
 
+    private static readonly GvRv.Wpf.UpdateUiTexts UpdateTexts = new(
+        key => Loc.Instance[key],
+        () => Loc.Instance.CurrentLanguageCode,
+        "MetroFlatButtonStyle",
+        "MetroAccentButtonStyle");
+
     private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
     {
         CheckUpdatesButton.IsEnabled = false;
@@ -2436,58 +2442,18 @@ public partial class MainWindow : Window
             _latestUpdateCheck = result;
             UpdateUpdatesButtonText();
 
-            if (!string.IsNullOrWhiteSpace(result.ErrorMessage))
-            {
-                MessageBox.Show(
-                    this,
-                    Loc.Instance.Format("UpdateCheckFailedFormat", result.ErrorMessage),
-                    Loc.Instance["UpdateUpToDateTitle"],
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-                return;
-            }
-
-            if (result.IsPackagePending)
-            {
-                MessageBox.Show(
-                    this,
-                    Loc.Instance.Format(
-                        "UpdatePackagePendingFormat",
-                        result.LatestRelease!.Version.ToString(3),
-                        result.CurrentVersion.ToString(3)),
-                    Loc.Instance["UpdateUpToDateTitle"],
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
-                return;
-            }
-
-            if (!result.IsUpdateAvailable || result.LatestRelease is null)
-            {
-                MessageBox.Show(
-                    this,
-                    Loc.Instance.Format("UpdateUpToDateMessageFormat", result.CurrentVersion.ToString(3)),
-                    Loc.Instance["UpdateUpToDateTitle"],
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
-                return;
-            }
-
-            var dialog = new UpdateDialog(
+            var (autoCheckUpdates, installerLaunched) = GvRv.Wpf.UpdateDialog.ShowCheckResult(
+                this,
                 _updateService,
-                result.CurrentVersion,
-                result.LatestRelease,
-                _settings.AutoCheckUpdates)
+                result,
+                _settings.AutoCheckUpdates,
+                UpdateTexts);
+            if (autoCheckUpdates != _settings.AutoCheckUpdates)
             {
-                Owner = this
-            };
-            dialog.ShowDialog();
-
-            if (dialog.AutoCheckUpdates != _settings.AutoCheckUpdates)
-            {
-                SaveSettings(autoCheckUpdates: dialog.AutoCheckUpdates);
+                SaveSettings(autoCheckUpdates: autoCheckUpdates);
             }
 
-            if (dialog.InstallerLaunched)
+            if (installerLaunched)
             {
                 Application.Current.Shutdown();
             }
