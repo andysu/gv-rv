@@ -284,7 +284,7 @@ gv-rv/
 │       ├── TimelineRuler.cs            # Daily timeline: recordings, motion, scale, frame marker, mouse
 │       └── RemoteConnectDialog.axaml(.cs) # Server connection (port 5552)
 ├── packaging/
-│   ├── linux/                          # .desktop files, icons and package-appimage.sh (AppDir / AppImage)
+│   ├── linux/                          # .desktop files, icons, package-appimage.sh (AppDir / AppImage), build-ffmpeg.sh
 │   ├── macos/                          # package.sh (.app and .dmg), test-update.sh, build-ffmpeg.sh, Info.plist, gv-rv.icns
 │   ├── publish-release.sh              # --publish for package.sh and package-appimage.sh: checks and upload of the packages to the release
 │   └── release-contract.json           # Test and publish commands per platform from which a release is built
@@ -345,6 +345,10 @@ sudo mkdir -p /usr/local/ffmpeg-9.1 && sudo chown "$(whoami):admin" /usr/local/f
 Building `.app` and `.dmg` for macOS (`gv-rv` and `gv-live`, `osx-x64` by default, with the FFmpeg `.dylib` files embedded in `Contents/MacOS/ffmpeg/` and paths rewritten to `@loader_path`):
 ```bash
 ./packaging/macos/package.sh
+```
+Minimal FFmpeg 9.1 for the AppImage (`linux-x64`): `h264` and `mpeg4` decoders, `libavcodec` / `libavutil` / `libswscale`, LGPL, no external libraries. It is built in a `podman` container with Ubuntu 22.04 (runs on systems with glibc 2.35 or newer); the source from ffmpeg.org is checked against SHA-256. The result, with the licence texts and source details, is `dist/ffmpeg/linux-x64/`:
+```bash
+./packaging/linux/build-ffmpeg.sh
 ```
 Building `AppDir` / `AppImage` for Linux (`gv-rv` and `gv-live`, `linux-x64` by default):
 ```bash

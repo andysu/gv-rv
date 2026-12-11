@@ -284,7 +284,7 @@ gv-rv/
 │       ├── TimelineRuler.cs            # Добовий таймлайн: записи, рух, шкала, позначка кадру, миша
 │       └── RemoteConnectDialog.axaml(.cs) # Підключення до сервера (порт 5552)
 ├── packaging/
-│   ├── linux/                          # .desktop-файли, іконки та package-appimage.sh (AppDir / AppImage)
+│   ├── linux/                          # .desktop-файли, іконки, package-appimage.sh (AppDir / AppImage), build-ffmpeg.sh
 │   ├── macos/                          # package.sh (.app і .dmg), test-update.sh, build-ffmpeg.sh, Info.plist, gv-rv.icns
 │   ├── publish-release.sh              # --publish для package.sh і package-appimage.sh: перевірки й завантаження пакетів у реліз
 │   └── release-contract.json           # Команди тестів і publish для кожної платформи, з яких збирається реліз
@@ -345,6 +345,10 @@ sudo mkdir -p /usr/local/ffmpeg-9.1 && sudo chown "$(whoami):admin" /usr/local/f
 Збірка `.app` і `.dmg` для macOS (`gv-rv` і `gv-live`, `osx-x64` за замовчуванням, із вбудованими `.dylib` FFmpeg у `Contents/MacOS/ffmpeg/` та переписаними шляхами `@loader_path`):
 ```bash
 ./packaging/macos/package.sh
+```
+Мінімальний FFmpeg 9.1 для AppImage (`linux-x64`): декодери `h264` і `mpeg4`, `libavcodec` / `libavutil` / `libswscale`, LGPL, без зовнішніх бібліотек. Збирається в контейнері `podman` з Ubuntu 22.04 (працює на системах з glibc 2.35 і новішою); вихідний код з ffmpeg.org перевіряється за SHA-256. Результат з текстами ліцензії й відомостями про джерело — `dist/ffmpeg/linux-x64/`:
+```bash
+./packaging/linux/build-ffmpeg.sh
 ```
 Збірка `AppDir` / `AppImage` для Linux (`gv-rv` і `gv-live`, `linux-x64` за замовчуванням):
 ```bash
