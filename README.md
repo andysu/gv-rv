@@ -286,6 +286,7 @@ gv-rv/
 ├── packaging/
 │   ├── linux/                          # .desktop-файли, іконки та package-appimage.sh (AppDir / AppImage)
 │   ├── macos/                          # package.sh (.app і .dmg), build-ffmpeg.sh, Info.plist, gv-rv.icns
+│   ├── publish-release.sh              # --publish для package.sh і package-appimage.sh: перевірки й завантаження пакетів у реліз
 │   └── release-contract.json           # Команди тестів і publish для кожної платформи, з яких збирається реліз
 ├── gv-rv.Tests/                        # Юніт-тести (net10.0, xUnit)
 ├── gv-rv.Probe/                        # Окремий CLI для перевірки з'єднань із сервером (80 / 4550 / 5550 / 5552)
@@ -350,6 +351,13 @@ sudo mkdir -p /usr/local/ffmpeg-9.1 && sudo chown "$(whoami):admin" /usr/local/f
 ./packaging/linux/package-appimage.sh
 ```
 Потрібні бібліотеки FFmpeg (див. команду `decode` нижче). Збір телеметрії збірки Avalonia вимикається змінною `AVALONIA_TELEMETRY_OPTOUT=1`.
+
+**Пакети в реліз для автооновлення.** Застосунки Linux/macOS пропонують оновлення, лише коли в релізі є пакет для їхньої системи. Порядок випуску: `build.ps1` на Windows створює реліз `v<Версія>` з інсталяторами Windows; потім на Mac і на Linux з коміту цього релізу:
+```bash
+./packaging/macos/package.sh --publish
+./packaging/linux/package-appimage.sh --publish
+```
+`--publish` додає зібрані `.dmg` / AppImage до наявного релізу (`gh release upload --clobber`). Перед збіркою скрипт перевіряє: встановлено GitHub CLI `gh` з входом у GitHub, немає незакомічених змін, HEAD — коміт тегу `v<Версія>` на GitHub, реліз існує, пакети збираються заново в `Release` (`SKIP_PUBLISH=1` і інша `CONFIGURATION` з `--publish` не дозволені). Для Linux потрібен `appimagetool`. Завантаження йде після збірки всіх застосунків; якщо збірка впала, нічого не завантажується. `.dmg` збирається під архітектуру FFmpeg на цьому Mac: `osx-arm64` з Intel Mac не зібрати, а на Apple Silicon для `RID=osx-x64` потрібні бібліотеки FFmpeg x64.
 
 ### Журнал і діагностика
 - **Журнал `gv-rv`:** `%LOCALAPPDATA%\gv-rv\logs\gv-rv-РРРРММДД.log`, файли старші 7 днів видаляються при старті. Записуються старт і версія, підключення, індекс за камерами, пошук і відкриття файлів фрагментів, стани відтворення та помилки з текстом. Логін і пароль у журнал не потрапляють. Причина збою фрагмента показується й на плитці.

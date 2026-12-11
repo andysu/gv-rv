@@ -286,6 +286,7 @@ gv-rv/
 ├── packaging/
 │   ├── linux/                          # .desktop files, icons and package-appimage.sh (AppDir / AppImage)
 │   ├── macos/                          # package.sh (.app and .dmg), build-ffmpeg.sh, Info.plist, gv-rv.icns
+│   ├── publish-release.sh              # --publish for package.sh and package-appimage.sh: checks and upload of the packages to the release
 │   └── release-contract.json           # Test and publish commands per platform from which a release is built
 ├── gv-rv.Tests/                        # Unit tests (net10.0, xUnit)
 ├── gv-rv.Probe/                        # Separate CLI for checking server connections (80 / 4550 / 5550 / 5552)
@@ -350,6 +351,13 @@ Building `AppDir` / `AppImage` for Linux (`gv-rv` and `gv-live`, `linux-x64` by 
 ./packaging/linux/package-appimage.sh
 ```
 The FFmpeg libraries are required (see the `decode` command below). Avalonia build telemetry is turned off with the `AVALONIA_TELEMETRY_OPTOUT=1` variable.
+
+**Release packages for auto-update.** The Linux/macOS applications offer an update only when the release has a package for their system. Release order: `build.ps1` on Windows creates the `v<Version>` release with the Windows installers; then, on a Mac and on Linux, from that release's commit:
+```bash
+./packaging/macos/package.sh --publish
+./packaging/linux/package-appimage.sh --publish
+```
+`--publish` adds the built `.dmg` / AppImage files to the existing release (`gh release upload --clobber`). Before building, the script checks that the GitHub CLI `gh` is installed and signed in, there are no uncommitted changes, HEAD is the commit of the `v<Version>` tag on GitHub, the release exists, and the packages are built again in `Release` (`SKIP_PUBLISH=1` or another `CONFIGURATION` are not allowed with `--publish`). Linux needs `appimagetool`. The upload runs after all applications are built; if a build fails, nothing is uploaded. The `.dmg` is built for the architecture of the FFmpeg libraries on that Mac: `osx-arm64` cannot be built on an Intel Mac, and on Apple Silicon `RID=osx-x64` needs x64 FFmpeg libraries.
 
 ### Log and diagnostics
 - **`gv-rv` log:** `%LOCALAPPDATA%\gv-rv\logs\gv-rv-YYYYMMDD.log`, files older than 7 days are deleted at startup. It records startup and version, connections, the index by camera, lookup and opening of segment files, playback states and errors with their text. The login and password are not written to the log. The reason a segment failed is also shown on the tile.

@@ -8,9 +8,10 @@ SKIP_PUBLISH="${SKIP_PUBLISH:-0}"
 FFMPEG_LIB_DIR="${FFMPEG_LIB_DIR:-}"
 TARGETS="${TARGETS:-gv-rv gv-live}"
 
-if [[ $# -gt 0 ]]; then
-  TARGETS="$*"
-fi
+# Usage: package.sh [--publish] [gv-rv] [gv-live]
+# shellcheck source=../publish-release.sh
+source "$ROOT_DIR/packaging/publish-release.sh"
+parse_publish_args "$@"
 
 if [[ -z "$FFMPEG_LIB_DIR" ]]; then
   if [[ -d "/usr/local/ffmpeg-9.1/lib" ]]; then
@@ -25,6 +26,8 @@ fi
 VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$ROOT_DIR/Directory.Build.props" | head -n 1 | tr -d '[:space:]')"
 VERSION="${VERSION:-1.0.0}"
 OUT_DIR="$ROOT_DIR/dist/macos"
+
+publish_preflight "$ROOT_DIR" "$VERSION"
 
 package_target() {
   local app_name="$1"
@@ -124,8 +127,11 @@ package_target() {
 
   echo "Created app: $app_dir"
   echo "Created dmg: $dmg_path"
+  publish_add "$dmg_path"
 }
 
 for target in $TARGETS; do
   package_target "$target"
 done
+
+publish_upload "$VERSION"

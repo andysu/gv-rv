@@ -8,13 +8,21 @@ SKIP_PUBLISH="${SKIP_PUBLISH:-0}"
 TARGETS="${TARGETS:-gv-rv gv-live}"
 APPIMAGETOOL="${APPIMAGETOOL:-appimagetool}"
 
-if [[ $# -gt 0 ]]; then
-  TARGETS="$*"
-fi
+# Usage: package-appimage.sh [--publish] [gv-rv] [gv-live]
+# shellcheck source=../publish-release.sh
+source "$ROOT_DIR/packaging/publish-release.sh"
+parse_publish_args "$@"
 
 VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$ROOT_DIR/Directory.Build.props" | head -n 1 | tr -d '[:space:]')"
 VERSION="${VERSION:-1.0.0}"
 OUT_DIR="$ROOT_DIR/dist/linux"
+
+if [[ "$PUBLISH" == "1" ]] && ! command -v "$APPIMAGETOOL" >/dev/null 2>&1; then
+  echo "--publish needs appimagetool to build the AppImage files." >&2
+  exit 1
+fi
+
+publish_preflight "$ROOT_DIR" "$VERSION"
 
 case "$RID" in
   linux-x64) APPIMAGE_ARCH="x86_64" ;;
@@ -34,7 +42,8 @@ package_target() {
     gv-live)
       csproj="$ROOT_DIR/gv-live.Avalonia/gv-live.Avalonia.csproj"
       desktop_src="$ROOT_DIR/packaging/linux/io.github.andysu.GvLive.desktop"
-      icon_name="io.github.andysu.GvLive"
+      # Both applications use one icon (Icon= in io.github.andysu.GvLive.desktop).
+      icon_name="io.github.andysu.GvRv"
       ;;
     *)
       echo "Unknown target '$app_name' (expected gv-rv or gv-live)" >&2
@@ -85,6 +94,7 @@ EOF
   if command -v "$APPIMAGETOOL" >/dev/null 2>&1; then
     ARCH="$APPIMAGE_ARCH" "$APPIMAGETOOL" "$app_dir" "$out_file"
     echo "Created AppImage: $out_file"
+    publish_add "$out_file"
   else
     echo "Prepared AppDir: $app_dir (install appimagetool to build $out_file)"
   fi
@@ -93,3 +103,5 @@ EOF
 for target in $TARGETS; do
   package_target "$target"
 done
+
+publish_upload "$VERSION"
