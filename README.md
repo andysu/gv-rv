@@ -355,7 +355,7 @@ sudo mkdir -p /usr/local/ffmpeg-9.1 && sudo chown "$(whoami):admin" /usr/local/f
 ./packaging/linux/package-appimage.sh
 ```
 Якщо `build-ffmpeg.sh` уже зібрав FFmpeg, він кладеться в AppImage (`usr/bin/ffmpeg/`, разом з ліцензією LGPL і відомостями про джерело), і застосунок бере його раніше за системний — FFmpeg у системі не потрібен. Без нього збірка попереджає й робить AppImage, що бере FFmpeg 9 із системи. `--publish` без вбудованого FFmpeg відмовляє, а з ним додає до релізу й вихідний код FFmpeg (`ffmpeg-<версія>.tar.xz`, вимога LGPL).
-Потрібні бібліотеки FFmpeg (див. команду `decode` нижче). Збір телеметрії збірки Avalonia вимикається змінною `AVALONIA_TELEMETRY_OPTOUT=1`.
+Для запуску з вихідного коду потрібні бібліотеки FFmpeg 9 у системі (див. команду `decode` нижче). AppImage із вбудованим FFmpeg потребує лише glibc 2.35 або новішої (Ubuntu 22.04+, Debian 12+, Fedora) та OpenSSL (`libssl`, є в будь-якій настільній системі); перевірено запуск обох застосунків в Ubuntu 24.04 і Debian 12 без FFmpeg. Збір телеметрії збірки Avalonia вимикається змінною `AVALONIA_TELEMETRY_OPTOUT=1`.
 
 **Пакети в реліз для автооновлення.** Застосунки Linux/macOS пропонують оновлення, лише коли в релізі є пакет для їхньої системи. Порядок випуску: `build.ps1` на Windows створює реліз `v<Версія>` з інсталяторами Windows; потім на Mac і на Linux з коміту цього релізу:
 ```bash

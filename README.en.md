@@ -355,7 +355,7 @@ Building `AppDir` / `AppImage` for Linux (`gv-rv` and `gv-live`, `linux-x64` by 
 ./packaging/linux/package-appimage.sh
 ```
 If `build-ffmpeg.sh` has built FFmpeg, it goes into the AppImage (`usr/bin/ffmpeg/`, with the LGPL licence and the source details), and the application uses it before the system one, so FFmpeg is not needed on the system. Without it the build warns and makes an AppImage that uses FFmpeg 9 from the system. `--publish` refuses without the bundled FFmpeg; with it, it also adds the FFmpeg source (`ffmpeg-<version>.tar.xz`, required by the LGPL) to the release.
-The FFmpeg libraries are required (see the `decode` command below). Avalonia build telemetry is turned off with the `AVALONIA_TELEMETRY_OPTOUT=1` variable.
+Running from source needs the FFmpeg 9 libraries on the system (see the `decode` command below). The AppImage with the bundled FFmpeg needs only glibc 2.35 or newer (Ubuntu 22.04+, Debian 12+, Fedora) and OpenSSL (`libssl`, present on any desktop system); both applications were started on Ubuntu 24.04 and Debian 12 without FFmpeg. Avalonia build telemetry is turned off with the `AVALONIA_TELEMETRY_OPTOUT=1` variable.
 
 **Release packages for auto-update.** The Linux/macOS applications offer an update only when the release has a package for their system. Release order: `build.ps1` on Windows creates the `v<Version>` release with the Windows installers; then, on a Mac and on Linux, from that release's commit:
 ```bash
