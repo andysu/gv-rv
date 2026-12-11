@@ -18,6 +18,9 @@ public partial class App : Application
 
     public static AppSettings CurrentSettings { get; private set; } = new();
 
+    /// <summary>Update check and window (GitHub releases); set when the desktop lifetime starts.</summary>
+    public static UpdateFlow? Updates { get; private set; }
+
     public static string PasswordKey => SecretStores.RemotePasswordKey(ApplicationName);
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
@@ -33,10 +36,18 @@ public partial class App : Application
         AccentPalette.Attach(this);
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            var updates = new UpdateFlow(
+                UpdateAppKind.Live,
+                ApplicationName,
+                () => Loc.Instance.CurrentLanguageCode,
+                () => CurrentSettings.AutoCheckUpdates,
+                enabled => SaveSettings(CurrentSettings with { AutoCheckUpdates = enabled }),
+                () => desktop.Shutdown());
+            Updates = updates;
             desktop.MainWindow = new MainWindow();
             if (OperatingSystem.IsMacOS())
             {
-                var aboutItem = MacMenu.AttachAppMenu(this, ApplicationName, () => Loc.Instance.CurrentLanguageCode, () =>
+                var (aboutItem, updatesItem) = MacMenu.AttachAppMenu(this, ApplicationName, () => Loc.Instance.CurrentLanguageCode, () =>
                 {
                     var dlg = MacMenu.CreateAboutDialog(ApplicationName, typeof(App).Assembly, Loc.Instance.CurrentLanguageCode);
                     if (desktop.MainWindow is { IsVisible: true } owner)
@@ -47,9 +58,12 @@ public partial class App : Application
                     {
                         dlg.Show();
                     }
-                });
+                }, () => _ = updates.CheckNowAsync(desktop.MainWindow is { IsVisible: true } window ? window : null));
                 Loc.Instance.LanguageChanged += (_, _) =>
+                {
                     aboutItem.Header = MacMenu.About(Loc.Instance.CurrentLanguageCode, ApplicationName);
+                    updatesItem.Header = UpdateTexts.CheckMacMenu(Loc.Instance.CurrentLanguageCode);
+                };
             }
         }
 

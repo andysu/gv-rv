@@ -429,7 +429,7 @@ HOTKEYS
 • Motion — check all recordings of the selected camera for the selected day (local archive only). The button shows the progress; click it again to stop. Recordings with motion get a ● mark in the tree, and motion appears on the timeline in the upper part of the bar.
 • Next motion — open the next motion found after the shown frame.
 • Grid 1 / 4 / 8 — number of cameras on screen.
-• More — theme (system, day, night), language, help.
+• More — theme (system, day, night), language, update check, help. An update is offered when the GitHub release has a package for this system; Update downloads it, closes the application, replaces it with the new version and starts it again.
 
 CAMERAS AND RECORDINGS
 • Selecting a camera shows its recordings by date; the newest date is expanded.

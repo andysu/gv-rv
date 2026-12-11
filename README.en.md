@@ -59,10 +59,10 @@ Linux and macOS use the same code (Avalonia), so the table compares Windows with
 | Filters: deinterlace, 3D DNR, CLAHE, sharpness, shadows, **Night** | live view; in the archive, recordings played from the server while they download | yes |
 | Boxes around moving objects | live view; in the archive, recordings played from the server while they download | yes |
 | Themes | System, Day, Night, ViewLog (archive) | System, Day, Night |
-| Update check | yes (in `gv-rv`; updates both applications) | no |
+| Update check | yes (in `gv-rv`; updates both applications) | yes (each application updates itself; needs `.dmg` / AppImage packages in the release) |
 | Password storage | DPAPI | Secret Service / Keychain, fallback: a file readable only by the user |
 
-The missing features were moved in items 85–90 of [`TODO.md`](TODO.md), except two not planned for Linux/macOS: the update check (Releases have no packages for these systems yet) and the ViewLog theme. On Windows the full filter and the boxes for local and already downloaded recordings are not planned: `MediaElement` plays them, and only brightness, contrast and smoothing apply to them.
+The missing features were moved in items 85–90 of [`TODO.md`](TODO.md), except the ViewLog theme, which is not planned for Linux/macOS. On Windows the full filter and the boxes for local and already downloaded recordings are not planned: `MediaElement` plays them, and only brightness, contrast and smoothing apply to them.
 
 ### Archive, recording tree and recovery of damaged AVI files
 - **Fast parallel indexing (`ArchiveIndexer`):** scans folders and file-name metadata on several threads without opening each video at startup.
@@ -92,12 +92,21 @@ The missing features were moved in items 85–90 of [`TODO.md`](TODO.md), except
 - **Themes, languages and updates:** choice of the **System** (follows the light or dark mode of Windows and changes with it without a restart), **Day** (`Light`), **Night** (`Dark`) or **ViewLog** (`ClassicViewLog` — silver body, blue LCD display) theme in the **Theme** list of the top bar; in **ViewLog** mode you return to another theme with the round theme button (moon icon) on the right vertical bar, which opens the theme menu. Live switching between **EN / UK**, saving of user settings, checking for and downloading updates from **GitHub Releases**.
 
 ### Updates (Windows)
-Updates are checked by the archive `gv-rv`; the installer updates both applications, `gv-rv` and `gv-live`. `gv-live` and the Linux/macOS applications do not check for updates.
+Updates are checked by the archive `gv-rv`; the installer updates both applications, `gv-rv` and `gv-live`. `gv-live` does not check for updates. Linux and macOS are described in the next section.
 - **Check on startup:** if **Check for updates on startup** is enabled in the update dialog (it is by default), `gv-rv` looks up the latest GitHub release in the background. When a newer version exists, the **Updates** button in the top bar is highlighted and shows **Update vX.Y.Z**; no window opens, and background check errors are not shown.
 - **Manual check:** the **Updates** button shows a message that the latest version is installed, a message that the release of a newer version has no installer yet, an error text, or a dialog with the new and current versions and the **Open Releases Page**, **Download & Install** and **Later** buttons.
 - **What is downloaded:** the lite package `gv-rv-update-v<Version>-win-x86.exe`, or the full `gv-rv-setup-v<Version>-win-x86.exe` if the release has no lite package. The file is saved to `%TEMP%\gv-rv-updates\` (progress is shown, the download can be cancelled). The release version comes from its tag (`vX.Y.Z`); drafts and pre-releases are not considered.
 - **Installation:** `gv-rv` starts the downloaded installer and closes. The installer asks for administrator rights, closes running `gv-rv` and `gv-live`, and does not start them after installation. The lite package does not install without `.NET 10 Desktop Runtime (x86)` and asks you to run the full one.
 - **Limitations:** the installer checksum and digital signature are not verified before it is started; release data is read from GitHub web pages rather than the GitHub API, so a change to those pages may stop the check.
+
+### Updates (Linux and macOS)
+Each application, `gv-rv.Avalonia` and `gv-live.Avalonia`, checks for and installs its own updates. An update is offered only when the latest GitHub release has a package for this application and system: `<gv-rv|gv-live>-v<Version>-osx-x64.dmg`, `...-osx-arm64.dmg` or `...-linux-x64.AppImage`. Until the release has that package, the application reports no update.
+- **Check on startup:** if **Check for updates on startup** is enabled (it is by default) and a newer version with a package exists, a window opens with the new and installed versions and the **Update** and **Later** buttons. If another dialog is open at that moment, the window waits until it is closed. Background check errors are not shown.
+- **Manual check:** **⋯ → Check for updates**, on macOS also **Check for Updates…** in the application menu. Shows the update window or a message: the latest version is installed, the release has no package for this system yet, or an error text. Every one of these windows has the **Check for updates on startup** checkbox.
+- **Installation on macOS:** the `.dmg` is downloaded, the application closes, the new `.app` from the image replaces the old one where it is, and the application starts again. If something fails, the old version stays. Without write access to the application's folder, the disk image opens after the download, and the application has to be dragged to Applications by hand.
+- **Installation on Linux:** when the application runs from an AppImage, the new AppImage is downloaded, replaces the old file after the application closes, and starts. When it does not run from an AppImage, or the AppImage folder is not writable, the button opens the releases page.
+- **Where the files are:** on macOS `$TMPDIR/gv-rv-updates`, on Linux `~/.cache/gv-rv/updates` (owner-only access). The replacement log `update.log` is there too.
+- **Limitations:** the package checksum and signature are not verified.
 
 ### Live view (`gv-live`, separate application)
 - **Separate `win-x86` WPF application** in the solution (`gv-live`), only for watching cameras in real time without loading the archive interface.
@@ -188,7 +197,7 @@ gv-rv/
 │       ├── GeoBlowfishCipher.cs        # Blowfish LE encryption of check_user authorisation packets
 │       ├── GeoVisionFrameNormalizer.cs # GeoVision frame → standard stream: GMP4 (archive, 5552) and GAVC (H.264: live stream and archive)
 │       ├── GeoVisionFileNameParser.cs  # Parses cameras and timestamps from GeoVision paths
-│       ├── GitHubUpdateService.cs      # Checks GitHub releases and downloads the installer
+│       ├── GitHubUpdateService.cs      # Checks GitHub releases, picks the application's package for the platform, downloads it
 │       ├── IocpFrameCodec.cs           # IOCPLink framing, GVNetHeader and SYSTEMTIME
 │       ├── IVideoFrameDecoder.cs       # Interface of a frame decoder to BGR24 (VfwFrameDecoder, test stubs)
 │       ├── KeyFrameMap.cs              # Known and predicted key frames of a segment, read start for a jump
@@ -208,6 +217,7 @@ gv-rv/
 │       ├── SecretProtector.cs          # Server password encryption with Windows DPAPI
 │       ├── SecretStores.cs             # ISecretStore: Windows — DPAPI, Linux — Secret Service (secret-tool), macOS — Keychain, fallback — 0600 file
 │       ├── TimelineService.cs          # Fast O(log N) segment lookup by time
+│       ├── UpdateInstaller.cs          # Installs an update: Windows installer, .app replaced from the .dmg (macOS), AppImage replaced (Linux)
 │       ├── VfwFrameDecoder.cs          # Streaming VFW frame decoder (msvfw32.dll -> BGR24)
 │       └── VideoKeyFrameDetector.cs    # Key frame detection in MPEG-4 / H.264 streams
 ├── gv-rv.Media.FFmpeg/                 # Frame decoder through FFmpeg (net10.0, Linux/macOS): FfmpegFrameDecoder -> BGR24
@@ -252,6 +262,7 @@ gv-rv/
 │   ├── MacTheme.axaml, MacStyles.axaml # macOS style: translucent sidebar, buttons and panels
 │   ├── MacWindow.cs                    # macOS window layout (full-height sidebar), macOS only
 │   ├── MacMenu.cs                      # Shared EN/UK labels and helpers for the macOS top menu
+│   ├── UpdateFlow.cs, UpdateTexts.cs   # Update check and the Update / Later window (EN/UK)
 │   └── Theme.axaml, Styles.axaml       # Light and dark theme colours, flat toolbar buttons, menu notes
 ├── gv-live.Avalonia/                   # Live View pilot for Linux/macOS (net10.0, Avalonia 12, EN/UK)
 │   ├── App.axaml(.cs)                  # System/Day/Night themes, settings

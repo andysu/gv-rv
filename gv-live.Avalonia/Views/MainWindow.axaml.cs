@@ -47,6 +47,7 @@ public partial class MainWindow : Window
 
     private async void OnWindowOpened(object? sender, EventArgs e)
     {
+        _ = App.Updates?.CheckOnStartupAsync(this);
         var s = App.CurrentSettings;
         if (string.IsNullOrWhiteSpace(s.RemoteHost) || string.IsNullOrWhiteSpace(s.RemoteUsername) ||
             string.IsNullOrEmpty(s.RemoteEncryptedPassword))
@@ -179,6 +180,8 @@ public partial class MainWindow : Window
     }
 
     private void OnStopAllClick(object? sender, RoutedEventArgs e) => StopAllStreams();
+
+    private void OnCheckUpdatesClick(object? sender, RoutedEventArgs e) => _ = App.Updates?.CheckNowAsync(this);
 
     private void StopAllStreams()
     {
@@ -338,6 +341,7 @@ public partial class MainWindow : Window
         ThemeDayItem.Header = loc["ThemeDay"];
         ThemeNightItem.Header = loc["ThemeNight"];
         LanguageMenu.Header = loc["LblLanguage"];
+        CheckUpdatesItem.Header = UpdateTexts.CheckMenu(Loc.Instance.CurrentLanguageCode);
         LanguageMenu.Icon = MenuIcon(Icons.Language);
 
         CamerasLabel.Text = loc["LblCameras"];

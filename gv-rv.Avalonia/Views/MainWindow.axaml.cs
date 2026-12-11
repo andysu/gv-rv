@@ -111,6 +111,7 @@ public partial class MainWindow : Window
 
     private async void OnWindowOpened(object? sender, EventArgs e)
     {
+        _ = App.Updates?.CheckOnStartupAsync(this);
         var folder = App.CurrentSettings.ArchiveDirectory;
         if (!string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder))
         {
@@ -613,6 +614,8 @@ public partial class MainWindow : Window
     }
 
     private void OnHelpClick(object? sender, RoutedEventArgs e) => ShowHelp();
+
+    private void OnCheckUpdatesClick(object? sender, RoutedEventArgs e) => _ = App.Updates?.CheckNowAsync(this);
 
     private void ShowHelp()
     {
@@ -1141,6 +1144,7 @@ public partial class MainWindow : Window
         ThemeNightItem.Header = loc["MenuThemeNight"];
         LanguageMenu.Header = loc["MenuLanguage"];
         LanguageMenu.Icon = MenuIcon(Icons.Language);
+        CheckUpdatesItem.Header = UpdateTexts.CheckMenu(Loc.Instance.CurrentLanguageCode);
         HelpItem.Header = loc["HelpMenu"];
         HelpItem.Icon = MenuIcon(Icons.Help);
         UpdateMotionControls();

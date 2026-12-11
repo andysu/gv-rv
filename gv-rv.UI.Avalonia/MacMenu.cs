@@ -65,14 +65,23 @@ public static class MacMenu
         return new NativeMenuItem(header) { Menu = menu };
     }
 
-    /// <summary>Registers the application-level macOS menu with an About item.</summary>
-    public static NativeMenuItem AttachAppMenu(Application app, string appName, Func<string> getLang, Action onAbout)
+    /// <summary>Registers the application-level macOS menu: About and Check for Updates.</summary>
+    public static (NativeMenuItem About, NativeMenuItem CheckUpdates) AttachAppMenu(
+        Application app,
+        string appName,
+        Func<string> getLang,
+        Action onAbout,
+        Action onCheckUpdates)
     {
         var aboutItem = Item(About(getLang(), appName), (_, _) => onAbout());
+        var updatesItem = Item(UpdateTexts.CheckMacMenu(getLang()), (_, _) => onCheckUpdates());
         var menu = new NativeMenu();
+        // HIG (the menu bar, App menu): About stands alone in its group.
         menu.Items.Add(aboutItem);
+        menu.Items.Add(new NativeMenuItemSeparator());
+        menu.Items.Add(updatesItem);
         NativeMenu.SetMenu(app, menu);
-        return aboutItem;
+        return (aboutItem, updatesItem);
     }
 
     /// <summary>Builds a compact About dialog for macOS menu bar's About item.</summary>

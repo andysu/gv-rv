@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Shared by gv-live.Avalonia and gv-rv.Avalonia: fonts, icons, theme colours, styles, filter panel and boxes over the video. -->
+  <!-- Shared by gv-live.Avalonia and gv-rv.Avalonia: fonts, icons, theme colours, styles, filter panel, boxes over the video and the update window. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>GvRv.UI</RootNamespace>
@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\gv-rv.Core\gv-rv.Core.csproj" />
     <ProjectReference Include="..\gv-rv.Imaging\gv-rv.Imaging.csproj" />
   </ItemGroup>
 

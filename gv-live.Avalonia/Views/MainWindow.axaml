@@ -54,6 +54,8 @@
                                     <MenuItem x:Name="LanguageEnItem" Header="English" ToggleType="Radio" GroupName="lang" Tag="en" Click="OnLanguageItemClick" />
                                     <MenuItem x:Name="LanguageUkItem" Header="Українська" ToggleType="Radio" GroupName="lang" Tag="uk" Click="OnLanguageItemClick" />
                                 </MenuItem>
+                                <Separator />
+                                <MenuItem x:Name="CheckUpdatesItem" Click="OnCheckUpdatesClick" />
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>

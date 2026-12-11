@@ -88,6 +88,7 @@
                                     <MenuItem x:Name="LanguageUkItem" Header="Українська" ToggleType="Radio" GroupName="lang" Tag="uk" Click="OnLanguageItemClick" />
                                 </MenuItem>
                                 <Separator />
+                                <MenuItem x:Name="CheckUpdatesItem" Click="OnCheckUpdatesClick" />
                                 <MenuItem x:Name="HelpItem" InputGesture="F1" Click="OnHelpClick" />
                             </MenuFlyout>
                         </Button.Flyout>
