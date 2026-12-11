@@ -288,6 +288,8 @@ gv-rv/
 │   ├── linux/                          # .desktop files, icons, package-appimage.sh (AppDir / AppImage), build-ffmpeg.sh
 │   ├── macos/                          # package.sh (.app and .dmg), test-update.sh, build-ffmpeg.sh, Info.plist, gv-rv.icns
 │   ├── publish-release.sh              # --publish for package.sh and package-appimage.sh: checks and upload of the packages to the release
+│   ├── release-retention.ps1           # Which old releases build.ps1 may delete (the newest release of every OS stays)
+│   ├── test-release-retention.ps1      # Checks that rule; build.ps1 runs it with the tests
 │   └── release-contract.json           # Test and publish commands per platform from which a release is built
 ├── gv-rv.Tests/                        # Unit tests (net10.0, xUnit)
 ├── gv-rv.Probe/                        # Separate CLI for checking server connections (80 / 4550 / 5550 / 5552)
@@ -312,7 +314,8 @@ The current version is set in [`Directory.Build.props`](Directory.Build.props) (
 .\build.ps1 -Bump Patch
 .\build.ps1 -Version 1.1.0
 
-# Build and publish to GitHub Releases (old releases are deleted, only the new one stays):
+# Build and publish to GitHub Releases (an old release is deleted only when every OS it has a package for already has
+# a newer release, so the newest Windows, macOS and Linux release always stays; packaging/release-retention.ps1):
 .\build.ps1 -Bump Patch -PublishRelease
 
 # Or with an explicit path to a local GeoCodecReg folder:

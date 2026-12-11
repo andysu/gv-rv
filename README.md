@@ -288,6 +288,8 @@ gv-rv/
 │   ├── linux/                          # .desktop-файли, іконки, package-appimage.sh (AppDir / AppImage), build-ffmpeg.sh
 │   ├── macos/                          # package.sh (.app і .dmg), test-update.sh, build-ffmpeg.sh, Info.plist, gv-rv.icns
 │   ├── publish-release.sh              # --publish для package.sh і package-appimage.sh: перевірки й завантаження пакетів у реліз
+│   ├── release-retention.ps1           # Які старі релізи build.ps1 може видалити (найновіший реліз кожної ОС лишається)
+│   ├── test-release-retention.ps1      # Перевірка цього правила; build.ps1 запускає її разом із тестами
 │   └── release-contract.json           # Команди тестів і publish для кожної платформи, з яких збирається реліз
 ├── gv-rv.Tests/                        # Юніт-тести (net10.0, xUnit)
 ├── gv-rv.Probe/                        # Окремий CLI для перевірки з'єднань із сервером (80 / 4550 / 5550 / 5552)
@@ -312,7 +314,8 @@ gv-rv/
 .\build.ps1 -Bump Patch
 .\build.ps1 -Version 1.1.0
 
-# Збірка та публікація на GitHub Releases (автоматично видаляє старі релізи й залишає лише новий):
+# Збірка та публікація на GitHub Releases (старий реліз видаляється, лише коли для кожної ОС, пакет якої в ньому є,
+# уже є новіший реліз — найновіший реліз Windows, macOS і Linux лишається завжди; packaging/release-retention.ps1):
 .\build.ps1 -Bump Patch -PublishRelease
 
 # Або із явним шляхом до локальної теки GeoCodecReg:

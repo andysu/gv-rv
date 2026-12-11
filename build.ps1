@@ -182,6 +182,12 @@ if (-not $SkipTests) {
     if ($LASTEXITCODE -ne 0) {
         throw "Unit tests failed with exit code $LASTEXITCODE."
     }
+
+    Write-Host '==> Checking the release clean-up rule...' -ForegroundColor Cyan
+    & (Join-Path $repoRoot 'packaging\test-release-retention.ps1')
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Release clean-up checks failed.'
+    }
 }
 
 Write-Host "==> Preparing output & staging directories in: $OutputDir" -ForegroundColor Cyan
@@ -338,7 +344,6 @@ if ($PublishRelease) {
     }
 
     $tagName = "v$resolvedVersion"
-    $existingTags = @(& $ghExe release list --limit 100 --json tagName --jq '.[].tagName' 2>$null | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
     $notesText = if (-not [string]::IsNullOrWhiteSpace($ReleaseNotes)) {
         $ReleaseNotes
     } elseif ($FullOnlyRelease) {
@@ -354,14 +359,34 @@ if ($PublishRelease) {
         throw "gh release create failed with exit code $LASTEXITCODE."
     }
 
-    foreach ($oldTag in $existingTags) {
-        if ($oldTag -ne $tagName) {
-            Write-Host "    Removing old release $oldTag..." -ForegroundColor Yellow
-            & $ghExe release delete $oldTag --yes --cleanup-tag
-            # Delete the local tag only if it exists: a missing tag makes git write to stderr, which stops the script.
-            if (git tag --list $oldTag) {
-                git tag -d $oldTag | Out-Null
-            }
+    # Older releases are removed only when every OS they have a package for has a newer release with it:
+    # the newest release of each OS stays (packaging/release-retention.ps1).
+    . (Join-Path $repoRoot 'packaging\release-retention.ps1')
+    $cleanupFailed = "Release $tagName is published; only the clean-up of old releases failed, do not publish again."
+    $releaseJson = & $ghExe release list --limit 100 --json tagName,isDraft,isPrerelease
+    if ($LASTEXITCODE -ne 0) {
+        throw "gh release list failed with exit code $LASTEXITCODE. $cleanupFailed"
+    }
+
+    $releases = @()
+    # Assigned first: Windows PowerShell 5.1 outputs a parsed JSON array as one object, foreach then enumerates it.
+    $releaseItems = ($releaseJson -join "`n") | ConvertFrom-Json
+    foreach ($item in $releaseItems) {
+        $assetNames = @(& $ghExe release view $item.tagName --json assets --jq '.assets[].name')
+        if ($LASTEXITCODE -ne 0) {
+            throw "gh release view $($item.tagName) failed with exit code $LASTEXITCODE. $cleanupFailed"
+        }
+        $releases += [pscustomobject]@{
+            Tag = $item.tagName; Assets = $assetNames; IsDraft = $item.isDraft; IsPrerelease = $item.isPrerelease
+        }
+    }
+
+    foreach ($oldTag in (Get-ReleasesToDelete -Releases $releases -NewTag $tagName)) {
+        Write-Host "    Removing old release $oldTag (a newer release has packages for all its systems)..." -ForegroundColor Yellow
+        & $ghExe release delete $oldTag --yes --cleanup-tag
+        # Delete the local tag only if it exists: a missing tag makes git write to stderr, which stops the script.
+        if (git tag --list $oldTag) {
+            git tag -d $oldTag | Out-Null
         }
     }
 }
