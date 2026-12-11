@@ -2447,6 +2447,20 @@ public partial class MainWindow : Window
                 return;
             }
 
+            if (result.IsPackagePending)
+            {
+                MessageBox.Show(
+                    this,
+                    Loc.Instance.Format(
+                        "UpdatePackagePendingFormat",
+                        result.LatestRelease!.Version.ToString(3),
+                        result.CurrentVersion.ToString(3)),
+                    Loc.Instance["UpdateUpToDateTitle"],
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
             if (!result.IsUpdateAvailable || result.LatestRelease is null)
             {
                 MessageBox.Show(

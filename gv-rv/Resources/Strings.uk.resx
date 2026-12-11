@@ -193,6 +193,9 @@
   <data name="UpdateUpToDateMessageFormat" xml:space="preserve">
     <value>Ви використовуєте найновішу версію ({0}).</value>
   </data>
+  <data name="UpdatePackagePendingFormat" xml:space="preserve">
+    <value>Опубліковано версію {0}, але її інсталятора в релізі ще немає. Встановлено версію {1}. Спробуйте пізніше.</value>
+  </data>
   <data name="UpdateCheckFailedFormat" xml:space="preserve">
     <value>Не вдалося перевірити оновлення: {0}</value>
   </data>

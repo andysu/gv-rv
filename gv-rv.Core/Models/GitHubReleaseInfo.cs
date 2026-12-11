@@ -25,4 +25,11 @@ public sealed record UpdateCheckResult(
     bool IsUpdateAvailable,
     Version CurrentVersion,
     GitHubReleaseInfo? LatestRelease,
-    string? ErrorMessage = null);
+    string? ErrorMessage = null)
+{
+    /// <summary>A newer release exists, but it has no package for this platform and application yet.</summary>
+    public bool IsPackagePending =>
+        !IsUpdateAvailable &&
+        LatestRelease is { InstallerAsset: null } &&
+        LatestRelease.Version > CurrentVersion;
+}

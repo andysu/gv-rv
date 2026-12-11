@@ -146,10 +146,13 @@ public sealed class GitHubUpdateServiceTests : IDisposable
 
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(string.Empty, Encoding.UTF8, "text/html")
+                Content = new StringContent(
+                    """<a href="/andysu/gv-rv/releases/download/v1.0.12/gv-rv-setup-v1.0.12-win-x86.exe">setup</a>""",
+                    Encoding.UTF8,
+                    "text/html")
             };
         }));
-        using var service = new GitHubUpdateService(preReleaseClient);
+        using var service = new GitHubUpdateService(preReleaseClient, target: ReleasePlatformTarget.WindowsX86);
 
         var newer = await service.CheckForUpdatesAsync(new Version(1, 0, 11, 0));
         Assert.True(newer.IsUpdateAvailable);
@@ -312,6 +315,127 @@ public sealed class GitHubUpdateServiceTests : IDisposable
         Assert.Equal("gv-rv-v1.0.38-osx-x64.dmg", macAsset?.Name);
         Assert.Equal("gv-rv-v1.0.38-linux-x64.AppImage", linuxAsset?.Name);
     }
+
+    private const string AllPackagesHtml = """
+        <a href="/andysu/gv-rv/releases/download/v1.0.40/gv-rv-setup-v1.0.40-win-x86.exe">setup</a>
+        <a href="/andysu/gv-rv/releases/download/v1.0.40/gv-rv-update-v1.0.40-win-x86.exe">update</a>
+        <a href="/andysu/gv-rv/releases/download/v1.0.40/gv-rv-v1.0.40-osx-x64.dmg">rv mac x64</a>
+        <a href="/andysu/gv-rv/releases/download/v1.0.40/gv-live-v1.0.40-osx-x64.dmg">live mac x64</a>
+        <a href="/andysu/gv-rv/releases/download/v1.0.40/gv-rv-v1.0.40-osx-arm64.dmg">rv mac arm64</a>
+        <a href="/andysu/gv-rv/releases/download/v1.0.40/gv-live-v1.0.40-osx-arm64.dmg">live mac arm64</a>
+        <a href="/andysu/gv-rv/releases/download/v1.0.40/gv-rv-v1.0.40-linux-x64.AppImage">rv linux</a>
+        <a href="/andysu/gv-rv/releases/download/v1.0.40/gv-live-v1.0.40-linux-x64.AppImage">live linux</a>
+        """;
+
+    [Theory]
+    [InlineData(ReleasePlatformTarget.WindowsX86, UpdateAppKind.Archive, "gv-rv-update-v1.0.40-win-x86.exe")]
+    [InlineData(ReleasePlatformTarget.WindowsX86, UpdateAppKind.Live, "gv-rv-update-v1.0.40-win-x86.exe")]
+    [InlineData(ReleasePlatformTarget.MacOsX64, UpdateAppKind.Archive, "gv-rv-v1.0.40-osx-x64.dmg")]
+    [InlineData(ReleasePlatformTarget.MacOsX64, UpdateAppKind.Live, "gv-live-v1.0.40-osx-x64.dmg")]
+    [InlineData(ReleasePlatformTarget.MacOsArm64, UpdateAppKind.Archive, "gv-rv-v1.0.40-osx-arm64.dmg")]
+    [InlineData(ReleasePlatformTarget.MacOsArm64, UpdateAppKind.Live, "gv-live-v1.0.40-osx-arm64.dmg")]
+    [InlineData(ReleasePlatformTarget.LinuxX64, UpdateAppKind.Archive, "gv-rv-v1.0.40-linux-x64.AppImage")]
+    [InlineData(ReleasePlatformTarget.LinuxX64, UpdateAppKind.Live, "gv-live-v1.0.40-linux-x64.AppImage")]
+    public async Task CheckForUpdatesAsync_SelectsPackageOfApplicationAndPlatform(
+        ReleasePlatformTarget target,
+        UpdateAppKind app,
+        string expectedName)
+    {
+        using var client = ReleaseClient("v1.0.40", AllPackagesHtml);
+        using var service = new GitHubUpdateService(client, target: target, app: app);
+
+        var result = await service.CheckForUpdatesAsync(new Version(1, 0, 39, 0));
+
+        Assert.True(result.IsUpdateAvailable);
+        Assert.Null(result.ErrorMessage);
+        Assert.Equal(expectedName, result.LatestRelease?.InstallerAsset?.Name);
+        Assert.Equal(
+            $"https://github.com/andysu/gv-rv/releases/download/v1.0.40/{expectedName}",
+            result.LatestRelease?.InstallerAsset?.DownloadUrl);
+    }
+
+    [Theory]
+    [InlineData(ReleasePlatformTarget.MacOsX64, UpdateAppKind.Archive)]
+    [InlineData(ReleasePlatformTarget.MacOsArm64, UpdateAppKind.Live)]
+    [InlineData(ReleasePlatformTarget.LinuxX64, UpdateAppKind.Live)]
+    [InlineData(ReleasePlatformTarget.LinuxArm64, UpdateAppKind.Archive)]
+    public async Task CheckForUpdatesAsync_NoPackageForPlatformMeansNoUpdate(ReleasePlatformTarget target, UpdateAppKind app)
+    {
+        // Windows packages only, as right after build.ps1 created the release.
+        const string windowsOnlyHtml = """
+            <a href="/andysu/gv-rv/releases/download/v1.0.40/gv-rv-setup-v1.0.40-win-x86.exe">setup</a>
+            <a href="/andysu/gv-rv/releases/download/v1.0.40/gv-rv-update-v1.0.40-win-x86.exe">update</a>
+            """;
+        using var client = ReleaseClient("v1.0.40", windowsOnlyHtml);
+        using var service = new GitHubUpdateService(client, target: target, app: app);
+
+        var result = await service.CheckForUpdatesAsync(new Version(1, 0, 39, 0));
+
+        Assert.False(result.IsUpdateAvailable);
+        Assert.True(result.IsPackagePending);
+        Assert.Null(result.ErrorMessage);
+        Assert.Equal(new Version(1, 0, 40, 0), result.LatestRelease?.Version);
+        Assert.Null(result.LatestRelease?.InstallerAsset);
+
+        var current = await service.CheckForUpdatesAsync(new Version(1, 0, 40, 0));
+        Assert.False(current.IsPackagePending);
+    }
+
+    [Fact]
+    public async Task CheckForUpdatesAsync_ReportsErrorWhenPackageListFails()
+    {
+        using var client = new HttpClient(new StubHttpHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath.EndsWith("/releases/latest", StringComparison.Ordinal))
+            {
+                var resp = new HttpResponseMessage(HttpStatusCode.Found);
+                resp.Headers.Location = new Uri("https://github.com/andysu/gv-rv/releases/tag/v1.0.40");
+                return resp;
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { ReasonPhrase = "Unavailable" };
+        }));
+        using var service = new GitHubUpdateService(client, target: ReleasePlatformTarget.LinuxX64);
+
+        var result = await service.CheckForUpdatesAsync(new Version(1, 0, 39, 0));
+
+        Assert.False(result.IsUpdateAvailable);
+        Assert.Contains("503", result.ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData("gv-rv-v1.0.40-linux-x64.AppImage", UpdateAppKind.Archive, true)]
+    [InlineData("gv-live-v1.0.40-linux-x64.AppImage", UpdateAppKind.Archive, false)]
+    [InlineData("gv-rv-v1.0.40-linux-arm64.AppImage", UpdateAppKind.Archive, false)]
+    [InlineData("gv-rv-v1.0.40-osx-x64.dmg", UpdateAppKind.Archive, false)]
+    [InlineData("gv-rv-update-v1.0.40-win-x86.exe", UpdateAppKind.Archive, false)]
+    [InlineData("gv-live-v1.0.40-linux-x64.AppImage", UpdateAppKind.Live, true)]
+    [InlineData("gv-rv-v-linux-x64.AppImage", UpdateAppKind.Archive, false)]
+    public void IsPlatformAsset_LinuxX64MatchesOnlyOwnPackage(string name, UpdateAppKind app, bool expected)
+    {
+        Assert.Equal(expected, GitHubUpdateService.IsPlatformAsset(name, ReleasePlatformTarget.LinuxX64, out _, app));
+    }
+
+    private static HttpClient ReleaseClient(string tag, string assetsHtml) =>
+        new(new StubHttpHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath.EndsWith("/releases/latest", StringComparison.Ordinal))
+            {
+                var resp = new HttpResponseMessage(HttpStatusCode.Found);
+                resp.Headers.Location = new Uri($"https://github.com/andysu/gv-rv/releases/tag/{tag}");
+                return resp;
+            }
+
+            if (req.RequestUri.AbsolutePath.EndsWith($"/releases/expanded_assets/{tag}", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(assetsHtml, Encoding.UTF8, "text/html")
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
 
     public void Dispose()
     {
