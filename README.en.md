@@ -1,5 +1,33 @@
 [Українська](README.md) · **English**
 
+# gv-rv and gv-live — Modern Client for GeoVision DVR & Archives
+
+Open-source client applications (MIT) for connecting to **GeoVision (up to v8.9.1)** video recorders and servers from modern operating systems, as well as browsing local and SMB video archives.
+
+Built for practical day-to-day work with legacy surveillance setups and large `.avi` archives: live multi-camera view, archive playback with a zoomable daily timeline, motion search across recordings, and automatic index recovery (`idx1`) for damaged `.avi` files.
+
+> **Platform status at a glance:**
+> - **Windows 10 / 11 (`win-x86`, .NET 10, WPF):** `gv-live` and `gv-rv` are ready to install via **Releases**.
+> - **macOS 15+ (Intel & Apple Silicon) and Linux x64 (.NET 10, Avalonia 12, FFmpeg):** `gv-live.Avalonia` (pilot) and `gv-rv.Avalonia` (in active development) can be built from source or packaged with the included scripts.
+
+---
+
+## Quick Start
+
+### For Users
+1. **Download or build:** grab the Windows installer from [**Releases**](https://github.com/andysu/gv-rv/releases) (`gv-rv-setup-v*-win-x86.exe`), or build `gv-live.Avalonia` / `gv-rv.Avalonia` on macOS or Linux.
+2. **Connect or open an archive:**
+   - **Live view (`gv-live`):** connect to a GeoVision server (ports `4550 / 5550`).
+   - **Archive (`gv-rv`):** connect to a server (port `5552`) or open a local / SMB archive folder.
+3. **Inspect recordings:** scrub the daily timeline, export clips with **Save Clip...**, or run **Motion Search** to highlight segments with movement.
+
+### For Contributors
+1. **Explore the protocol & archive notes:** start in [`docs/`](docs/) to see how GeoVision connections and archive formats work.
+2. **Check roadmap items:** see [`TODO.md`](TODO.md) for Avalonia feature parity tasks and remaining improvements.
+3. **Build & experiment freely:** the project uses the **MIT license**. Notes in `docs/` also make it practical to port or rewrite cross-platform components in other languages such as Go or Rust.
+
+
+
 # gv-rv and gv-live — GeoVision DVR client for Windows, macOS and Linux
 
 First of all, this is a client for connecting to **GeoVision (up to version 8.9.1)** video recorders and servers from current operating systems: live cameras and archive recordings over the network. Opening a local or SMB archive folder is supported as well.
