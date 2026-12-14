@@ -39,6 +39,7 @@ public partial class ArchiveTile : UserControl
     private bool _filterWorkerUsed;
     private int _filteredQueued;
     private readonly MotionBoxOverlay _motionOverlay = new();
+    private PlaybackMotionRecorder? _motionRecorder;
     private double _speed = 1.0;
 
     public ArchiveTile()
@@ -78,6 +79,11 @@ public partial class ArchiveTile : UserControl
     public event EventHandler<ArchiveSegment>? SegmentFailed;
 
     public event EventHandler? TileSelected;
+
+    /// <summary>
+    /// Motion of a server recording found from its shown frames; raised when the recording ends or is left.
+    /// </summary>
+    public event EventHandler<PlaybackMotionRecorder>? MotionRecorded;
 
     /// <summary>Raised once per session when every frame of the current recording has been read from the server.</summary>
     public event EventHandler<ArchiveSegment>? SessionFullyRead;
@@ -140,6 +146,8 @@ public partial class ArchiveTile : UserControl
         var generation = ++_loadGeneration;
         CameraId = cameraId;
         Segment = segment;
+        // Server recordings are not files to search: their motion is taken from the frames shown here.
+        _motionRecorder = segment.IsRemote ? new PlaybackMotionRecorder(segment) : null;
         SessionSlot = slot;
         _session = session;
         _endReported = false;
@@ -217,6 +225,7 @@ public partial class ArchiveTile : UserControl
         }
 
         _endReported = false;
+        _motionRecorder?.Interrupt();
         // Another moment: the background of the moving-object search is learned again.
         _filterWorker.Reset();
         _motionOverlay.Clear();
@@ -342,6 +351,7 @@ public partial class ArchiveTile : UserControl
         if (frame is not null)
         {
             Blit(frame);
+            _motionRecorder?.AddFrame(frame.IsKeyFrame, frame.MediaTime, frame.Pixels, frame.Width, frame.Height, frame.Stride);
             if (Segment is { } segment)
             {
                 _frameTime = segment.StartTime + frame.MediaTime;
@@ -365,6 +375,8 @@ public partial class ArchiveTile : UserControl
         {
             case PlaybackState.Ended when !_endReported && Segment is { } ended:
                 _endReported = true;
+                _motionRecorder?.MarkEnded();
+                FinishMotion();
                 SegmentEnded?.Invoke(this, ended);
                 break;
             case PlaybackState.Failed when Segment is { } failed:
@@ -471,8 +483,20 @@ public partial class ArchiveTile : UserControl
     private void UpdateTimeText() =>
         TimestampText.Text = _frameTime is { } time ? Osd.Timestamp(time, _narrow) : string.Empty;
 
+    /// <summary>Reports the motion seen in the recording that ends or is left.</summary>
+    private void FinishMotion()
+    {
+        var recorder = _motionRecorder;
+        _motionRecorder = null;
+        if (recorder is { SampledFrames: > 1 })
+        {
+            MotionRecorded?.Invoke(this, recorder);
+        }
+    }
+
     private void StopSession(bool keepPrepared = false)
     {
+        FinishMotion();
         if (!keepPrepared)
         {
             DiscardPrepared();

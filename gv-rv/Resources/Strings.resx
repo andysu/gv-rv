@@ -423,7 +423,7 @@ HOTKEYS
     <value>Stop motion search</value>
   </data>
   <data name="MotionLocalOnly" xml:space="preserve">
-    <value>Motion search is available for a local archive</value>
+    <value>Motion search of a day is for a local archive only. In server recordings motion is marked while you watch them</value>
   </data>
   <data name="NextMotionLabel" xml:space="preserve">
     <value>Next motion</value>
@@ -436,6 +436,7 @@ HOTKEYS
 • Open archive (left) — a local GeoVision archive folder or a server (port 5552). Next to it: what is open and how many cameras and recordings it has. In the same menu, Save... writes the recording shown for the main camera to an .avi file: a server recording is downloaded first, a damaged local file is repaired first.
 • Cameras and recordings (camera icon) — show or hide the sidebar.
 • Motion — check all recordings of the selected camera for the selected day (local archive only). The button shows the progress; click it again to stop. Recordings with motion get a ● mark in the tree, and motion appears on the timeline in the upper part of the bar.
+• Server recordings: the search of a day is not available, but every recording you watch is checked for motion from the shown frames and marked the same way; the results are kept between runs.
 • Next motion — open the next motion found after the shown frame.
 • Grid 1 / 4 / 8 — number of cameras on screen.
 • More — theme (system, day, night), language, update check, help. An update is offered when the GitHub release has a package for this system; Update downloads it, closes the application, replaces it with the new version and starts it again.

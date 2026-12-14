@@ -38,6 +38,8 @@ public partial class MainWindow : Window
     private IReadOnlyList<MotionInterval> _dayMotion = [];
     private CancellationTokenSource? _motionCts;
     private readonly HashSet<string> _motionPendingFiles = new(StringComparer.Ordinal);
+    private readonly RemoteMotionCache _remoteMotionCache = new();
+    private readonly HashSet<string> _remoteMotionChecked = new(StringComparer.Ordinal);
     private int _motionDone;
     private int _motionTotal;
     private DateTime? _lastMotionJump;
@@ -69,6 +71,7 @@ public partial class MainWindow : Window
         {
             var tile = new ArchiveTile();
             tile.SegmentEnded += OnTileSegmentEnded;
+            tile.MotionRecorded += OnTileMotionRecorded;
             tile.SessionFullyRead += (sender, read) => TryPrepareNext((ArchiveTile)sender!, read);
             tile.SegmentFailed += OnTileSegmentFailed;
             tile.TileSelected += (_, _) =>
@@ -185,6 +188,7 @@ public partial class MainWindow : Window
         StopAll();
         CancelMotion();
         _motionByFile.Clear();
+        _remoteMotionChecked.Clear();
         var previous = _source;
         _source = null;
         (previous as IDisposable)?.Dispose();
@@ -410,7 +414,7 @@ public partial class MainWindow : Window
     private void RefreshDayMotion()
     {
         _dayMotion = _controller.GetPrimaryDaySegments()
-            .Where(s => _motionByFile.TryGetValue(s.FilePath, out var r) && r.HasMotion)
+            .Where(s => TryGetMotion(s, out var r) && r.HasMotion)
             .SelectMany(s => _motionByFile[s.FilePath].Intervals)
             .OrderBy(i => i.StartTime)
             .ToList();
@@ -424,9 +428,55 @@ public partial class MainWindow : Window
         foreach (var node in nodes)
         {
             var path = node.Segment.FilePath;
-            node.HasMotion = _motionByFile.TryGetValue(path, out var result) && result.HasMotion;
+            node.HasMotion = TryGetMotion(node.Segment, out var result) && result.HasMotion;
             node.IsMotionPending = _motionPendingFiles.Contains(path);
         }
+    }
+
+    /// <summary>Known motion of a recording; for a server recording also from the results of earlier runs.</summary>
+    private bool TryGetMotion(ArchiveSegment segment, out SegmentMotionResult result)
+    {
+        if (_motionByFile.TryGetValue(segment.FilePath, out result!))
+        {
+            return true;
+        }
+
+        if (segment.IsRemote && _remoteMotionChecked.Add(segment.FilePath) &&
+            _remoteMotionCache.TryLoad(segment, out result))
+        {
+            _motionByFile[segment.FilePath] = result;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Motion of a server recording seen while it played: kept when it can be trusted (motion found, or the whole
+    /// recording seen), then marked in the list and on the timeline like the result of a search.
+    /// </summary>
+    private void OnTileMotionRecorded(object? sender, PlaybackMotionRecorder recorder)
+    {
+        var segment = recorder.Segment;
+        var result = recorder.GetResult();
+        if (!_remoteMotionCache.ShouldStore(result, recorder.IsComplete))
+        {
+            return;
+        }
+
+        // A partial view must not replace what a whole one found earlier.
+        if (!recorder.IsComplete && _motionByFile.TryGetValue(segment.FilePath, out var known) && known.HasMotion)
+        {
+            return;
+        }
+
+        _motionByFile[segment.FilePath] = result;
+        _remoteMotionCache.Save(segment, result);
+        AppLog.Info("motion", $"cam {segment.CameraId} {segment.StartTime:yyyy-MM-dd HH:mm:ss}: " +
+            $"{(result.HasMotion ? "motion" : "no motion")} from {recorder.SampledFrames} shown key frames" +
+            (recorder.IsComplete ? string.Empty : " (part of the recording)"));
+        ApplyKnownMotion(LoadedSegmentNodes().Where(n => n.Segment.FilePath == segment.FilePath));
+        RefreshDayMotion();
     }
 
     private IEnumerable<SegmentTreeNode> LoadedSegmentNodes() =>

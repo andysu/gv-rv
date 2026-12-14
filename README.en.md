@@ -78,6 +78,7 @@ Linux and macOS use the same code (Avalonia), so the table compares Windows with
 | Archive: server (port `5552`) and local folder | yes | yes |
 | Archive: timeline, `1 / 4 / 8` grid, `1/2x`–`8x` speed, keys | yes | yes |
 | Archive: motion search in the day's recordings in a local folder | yes | yes |
+| Archive: motion marks in watched server recordings | no | yes |
 | Archive: saving a fragment (**Save Clip...**) | yes | yes |
 | Archive: opening the next fragment from the server in advance | yes (grid 1) | yes (grid 1) |
 | Live view: `Auto / 1 / 4 / 6 / 8` grid, tile on the full window | yes | yes |
@@ -169,7 +170,7 @@ Each application, `gv-rv.Avalonia` and `gv-live.Avalonia`, checks for and instal
 - **Saving a recording:** archive source menu → **Save...** (`Ctrl+S`; on macOS `Cmd+S` and the File menu) writes the recording shown for the main camera to `.avi`, like the **Save...** button on Windows: a server recording is downloaded first (or taken from the cache), a damaged local file is repaired first. The saving state is shown next to the archive name; an error opens a separate window.
 - **Timeline:** above the playback bar — the recordings of the main camera for the selected day and the marker of the shown frame. A click opens that moment on all visible cameras; the mouse wheel zooms around the cursor; right button with drag or horizontal scrolling (touchpad, `Shift`+wheel) pans the zoomed timeline; double click or the **24h** button returns the whole day. Under the cursor — the time and the bounds of the recording.
 - **Settings:** the same `gv-rv.settings.json` as the WPF `gv-rv`, in the platform settings folder; the last archive folder opens at startup. The server password is kept in the system keyring.
-- **Motion search:** the **Motion Search** button checks all recordings of the selected camera for the day (local folder only; for a server the button is disabled). The button shows progress, a second press stops it. Recordings with motion are marked ● in the tree, motion is shown as a top strip on the timeline; **Next motion** opens the next moment with motion. Results are cached and not computed again.
+- **Motion search:** the **Motion Search** button checks all recordings of the selected camera for the day (local folder only; for a server the button is disabled). Server recordings are checked for motion while they play, from the shown key frames (the same samples and detector, no extra traffic), and marked the same way; the result is kept between runs (`motion-cache/remote`) when motion was found or the recording was watched from the start to the end. The button shows progress, a second press stops it. Recordings with motion are marked ● in the tree, motion is shown as a top strip on the timeline; **Next motion** opens the next moment with motion. Results are cached and not computed again.
 - **Real-time video enhancement (both Avalonia applications):** the button with three sliders in the toolbar opens the filter panel, which can be switched on and off in real time:
   - **remove line-by-line stripes (`Deinterlace`)** — one field of the frame is kept, the other is rebuilt only where combing from motion is visible; real horizontal lines are not shifted;
   - **denoise / deflicker (`3D DNR`)** — blending with the previous frame; the threshold comes from the difference between frames, so motion and sudden changes of light are not smeared;
@@ -214,6 +215,7 @@ gv-rv/
 │       ├── ArchiveSessionController.cs # Grid, dates, speed (0.5x–8x)
 │       ├── AviHeaderValidator.cs       # Quick RIFF/AVI header check
 │       ├── AviMotionAnalyzer.cs        # Motion analysis of AVI key frames (VFW; on Linux/macOS — any IVideoFrameDecoder) with a disk cache
+│       ├── PlaybackMotionRecorder.cs   # Motion of a server recording from the shown frames, and a cache of these results
 │       ├── AviMuxer.cs                 # Builds a valid RIFF/AVI from /rpb video frames
 │       ├── AviVideoReader.cs           # Header and frames of an AVI video stream (Probe decode, tests)
 │       ├── AviFrameIndex.cs            # AVI frame positions from segment headers and the time of each frame from the recording
