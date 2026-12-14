@@ -1138,6 +1138,10 @@ public partial class MainWindow : Window
         SetIcon(StopButton, Icons.Stop, loc["ActionStop"]);
         SetIcon(SeekBackButton, Icons.Replay10, loc["ClassicSeekBackToolTip"]);
         SetIcon(SeekForwardButton, Icons.Forward10, loc["ClassicSeekForwardToolTip"]);
+        SetIcon(SaveClipButton, Icons.Save, loc["SaveRecordingButton"]);
+        SetAccessibleName(SaveFrameButton, loc["SaveFrame"]);
+        SaveClipButton.IsEnabled = !_savingClip;
+        SaveFrameButton.IsEnabled = !_savingFrame;
         SpeedIcon.Text = Icons.Speed;
         SpeedExpandIcon.Text = Icons.ExpandMore;
         SpeedText.Text = ArchiveLayout.SpeedText(_controller.SpeedRatio);
@@ -1235,6 +1239,8 @@ public partial class MainWindow : Window
                ?? visible.FirstOrDefault(t => t.Segment is not null);
     }
 
+    private bool _savingFrame;
+
     private bool CanSaveClip => !_savingClip && ClipTile() is not null;
 
     private void OnSourceMenuOpening(object? sender, EventArgs e)
@@ -1271,8 +1277,9 @@ public partial class MainWindow : Window
         // Set before the dialog: a second Ctrl+S while it is open does nothing.
         _savingClip = true;
         UpdateMacMenu();
+        UpdateTransport();
 
-        var name = $"Cam{segment.CameraId:D2}_{segment.StartTime:yyyy-MM-dd_HH-mm-ss}.avi";
+        var name = ArchiveLayout.ClipFileName(segment.CameraId, segment.StartTime);
         IStorageFile? file;
         try
         {
@@ -1299,6 +1306,7 @@ public partial class MainWindow : Window
         {
             _savingClip = false;
             UpdateMacMenu();
+            UpdateTransport();
             return;
         }
 
@@ -1348,6 +1356,98 @@ public partial class MainWindow : Window
             _savingClip = false;
             file.Dispose();
             UpdateMacMenu();
+            UpdateTransport();
+        }
+    }
+
+    private void OnSaveFrameClick(object? sender, RoutedEventArgs e) => SaveFrame();
+
+    /// <summary>
+    /// Saves the frame shown in the main tile as PNG, as it is on screen (picture filter and boxes of moving objects).
+    /// The picture is taken when the command is given, before the dialog, so playback does not change it.
+    /// </summary>
+    private async void SaveFrame()
+    {
+        var loc = Loc.Instance;
+        if (_savingFrame)
+        {
+            return;
+        }
+
+        var tile = ClipTile();
+        byte[]? png = null;
+        try
+        {
+            png = tile?.EncodeShownFrame();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("save", "Taking the shown frame failed", ex);
+        }
+
+        if (tile?.Segment is not { } segment || png is null)
+        {
+            await MessageDialog.ShowAsync(this, loc["SaveFrame"], loc["SaveFrameNoActive"], loc["HelpClose"]);
+            return;
+        }
+
+        _savingFrame = true;
+        UpdateMacMenu();
+        UpdateTransport();
+        var name = ArchiveLayout.FrameFileName(segment.CameraId, tile.PictureTime ?? segment.StartTime);
+        IStorageFile? file = null;
+        var targetOpened = false;
+        try
+        {
+            file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = loc["SaveFrameTitle"],
+                SuggestedFileName = name,
+                DefaultExtension = "png",
+                ShowOverwritePrompt = true,
+                FileTypeChoices = [FilePickerFileTypes.ImagePng, FilePickerFileTypes.All]
+            });
+            if (file is null)
+            {
+                return;
+            }
+
+            await using (var output = await file.OpenWriteAsync())
+            {
+                targetOpened = true;
+                output.SetLength(0);
+                await output.WriteAsync(png);
+            }
+
+            if (!_savingClip)
+            {
+                // A recording still being saved keeps its state next to the archive name.
+                ShowSaveNotice(loc.Format("SaveClipSavedFormat", file.Name), clearAfter: TimeSpan.FromSeconds(8));
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("save", $"Saving {name} failed", ex);
+            if (targetOpened && file is not null)
+            {
+                try
+                {
+                    await file.DeleteAsync(); // no half-written file is left behind
+                }
+                catch (Exception)
+                {
+                    // The error below is what matters.
+                }
+            }
+
+            await MessageDialog.ShowAsync(this, loc["SaveFrame"], loc.Format("SaveFrameErrorFormat", ex.Message), loc["HelpClose"]);
+        }
+        finally
+        {
+            _savingFrame = false;
+            file?.Dispose();
+            UpdateMacMenu();
+            UpdateTransport();
         }
     }
 

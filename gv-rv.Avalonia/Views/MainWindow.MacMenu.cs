@@ -12,6 +12,7 @@ public partial class MainWindow
     private NativeMenuItem? _macOpenFolderItem;
     private NativeMenuItem? _macOpenServerItem;
     private NativeMenuItem? _macSaveClipItem;
+    private NativeMenuItem? _macSaveFrameItem;
     private NativeMenuItem? _macViewMenu;
     private NativeMenuItem? _macCamerasItem;
     private NativeMenuItem? _macGridMenu;
@@ -48,7 +49,8 @@ public partial class MainWindow
         _macOpenFolderItem = MacMenu.Item(string.Empty, (_, _) => OnOpenFolderClick(this, new RoutedEventArgs()), new KeyGesture(Key.O, KeyModifiers.Meta));
         _macOpenServerItem = MacMenu.Item(string.Empty, (_, _) => OnOpenServerClick(this, new RoutedEventArgs()), new KeyGesture(Key.K, KeyModifiers.Meta));
         _macSaveClipItem = MacMenu.Item(string.Empty, (_, _) => SaveClip(), new KeyGesture(Key.S, KeyModifiers.Meta));
-        _macFileMenu = MacMenu.Submenu(string.Empty, _macOpenFolderItem, _macOpenServerItem, new NativeMenuItemSeparator(), _macSaveClipItem);
+        _macSaveFrameItem = MacMenu.Item(string.Empty, (_, _) => SaveFrame());
+        _macFileMenu = MacMenu.Submenu(string.Empty, _macOpenFolderItem, _macOpenServerItem, new NativeMenuItemSeparator(), _macSaveClipItem, _macSaveFrameItem);
 
         _macCamerasItem = MacMenu.Check(string.Empty, (_, _) => ToggleSidebar(), new KeyGesture(Key.B, KeyModifiers.Meta));
         _macGrid1Item = MacMenu.Radio("1", (_, _) => SetLayout(GridLayoutMode.Single), new KeyGesture(Key.D1, KeyModifiers.Meta));
@@ -122,6 +124,8 @@ public partial class MainWindow
         _macSaveClipItem!.Header = loc["SaveClip"];
         // Enabled while nothing is being saved: the tile may open after this update; without a recording the command says so.
         _macSaveClipItem.IsEnabled = !_savingClip;
+        _macSaveFrameItem!.Header = loc["SaveFrame"];
+        _macSaveFrameItem.IsEnabled = !_savingFrame;
 
         _macViewMenu!.Header = MacMenu.View(lang);
         _macCamerasItem!.Header = MacMenu.Cameras(lang);

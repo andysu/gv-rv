@@ -24,6 +24,9 @@ public partial class ArchiveTile : UserControl
     private string? _messageKey;
     private string? _messageDetail;
     private DateTime? _frameTime;
+    // Time of the picture now in the bitmap: with the picture filter it comes later than the frame (item 105).
+    private DateTime? _pictureTime;
+    private DateTime? _pendingPictureTime;
     private bool _endReported;
     private bool _fullyReadReported;
     private RemotePlaybackSession? _prepared;
@@ -114,6 +117,9 @@ public partial class ArchiveTile : UserControl
 
     /// <summary>Wall-clock time of the shown frame (from the recording's frame times when the file has them).</summary>
     public DateTime? WallClock => _session is { IsOpen: true } ? _frameTime : null;
+
+    /// <summary>Time of the frame whose picture is shown now (it stays after a failure); null before a picture.</summary>
+    public DateTime? PictureTime => _pictureTime;
 
     /// <summary>Shows the camera without playback (no recording at the selected time, or nothing selected yet).</summary>
     public void Assign(int? cameraId, string? messageKey = null)
@@ -397,6 +403,31 @@ public partial class ArchiveTile : UserControl
         }
     }
 
+    /// <summary>
+    /// The shown frame as PNG, as on screen: with the picture filter and the boxes of moving objects, at the frame's
+    /// own size; null before the first frame.
+    /// </summary>
+    public byte[]? EncodeShownFrame()
+    {
+        if (_bitmap is null || _pictureTime is null)
+        {
+            return null;
+        }
+
+        var size = _bitmap.PixelSize;
+        using var target = new RenderTargetBitmap(size, new Vector(96, 96));
+        using (var context = target.CreateDrawingContext())
+        {
+            var bounds = new Rect(0, 0, size.Width, size.Height);
+            context.DrawImage(_bitmap, bounds);
+            MotionBoxOverlay.Draw(context, MotionBoxOverlay.Layout(_motionOverlay.Boxes, _motionOverlay.FrameWidth, _motionOverlay.FrameHeight, bounds.Size));
+        }
+
+        using var stream = new MemoryStream();
+        target.Save(stream, PngBitmapEncoderOptions.Default);
+        return stream.ToArray();
+    }
+
     public void SetVideoAdjustments(VideoAdjustOptions options)
     {
         _adjust = options;
@@ -410,6 +441,9 @@ public partial class ArchiveTile : UserControl
     {
         _lastFrame = frame;
         EnsureBitmap(frame.Width, frame.Height);
+        // A redraw of the same frame (new filter settings) keeps its time: the segment may have changed since.
+        var time = !isNewFrame ? _pictureTime ?? _pendingPictureTime
+            : Segment is { } segment ? segment.StartTime + frame.MediaTime : (DateTime?)null;
 
         // Deinterlacing, noise reduction, local contrast, sharpening and the moving-object search run outside the UI
         // thread. At 4x and 8x only key frames are shown, too far apart for the search.
@@ -417,6 +451,7 @@ public partial class ArchiveTile : UserControl
         if (VideoFilterWorker.IsNeeded(adjust))
         {
             _filterWorkerUsed = true;
+            _pendingPictureTime = time;
             _filterWorker.Submit(frame.Pixels, frame.Stride, frame.Width, frame.Height, adjust, isNewFrame);
             return;
         }
@@ -431,6 +466,8 @@ public partial class ArchiveTile : UserControl
                 FramePixels.Bgr24ToBgra(frame.Pixels, frame.Stride, target, buffer.RowBytes, frame.Width, frame.Height, _adjust);
             }
         }
+
+        _pictureTime = time;
 
         VideoImage.InvalidateVisual();
     }
@@ -457,6 +494,8 @@ public partial class ArchiveTile : UserControl
             }
         }
 
+        _pictureTime = _pendingPictureTime;
+
         VideoImage.InvalidateVisual();
     }
 
@@ -466,6 +505,7 @@ public partial class ArchiveTile : UserControl
         {
             _bitmap?.Dispose();
             _bitmap = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
+            _pictureTime = null; // a new bitmap is black until a picture is written
             VideoImage.Source = _bitmap;
             ResolutionText.Text = Osd.Resolution(width, height);
         }
@@ -519,6 +559,8 @@ public partial class ArchiveTile : UserControl
         _filterWorker.Reset();
         _motionOverlay.Clear();
         _lastFrame = null;
+        _pictureTime = null;
+        _pendingPictureTime = null;
         VideoImage.Source = null;
         _bitmap?.Dispose();
         _bitmap = null;

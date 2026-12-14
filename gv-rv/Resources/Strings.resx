@@ -160,6 +160,21 @@
   <data name="SaveClipErrorFormat" xml:space="preserve">
     <value>Failed to save clip: {0}</value>
   </data>
+  <data name="SaveRecordingButton" xml:space="preserve">
+    <value>Save recording (.avi)...</value>
+  </data>
+  <data name="SaveFrame" xml:space="preserve">
+    <value>Save frame (.png)...</value>
+  </data>
+  <data name="SaveFrameTitle" xml:space="preserve">
+    <value>Save the shown frame</value>
+  </data>
+  <data name="SaveFrameNoActive" xml:space="preserve">
+    <value>No frame is shown to save.</value>
+  </data>
+  <data name="SaveFrameErrorFormat" xml:space="preserve">
+    <value>Failed to save frame: {0}</value>
+  </data>
   <data name="TimelineLegendHasVideo" xml:space="preserve">
     <value>Recording</value>
   </data>
@@ -462,6 +477,7 @@ KEYS
 • ↑ / ↓ — speed
 • 1 / 4 / 8 — grid
 • Ctrl+S (Cmd+S on macOS) — save the shown recording
+• Buttons after the speed: save the whole shown recording (.avi), no selection needed, and save the shown frame (.png) as on screen, with the picture filter and the boxes of moving objects
 • F1 — help</value>
   </data>
   <data name="FilterEnable" xml:space="preserve">

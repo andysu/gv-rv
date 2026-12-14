@@ -41,6 +41,13 @@ public sealed class MotionBoxOverlay : Control
 
     public void Clear() => SetBoxes([], 0, 0);
 
+    /// <summary>Boxes shown now, in pixels of a frame of <see cref="FrameWidth"/> × <see cref="FrameHeight"/>.</summary>
+    public IReadOnlyList<MotionBox> Boxes => _boxes;
+
+    public int FrameWidth => _frameWidth;
+
+    public int FrameHeight => _frameHeight;
+
     /// <summary>Box rectangles in control coordinates for the current size (also used by tests).</summary>
     public static IEnumerable<Rect> Layout(IReadOnlyList<MotionBox> boxes, int frameWidth, int frameHeight, Size size)
     {
@@ -58,9 +65,12 @@ public sealed class MotionBoxOverlay : Control
         }
     }
 
-    public override void Render(DrawingContext context)
+    public override void Render(DrawingContext context) => Draw(context, Layout(_boxes, _frameWidth, _frameHeight, Bounds.Size));
+
+    /// <summary>Draws box rectangles as on screen; also used to save the shown frame.</summary>
+    public static void Draw(DrawingContext context, IEnumerable<Rect> rects)
     {
-        foreach (var rect in Layout(_boxes, _frameWidth, _frameHeight, Bounds.Size))
+        foreach (var rect in rects)
         {
             var inner = rect.Deflate(2);
             if (inner.Width <= 0 || inner.Height <= 0)

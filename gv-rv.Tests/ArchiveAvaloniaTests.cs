@@ -375,4 +375,12 @@ public class ArchiveAvaloniaTests
 
         return result;
     }
+
+    [Fact]
+    public void SaveFileNames_CameraAndTime()
+    {
+        var start = new DateTime(2026, 12, 14, 8, 47, 5);
+        Assert.Equal("Cam01_2026-12-14_08-47-05.avi", ArchiveLayout.ClipFileName(1, start));
+        Assert.Equal("Cam12_2026-12-14_08-47-50.png", ArchiveLayout.FrameFileName(12, start.AddSeconds(45)));
+    }
 }

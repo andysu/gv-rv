@@ -182,6 +182,12 @@
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
+                    <Button x:Name="SaveClipButton" Classes="icon" Margin="8,0,0,0" Click="OnSaveClipClick" />
+                    <Button x:Name="SaveFrameButton" Classes="icon" Click="OnSaveFrameClick">
+                        <!-- Photo camera: the icon font has no such glyph. -->
+                        <PathIcon Width="17" Height="17"
+                                  Data="F0 M9,3 L7.2,5 L4,5 C2.9,5 2,5.9 2,7 L2,19 C2,20.1 2.9,21 4,21 L20,21 C21.1,21 22,20.1 22,19 L22,7 C22,5.9 21.1,5 20,5 L16.8,5 L15,3 Z M12,8.3 A4.7,4.7 0 1 0 12,17.7 A4.7,4.7 0 1 0 12,8.3 Z M12,10 A3,3 0 1 0 12,16 A3,3 0 1 0 12,10 Z" />
+                    </Button>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="14" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0">
                     <TextBlock x:Name="ClipPositionText" FontFamily="monospace" FontSize="12" VerticalAlignment="Center"

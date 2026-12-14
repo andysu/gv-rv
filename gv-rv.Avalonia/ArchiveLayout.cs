@@ -30,6 +30,12 @@ public static class ArchiveLayout
         ? "1/2x"
         : speed.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "x";
 
+    /// <summary>Suggested name of a saved recording: camera and start time, as in the Windows application.</summary>
+    public static string ClipFileName(int cameraId, DateTime start) => $"Cam{cameraId:D2}_{start:yyyy-MM-dd_HH-mm-ss}.avi";
+
+    /// <summary>Suggested name of a saved frame: camera and the time of the frame.</summary>
+    public static string FrameFileName(int cameraId, DateTime frameTime) => $"Cam{cameraId:D2}_{frameTime:yyyy-MM-dd_HH-mm-ss}.png";
+
     /// <summary>Position in a segment: mm:ss, or h:mm:ss from one hour.</summary>
     public static string ClipTime(TimeSpan time)
     {

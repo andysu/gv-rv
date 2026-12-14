@@ -160,6 +160,21 @@
   <data name="SaveClipErrorFormat" xml:space="preserve">
     <value>Помилка збереження фрагмента: {0}</value>
   </data>
+  <data name="SaveRecordingButton" xml:space="preserve">
+    <value>Зберегти запис (.avi)...</value>
+  </data>
+  <data name="SaveFrame" xml:space="preserve">
+    <value>Зберегти кадр (.png)...</value>
+  </data>
+  <data name="SaveFrameTitle" xml:space="preserve">
+    <value>Зберегти показаний кадр</value>
+  </data>
+  <data name="SaveFrameNoActive" xml:space="preserve">
+    <value>Немає показаного кадру для збереження.</value>
+  </data>
+  <data name="SaveFrameErrorFormat" xml:space="preserve">
+    <value>Помилка збереження кадру: {0}</value>
+  </data>
   <data name="TimelineLegendHasVideo" xml:space="preserve">
     <value>Запис</value>
   </data>
@@ -462,6 +477,7 @@
 • ↑ / ↓ — швидкість
 • 1 / 4 / 8 — сітка
 • Ctrl+S (на macOS Cmd+S) — зберегти показаний запис
+• Кнопки після швидкості: зберегти весь показаний запис (.avi), без виділення, і зберегти показаний кадр (.png) таким, як на екрані, з фільтром і рамками рухомих об'єктів
 • F1 — довідка</value>
   </data>
   <data name="FilterEnable" xml:space="preserve">
